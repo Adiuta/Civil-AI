@@ -3,6 +3,7 @@ setlocal EnableExtensions
 chcp 65001 >nul
 title Setup AI Lokal
 rem Setup AI lokal dari nol: cek laptop -> install Ollama -> download model -> tes.
+rem File ini boleh ditaruh di mana saja (mis. Desktop).
 rem Semua hasil disimpan ke setup_ai_lokal_log.txt (kirim file ini ke Claude untuk dicek).
 
 set "MODEL=qwen3:8b"
@@ -50,7 +51,12 @@ ollama ps >> "%LOG%" 2>&1
 
 echo [4/4] Tes sambungan dari skill ...
 echo ===== ai_lokal.py ===== >> "%LOG%"
-python "%~dp0scripts\ai_lokal.py" ollama %MODEL% >> "%LOG%" 2>&1 || py "%~dp0scripts\ai_lokal.py" ollama %MODEL% >> "%LOG%" 2>&1
+if exist "%~dp0scripts\ai_lokal.py" (
+  python "%~dp0scripts\ai_lokal.py" ollama %MODEL% >> "%LOG%" 2>&1 || py "%~dp0scripts\ai_lokal.py" ollama %MODEL% >> "%LOG%" 2>&1
+) else (
+  echo Dilewati: file skill belum ada di folder ini. Setup AI lokal tetap selesai. >> "%LOG%"
+  echo     dilewati - file skill belum ada di folder ini, tidak masalah.
+)
 
 :akhir
 echo.
