@@ -1,0 +1,6 @@
+openpyxl
+python-docx
+python-pptx
+pillow
+pymupdf
+pywin32; sys_platform == "win32"

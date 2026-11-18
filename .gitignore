@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+~$*
+# tanda tangan & data proyek nyata tidak disimpan di repo
+skills/*/src/tanda tangan*
+DATA FISIK/
+LAPORAN PENGAWASAN/
