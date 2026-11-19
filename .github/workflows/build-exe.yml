@@ -1,10 +1,13 @@
 name: Build LaporanPengawasan.exe
 
+# Build otomatis saat push DIMATIKAN SEMENTARA (pengembangan v2 diuji langsung dari kode).
+# Jalankan manual dari tab Actions > "Build LaporanPengawasan.exe" > Run workflow,
+# atau aktifkan lagi blok `push:` di bawah.
 on:
-  push:
-    paths:
-      - "skills/laporan-pengawasan/**"
-      - ".github/workflows/build-exe.yml"
+  # push:
+  #   paths:
+  #     - "skills/laporan-pengawasan/**"
+  #     - ".github/workflows/build-exe.yml"
   workflow_dispatch:
 
 permissions:

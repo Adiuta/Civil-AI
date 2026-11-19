@@ -632,12 +632,19 @@ def main():
     ap.add_argument("--kurva-s", action="store_true", help="buat kurva S (PNG, PDF, XLSX)")
     ap.add_argument("--cetak", default="", help="cetak PDF (Windows+Excel): bagian dipisah koma, mis. "
                     "cover,rab,mc0,mc100,kurva,bulanan,mingguan,harian")
-    ap.add_argument("--minggu", default="", help="untuk --cetak mingguan: 7, 5-7, terakhir, semua")
+    ap.add_argument("--minggu", default="", help="minggu: 7, 5-7, 1,3,5, terakhir, semua")
+    ap.add_argument("--bulan", default="terakhir", help="untuk --generate bulanan: 2, 1-3, terakhir, semua")
+    ap.add_argument("--generate", default="", help="buat laporan dari template sheet laporan fisik: "
+                    "harian,mingguan,bulanan,kurva (dipisah koma)")
+    ap.add_argument("--pisah", action="store_true", help="--generate: satu file per laporan (default digabung)")
+    ap.add_argument("--tanpa-pdf", action="store_true", help="--generate: hanya Excel, tanpa PDF")
+    ap.add_argument("--hari-kerja", type=int, default=6, choices=[5, 6, 7],
+                    help="--generate harian: hari kerja per minggu (6 = Senin-Sabtu)")
     ap.add_argument("--paket", action="append", default=[], help="hanya paket ini (boleh diulang)")
     ap.add_argument("--output", default="", help="folder hasil (default: <induk DATA FISIK>/LAPORAN FISIK)")
     a = ap.parse_args()
-    if not (a.cek or a.kurva_s or a.cetak):
-        ap.error("pilih --cek, --kurva-s dan/atau --cetak")
+    if not (a.cek or a.kurva_s or a.cetak or a.generate):
+        ap.error("pilih --cek, --kurva-s, --cetak dan/atau --generate")
     paket = daftar_paket(os.path.abspath(a.folder), a.paket)
     paket = [p for p in paket if os.path.exists(p["data"])]
     if not paket:
@@ -671,6 +678,14 @@ def main():
             excel_kurva(d, judul, dasar + ".xlsx")
             print(f"  Kurva S: {os.path.basename(dasar)}.png / .pdf / .xlsx")
             print(f"Selesai: {dasar}.pdf")
+        if a.generate:
+            import generate_fisik as gf
+            jenis = [x.strip().lower() for x in a.generate.split(",") if x.strip()]
+            salah = [x for x in jenis if x not in ("harian", "mingguan", "bulanan", "kurva")]
+            if salah:
+                sys.exit("Jenis tidak dikenal: " + ", ".join(salah) + " (pilihan: harian, mingguan, bulanan, kurva)")
+            gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
+                        gabung=not a.pisah, pdf=not a.tanpa_pdf, hari_kerja=a.hari_kerja, out_dir=out)
         if a.cetak:
             bagian = [x.strip().lower() for x in a.cetak.split(",") if x.strip()]
             salah = [x for x in bagian if x not in dict((k, 0) for k, _, _ in BAGIAN_CETAK)]

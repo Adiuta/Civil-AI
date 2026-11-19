@@ -34,7 +34,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
     tetap utuh), lalu Excel menghitung ulang & menyimpan (Windows).
   - Cetak PDF (Windows + Excel): pilih bagian Cover, Checklist, RAB, MC-0, CCO, MC-100, Kurva S, Bulanan,
     Mingguan (pilih minggu: kolom minggu lain disembunyikan di salinan), Harian → satu PDF per paket.
-  - Menyusul: harian dari mingguan.
+  - Generate laporan (`scripts/generate_fisik.py`, `laporan_fisik.py --generate`): laporan **harian**, **mingguan**,
+    **bulanan** dan **kurva S** dibuat dari sheet laporan fisik itu sendiri sebagai template (format, sel gabung,
+    lebar kolom, tinggi baris, pengaturan cetak). Pilih minggu/bulan (7, 5-7, 1,3,5, terakhir, semua), output
+    **digabung** (1 file, 1 sheet per laporan) atau **dipisah** (1 file per jenis), Excel + PDF.
+    Harian: volume minggu ini tiap item dibagi rata ke hari kerja (default Senin–Sabtu, Minggu = Libur); tenaga,
+    bahan, alat, SMKK, cuaca diambil dari blok harian yang sudah ada untuk tanggal itu.
+- Build exe otomatis saat push dimatikan sementara (workflow hanya manual).
 - Sistem versi: file `VERSION`, versi tampil di judul aplikasi, rilis beta terpisah dari versi final.
 
 ## v1 — 19 Nov 2026 (commit `11d8535`, tag `laporan-pengawasan-v1`)
