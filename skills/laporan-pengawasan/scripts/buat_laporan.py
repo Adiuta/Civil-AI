@@ -1745,10 +1745,12 @@ def lokasi_data(path):
     return path, path
 
 
-def cari_file_data(nama, proyek):
-    """DATA KONTRAK PENGAWASAN.txt / konfigurasi_laporan.json: milik proyek bila ada,
-    jika tidak pakai yang disimpan di folder app (skill)."""
-    for folder in (proyek, SKILL_DIR):
+def cari_file_data(nama, proyek, data_app=None):
+    """DATA KONTRAK PENGAWASAN.txt / konfigurasi_laporan.json:
+    <data_app> (diisi dari GUI) -> folder proyek -> folder skill."""
+    for folder in (data_app, proyek, SKILL_DIR):
+        if not folder:
+            continue
         p = os.path.join(folder, nama)
         if os.path.exists(p):
             return p
@@ -1794,17 +1796,21 @@ def cari_paket(proyek, nama_data, src_root, base=None):
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def folder_template_src(proyek, template=None):
-    """Template & gambar bersama: pakai milik folder proyek bila ada, jika tidak pakai
-    bawaan skill (<skill>/template, <skill>/src). Jadi skill bisa dipakai di proyek baru
-    yang hanya berisi DATA FISIK/ + DATA KONTRAK PENGAWASAN.txt."""
+def folder_template_src(proyek, template=None, data_app=None):
+    """Template & gambar bersama (logo, tanda tangan).
+    Gambar: <data_app>/src (diisi dari GUI) -> <proyek>/src -> <skill>/src.
+    Template: --template -> <proyek>/template -> <skill>/template (bawaan)."""
     tpl = template or os.path.join(proyek, "template")
     if template and not os.path.isdir(template):
         sys.exit(f"Folder template tidak ditemukan: {template}")
     if not os.path.isdir(tpl):
         tpl = os.path.join(SKILL_DIR, "template")
-    src = next((os.path.join(proyek, n) for n in ("src", "scr", "FOTO")
-                if os.path.isdir(os.path.join(proyek, n))), None)
+    src = None
+    if data_app and os.path.isdir(os.path.join(data_app, "src")):
+        src = os.path.join(data_app, "src")
+    if src is None:
+        src = next((os.path.join(proyek, n) for n in ("src", "scr", "FOTO")
+                    if os.path.isdir(os.path.join(proyek, n))), None)
     if src is None and os.path.isdir(os.path.join(SKILL_DIR, "src")):
         src = os.path.join(SKILL_DIR, "src")
     return tpl, src
@@ -1836,6 +1842,8 @@ def main():
     ap.add_argument("--output", default="LAPORAN PENGAWASAN",
                     help="nama folder hasil di dalam proyek, atau path lengkap folder hasil")
     ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
+    ap.add_argument("--data-app", default="", help="folder berisi DATA KONTRAK PENGAWASAN.txt, "
+                    "konfigurasi_laporan.json dan src/ (logo, tanda tangan) dari GUI")
     ap.add_argument("--tanpa-pdf", action="store_true", help="Jangan buat PDF gabungan")
     ap.add_argument("--pdf", action="store_true", help=argparse.SUPPRESS)  # kompatibel versi lama
     ap.add_argument("--data", default="LAPORAN FISIK.xlsx")
@@ -1844,7 +1852,8 @@ def main():
     proyek, base_fisik = lokasi_data(a.proyek)
     if win32 is None:
         sys.exit("Butuh pywin32 + Microsoft Excel & Word (Windows): pip install --user pywin32")
-    tpl_dir, src_root = folder_template_src(proyek, os.path.abspath(a.template) if a.template else None)
+    data_app = os.path.abspath(a.data_app) if a.data_app else None
+    tpl_dir, src_root = folder_template_src(proyek, os.path.abspath(a.template) if a.template else None, data_app)
     if not os.path.isdir(tpl_dir):
         sys.exit(f"TIDAK DITEMUKAN: {tpl_dir}")
     paket = cari_paket(proyek, a.data, src_root, base_fisik)
@@ -1853,7 +1862,7 @@ def main():
             sys.exit(f"TIDAK DITEMUKAN: {pk['data']}")
     multi = len(paket) > 1 or bool(paket[0]["nama"])
 
-    kpath = cari_file_data("konfigurasi_laporan.json", proyek)
+    kpath = cari_file_data("konfigurasi_laporan.json", proyek, data_app)
     if not kpath:
         kpath = os.path.join(SKILL_DIR, "konfigurasi_laporan.json")
         with open(kpath, "w", encoding="utf-8") as f:
@@ -1861,7 +1870,7 @@ def main():
         log(f"Dibuat file konfigurasi baru: {kpath}")
     with open(kpath, encoding="utf-8") as f:
         cfg = {**KONFIG_DEFAULT, **json.load(f)}
-    fpath = cari_file_data(FORM_KONTRAK, proyek)
+    fpath = cari_file_data(FORM_KONTRAK, proyek, data_app)
     if fpath:
         isian = baca_form_kontrak(fpath)
         cfg = terapkan_form(cfg, isian)

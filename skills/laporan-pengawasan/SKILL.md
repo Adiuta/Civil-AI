@@ -12,7 +12,14 @@ Skill ini punya dua keluaran yang memakai **data dan aturan hitung yang sama**:
 | `scripts/buat_laporan.py` | Excel (TS, B (n), M (n)), Word, PDF gabungan | Windows + Microsoft Excel & Word |
 | `scripts/buat_ppt.py` | Presentasi `.pptx` mingguan / bulanan | Python saja (tanpa Office) |
 
-Pengguna awam bisa klik **`Buka GUI.bat`**. GUI hanya meminta **folder laporan fisik** (`DATA FISIK`) dan (opsional) folder output; template, logo, tanda tangan, data kontrak dan catatan sudah ada di folder app. Lalu pilih model AI lokal (qwen3:4b-instruct / qwen3:8b / tanpa AI), paket & periode, dan klik **Laporan Lengkap**, **PPT Mingguan** atau **PPT Bulanan**. Tombol **Data kontrak & catatan…** membuka form kontrak dan konfigurasi di Notepad. Alternatif berbasis teks: `jalankan.bat`.
+Pengguna awam bisa klik **`Buka GUI.bat`** (Tkinter). Isinya tiga tab:
+
+1. **Data kontrak & logo:** isian kontrak konsultan pengawas (Pemberi Tugas, Pekerjaan, Lokasi, Tahun, Konsultan, No/Tanggal/Nilai SPK, No. SPMK), logo perusahaan, logo/kop OPD, tanda tangan + stempel (dengan pratinjau), catatan default dan kendala. Bisa impor dari file `DATA KONTRAK PENGAWASAN.txt` lama.
+2. **Laporan fisik:** folder `DATA FISIK` (satu subfolder per paket: Excel laporan fisik, `1_denah`/`2_tampak`/`3_potongan`/`peta_lokasi`, `dokumentasi/minggu_N`) + tabel kelengkapan per paket; folder output (kosong = `LAPORAN PENGAWASAN` di sebelah `DATA FISIK`).
+3. **AI & periode:** model AI lokal (qwen3:4b-instruct / qwen3:8b / tanpa AI), status Ollama, unduh model, paket, minggu/bulan.
+
+Tombol **Laporan Lengkap**, **PPT Mingguan**, **PPT Bulanan** dan log proses selalu tampil di bawah. Template Word/Excel selalu bawaan app.
+Isian tab 1 disimpan di `%APPDATA%\laporan-pengawasan\data\` (form kontrak, konfigurasi, `src/` berisi logo dengan nama baku) dan diberikan ke script lewat `--data-app`, yang menang atas file di folder proyek maupun bawaan skill. Alternatif berbasis teks: `jalankan.bat`.
 
 ## Isi skill
 
@@ -38,7 +45,7 @@ laporan-pengawasan/
     └── ai_lokal.py           <- penghubung Ollama / LM Studio (narasi saja, angka dicek)
 ```
 
-**Yang dibutuhkan dari pengguna hanya laporan fisik.** Argumen pertama kedua script boleh berupa folder `DATA FISIK`, folder proyek yang berisi `DATA FISIK/`, atau satu folder paket (`lokasi_data()`). Template, `src/` (logo, tanda tangan), `DATA KONTRAK PENGAWASAN.txt` dan `konfigurasi_laporan.json` dicari di folder proyek dulu (folder induk `DATA FISIK`), lalu di folder skill (`folder_template_src()`, `cari_file_data()`). Hasil default: `<folder induk DATA FISIK>/LAPORAN PENGAWASAN/`. Saat mencari paket, subfolder bernama `LAPORAN PENGAWASAN`, `PRESENTASI`, `template`, `src` dilewati.
+**Dari folder proyek cukup laporan fisik** (Excel, gambar paket, foto dokumentasi). Argumen pertama kedua script boleh berupa folder `DATA FISIK`, folder proyek yang berisi `DATA FISIK/`, atau satu folder paket (`lokasi_data()`). Data kontrak, konfigurasi dan `src/` (logo, tanda tangan) dicari berurutan: `--data-app` (dari GUI) → folder proyek → folder skill (`cari_file_data()`, `folder_template_src()`). Template: `--template` → `<proyek>/template` → bawaan skill. Hasil default: `<folder induk DATA FISIK>/LAPORAN PENGAWASAN/`. Saat mencari paket, subfolder bernama `LAPORAN PENGAWASAN`, `PRESENTASI`, `template`, `src` dilewati.
 
 ## Struktur folder proyek (minimal: hanya DATA FISIK)
 

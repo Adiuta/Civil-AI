@@ -628,19 +628,19 @@ def slide_penutup(deck, data, kendala, narasi, sumber):
 
 
 # ----------------------------------------------------------------- utama
-def muat_proyek(folder, template=None):
+def muat_proyek(folder, template=None, data_app=None):
     proyek, base_fisik = bl.lokasi_data(folder)
-    tpl_dir, src_root = bl.folder_template_src(proyek, template)
+    tpl_dir, src_root = bl.folder_template_src(proyek, template, data_app)
     paket = bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", src_root, base_fisik)
     for pk in paket:
         if not os.path.exists(pk["data"]):
             sys.exit(f"TIDAK DITEMUKAN: {pk['data']}")
-    kpath = bl.cari_file_data("konfigurasi_laporan.json", proyek)
+    kpath = bl.cari_file_data("konfigurasi_laporan.json", proyek, data_app)
     cfg = dict(bl.KONFIG_DEFAULT)
     if kpath:
         with open(kpath, encoding="utf-8") as f:
             cfg.update(json.load(f))
-    fpath = bl.cari_file_data(bl.FORM_KONTRAK, proyek)
+    fpath = bl.cari_file_data(bl.FORM_KONTRAK, proyek, data_app)
     if fpath:
         cfg = bl.terapkan_form(cfg, bl.baca_form_kontrak(fpath))
     for pk in paket:
@@ -668,9 +668,12 @@ def main():
     ap.add_argument("--url-ai", default="", help="alamat server AI (default sesuai --ai)")
     ap.add_argument("--output", default="", help="folder hasil (default: <proyek>/LAPORAN PENGAWASAN/PRESENTASI)")
     ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
+    ap.add_argument("--data-app", default="", help="folder berisi data kontrak, konfigurasi dan src/ (logo) dari GUI")
     a = ap.parse_args()
 
-    proyek, tpl_dir, src_root, paket, cfg = muat_proyek(a.proyek, os.path.abspath(a.template) if a.template else None)
+    proyek, tpl_dir, src_root, paket, cfg = muat_proyek(
+        a.proyek, os.path.abspath(a.template) if a.template else None,
+        os.path.abspath(a.data_app) if a.data_app else None)
     if a.paket:
         paket = [pk for pk in paket if a.paket.upper() in (pk["label"] or pk["nama"]).upper()] or sys.exit(
             f"Paket '{a.paket}' tidak ada. Paket tersedia: " + ", ".join(p["label"] for p in paket))
