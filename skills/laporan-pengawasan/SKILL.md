@@ -18,7 +18,7 @@ Pengguna awam bisa klik **`Buka GUI.bat`** (Tkinter). Isinya tiga tab:
 2. **Laporan fisik:** folder `DATA FISIK` (satu subfolder per paket: Excel laporan fisik, `1_denah`/`2_tampak`/`3_potongan`/`peta_lokasi`, `dokumentasi/minggu_N`) + tabel kelengkapan per paket; folder output (kosong = `LAPORAN PENGAWASAN` di sebelah `DATA FISIK`).
 3. **AI & periode:** model AI lokal (qwen3:4b-instruct / qwen3:8b / tanpa AI), status Ollama, unduh model, paket, minggu/bulan.
 
-Tombol **Laporan Lengkap**, **PPT Mingguan**, **PPT Bulanan** dan log proses selalu tampil di bawah. Template Word/Excel selalu bawaan app.
+Enam tombol output selalu tampil di bawah: **Laporan Mingguan**, **Laporan Bulanan**, **Laporan Akhir**, **PPT Mingguan**, **PPT Bulanan**, **Laporan Lengkap**. Paket dipilih dengan mencentang baris di tabel tab 2 (boleh beberapa); periode diketik di tab 3 (`7`, `5-7`, `1,3,5`, `terakhir`, `semua`). Template Word/Excel selalu bawaan app.
 Isian tab 1 disimpan di `%APPDATA%\laporan-pengawasan\data\` (form kontrak, konfigurasi, `src/` berisi logo dengan nama baku) dan diberikan ke script lewat `--data-app`, yang menang atas file di folder proyek maupun bawaan skill. Alternatif berbasis teks: `jalankan.bat`.
 
 ## Isi skill
@@ -68,7 +68,7 @@ laporan-pengawasan/
 - Gambar dicari di folder paket dulu, lalu di `src/`.
 - Jika folder `DATA FISIK` tidak ada, dipakai `<proyek>/LAPORAN FISIK.xlsx` (cara lama).
 
-## A. Laporan lengkap (Excel + Word + PDF)
+## A. Laporan Excel / Word / PDF
 
 1. **Prasyarat:** Windows + Microsoft Excel & Word, Python dengan `openpyxl`, `python-docx`, `pywin32`, `pymupdf`, `pillow` (`pip install --user -r requirements.txt`).
 2. **Tutup file hasil sebelumnya** yang masih terbuka di Excel/Word.
@@ -76,6 +76,15 @@ laporan-pengawasan/
    ```bash
    python "<skill>/scripts/buat_laporan.py" "<folder proyek>"
    ```
+   - `--jenis` (default `lengkap`):
+     | jenis | hasil PDF di folder output | dibuat |
+     |---|---|---|
+     | `lengkap` | `LAPORAN PENGAWASAN.pdf` (urutan di bawah) | Excel + Word |
+     | `mingguan --minggu 5-7` | `LAPORAN MINGGUAN ke-V s.d. VII.pdf` = sheet `M (5..7)` tiap paket terpilih | Excel |
+     | `bulanan --bulan 2` | `LAPORAN BULANAN ke-II.pdf` = sheet `B (2)` tiap paket terpilih | Excel |
+     | `akhir` | `LAPORAN AKHIR.pdf` = Cover + Laporan Akhir + Belakang (isi menyebut paket terpilih) | Word |
+     Periode: `7`, `VII`, `5-7`, `1,3,5`, `terakhir`, `semua` (`pilih_periode()`). Paket yang belum punya periode itu dilewati dengan peringatan. Bila hanya 1 paket dari beberapa, nama paket ditambahkan ke nama PDF. Excel per paket tetap dibuat lengkap (sheet TS membaca semua `M (n)`); hanya sheet terpilih yang diekspor ke PDF (`selesai_excel(..., lembar=)`).
+   - `--paket "<nama>"` (boleh diulang, sebagian nama): hanya paket itu (`saring_paket()`).
    - `--tanpa-pdf`: lewati PDF gabungan. `--output "<nama atau path lengkap>"`: folder hasil. `--template "<folder>"`: pakai folder template lain.
 4. **Laporkan bagian PERINGATAN ke pengguna** (foto/gambar yang belum ada, dll.).
 5. **Periksa PDF gabungan.** Render halaman ke PNG dengan pymupdf, lalu lihat: urutan bagian; halaman Break; TS, Bulanan terakhir dan Mingguan terakhir tiap paket; tabel di Laporan Akhir. Pastikan tidak ada `#REF!` atau angka 0 di tempat data. `#N/A` di TS untuk minggu setelah pekerjaan selesai memang disengaja template (tampil kosong saat dicetak).
@@ -106,12 +115,13 @@ Buat **hanya bila diminta**, untuk periode yang diminta pengguna.
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --daftar              # minggu/bulan yang tersedia
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan terakhir
-python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --bulanan 2 --paket MENANGA
+python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 5-7          # 3 file: ke-V, ke-VI, ke-VII
+python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --bulanan 2 --paket MENANGA --paket BEBANDEM
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7 --ai ollama --model qwen3:4b-instruct
 ```
 
 - `--template "<folder>"`: folder template lain (untuk `TEMPLATE PRESENTASI.pptx`). `--output`: folder hasil PPT.
-- Nomor boleh angka atau romawi (`7` / `VII`) atau `terakhir`. `--paket` = sebagian nama paket (default semua paket dalam satu file).
+- Periode: `7` / `VII`, rentang `5-7`, daftar `1,3,5`, `terakhir`, `semua` (sampai minggu/bulan realisasi terakhir). Satu file PPT per periode. `--paket` boleh diulang (default semua paket dalam satu file).
 - Hasil: `<proyek>/LAPORAN PENGAWASAN/PRESENTASI/Presentasi Mingguan ke-VII.pptx` (`--output` untuk folder lain).
 - Isi slide: Cover (kop OPD + logo konsultan) → Ringkasan semua paket (bila >1 paket) → per paket: Informasi paket + peta, Progres (rencana/realisasi/deviasi/progres periode/waktu + uraian), **Kurva S** (chart PowerPoint asli, bisa diedit; paket ber-addendum menampilkan garis kontrak awal dan addendum), Progres per kelompok (tabel + grafik), Kegiatan & catatan pengawas, Dokumentasi (maks. 4 foto) → Kesimpulan & tindak lanjut.
 - **Angka di PPT = angka di sheet M (n) / B (n)** (memakai `hitung()`, `jadwal_untuk()` dan aturan bulanan yang sama). Contoh teruji: Bebandem M (7) rencana 24,090 / realisasi 65,462 / deviasi +41,372; B (2) 41,590 / 92,416, rencana Bulan III 95,811.

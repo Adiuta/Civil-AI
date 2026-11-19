@@ -1060,8 +1060,9 @@ def buat_excel(d, cfg, tpl_xlsm, out_xlsm, src, peringatan, label_paket=""):
         raise
 
 
-def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan=""):
+def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None):
     """Simpan .xlsx, dan (jika pdf_dir) ekspor PDF berurutan: TS, B (1..), M (1..).
+    lembar: hanya ekspor sheet-sheet ini (mis. ["M (7)"]) — dipakai laporan mingguan/bulanan saja.
     Kembalikan daftar path PDF sesuai urutan itu."""
     hasil = []
     try:
@@ -1071,6 +1072,8 @@ def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan=""):
             urut = (["TS"] + (["TS Add"] if "TS Add" in nama else [])
                     + sorted((s for s in nama if s.startswith("B (")), key=nomor)
                     + sorted((s for s in nama if s.startswith("M (")), key=nomor))
+            if lembar is not None:
+                urut = [x for x in lembar if x in nama]
             for s in urut:
                 p = os.path.join(pdf_dir, f"{awalan}{s}.pdf")
                 wb.Worksheets(s).ExportAsFixedFormat(0, p)
@@ -1727,6 +1730,59 @@ def _xlsx_di(folder):
                   if not os.path.basename(f).startswith("~$"))
 
 
+def pilih_periode(spec, tersedia):
+    """'7' / 'VII' / '5-7' / '1,3,5' / 'terakhir' / 'semua' -> daftar nomor yang tersedia (urut)."""
+    tersedia = sorted(set(tersedia))
+    spec = (spec or "semua").strip().lower()
+    if not tersedia:
+        return []
+    if spec in ("semua", "all", "*"):
+        return tersedia
+    if spec in ("terakhir", "akhir", "last"):
+        return [tersedia[-1]]
+    def angka(x):
+        x = x.strip().upper()
+        if x.isdigit():
+            return int(x)
+        if x in ROMAWI:
+            return ROMAWI.index(x)
+        raise SystemExit(f"Periode tidak dikenali: '{x}'. Contoh: 7, 5-7, 1,3,5, terakhir, semua")
+    pilih = set()
+    for bag in spec.replace(";", ",").split(","):
+        if not bag.strip():
+            continue
+        if "-" in bag:
+            a, b = (angka(x) for x in bag.split("-", 1))
+            pilih.update(range(min(a, b), max(a, b) + 1))
+        else:
+            pilih.add(angka(bag))
+    return [k for k in tersedia if k in pilih]
+
+
+def teks_periode(nomor):
+    """[5,6,7] -> 'ke-V s.d. VII'; [1,3] -> 'ke-I, III'; [7] -> 'ke-VII'."""
+    nomor = sorted(nomor)
+    if not nomor:
+        return ""
+    if len(nomor) == 1:
+        return f"ke-{ROMAWI[nomor[0]]}"
+    if nomor == list(range(nomor[0], nomor[-1] + 1)):
+        return f"ke-{ROMAWI[nomor[0]]} s.d. {ROMAWI[nomor[-1]]}"
+    return "ke-" + ", ".join(ROMAWI[n] for n in nomor)
+
+
+def saring_paket(paket, pilihan):
+    """pilihan: daftar nama paket (boleh sebagian nama, tidak peka huruf besar). Kosong = semua."""
+    pilihan = [x.strip().upper() for x in (pilihan or []) if x and x.strip()]
+    if not pilihan:
+        return paket
+    hasil = [pk for pk in paket if any(x in (pk["label"] or pk["nama"] or "").upper() for x in pilihan)]
+    if not hasil:
+        raise SystemExit("Paket tidak ditemukan: " + ", ".join(pilihan) + ". Paket tersedia: "
+                         + ", ".join(pk["label"] or "(1 paket)" for pk in paket))
+    return hasil
+
+
 LEWATI_FOLDER = {"LAPORAN PENGAWASAN", "PRESENTASI", "TEMPLATE", "SRC", "SCR", ".CLAUDE", "HASIL"}
 
 
@@ -1844,6 +1900,13 @@ def main():
     ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
     ap.add_argument("--data-app", default="", help="folder berisi DATA KONTRAK PENGAWASAN.txt, "
                     "konfigurasi_laporan.json dan src/ (logo, tanda tangan) dari GUI")
+    ap.add_argument("--jenis", default="lengkap", choices=["lengkap", "mingguan", "bulanan", "akhir"],
+                    help="lengkap = semua; mingguan / bulanan = PDF sheet M (n) / B (n) terpilih; "
+                         "akhir = Cover + Laporan Akhir + Belakang")
+    ap.add_argument("--minggu", default="semua", help="untuk --jenis mingguan: 7, 5-7, 1,3,5, terakhir, semua")
+    ap.add_argument("--bulan", default="semua", help="untuk --jenis bulanan: 2, 1-3, terakhir, semua")
+    ap.add_argument("--paket", action="append", default=[],
+                    help="hanya paket ini (boleh diulang / sebagian nama). Default: semua paket")
     ap.add_argument("--tanpa-pdf", action="store_true", help="Jangan buat PDF gabungan")
     ap.add_argument("--pdf", action="store_true", help=argparse.SUPPRESS)  # kompatibel versi lama
     ap.add_argument("--data", default="LAPORAN FISIK.xlsx")
@@ -1856,7 +1919,7 @@ def main():
     tpl_dir, src_root = folder_template_src(proyek, os.path.abspath(a.template) if a.template else None, data_app)
     if not os.path.isdir(tpl_dir):
         sys.exit(f"TIDAK DITEMUKAN: {tpl_dir}")
-    paket = cari_paket(proyek, a.data, src_root, base_fisik)
+    paket = saring_paket(cari_paket(proyek, a.data, src_root, base_fisik), a.paket)
     for pk in paket:
         if not os.path.exists(pk["data"]):
             sys.exit(f"TIDAK DITEMUKAN: {pk['data']}")
@@ -1896,40 +1959,77 @@ def main():
         log(f"    {pk['label'] or 'paket'}: {len(d['ts'])} kelompok, {len(d['real'])} minggu realisasi, "
             f"progres {d['progres_akhir']:.3f}% di Minggu {d['minggu_selesai']}")
 
-    log("2/4 Membuat Laporan Pengawasan (Excel: TS, Bulanan, Mingguan) ...")
-    # Excel (laporan mingguan & bulanan) -> subfolder per paket; Word & PDF tetap di root folder hasil.
-    # File Excel lama yang dulu tersimpan langsung di root dibersihkan agar tidak dobel.
-    for f in glob.glob(os.path.join(out_dir, "Laporan Pengawasan*.xls[mx]")):
-        try:
-            os.remove(f)
-        except OSError:
-            peringatan.append(f"File lama tidak bisa dihapus (sedang dibuka?): {os.path.basename(f)}")
-    for i, pk in enumerate(paket):
-        nama = f"Laporan Pengawasan - {pk['label']}" if multi else "Laporan Pengawasan"
-        lbl = f"[{pk['label']}] " if multi else ""
-        folder_x = os.path.join(out_dir, pk["label"] if multi else "LAPORAN MINGGUAN DAN BULANAN")
-        os.makedirs(folder_x, exist_ok=True)
-        wb, xl = buat_excel(pk["d"], cfg, tpl_x, os.path.join(folder_x, nama + ".xlsm"), pk["src"], peringatan, lbl)
-        pk["pdf"] = selesai_excel(wb, xl, os.path.join(folder_x, nama + ".xlsx"), pdf_dir, f"{i:02d} ")
+    jenis = a.jenis
+    if jenis in ("lengkap", "mingguan", "bulanan"):
+        log("2/4 Membuat Laporan Pengawasan (Excel: TS, Bulanan, Mingguan) ...")
+        # Excel (laporan mingguan & bulanan) -> subfolder per paket; Word & PDF tetap di root folder hasil.
+        # File Excel lama yang dulu tersimpan langsung di root dibersihkan agar tidak dobel.
+        for f in glob.glob(os.path.join(out_dir, "Laporan Pengawasan*.xls[mx]")):
+            try:
+                os.remove(f)
+            except OSError:
+                peringatan.append(f"File lama tidak bisa dihapus (sedang dibuka?): {os.path.basename(f)}")
+        terpilih = []
+        for i, pk in enumerate(list(paket)):
+            lembar = None
+            if jenis == "mingguan":
+                no = pilih_periode(a.minggu, range(1, len(pk["d"]["real"]) + 1))
+                lembar = [f"M ({k})" for k in no]
+            elif jenis == "bulanan":
+                no = pilih_periode(a.bulan, [b for b, _, _, _ in minggu_per_bulan(pk["d"], len(pk["d"]["real"]))])
+                lembar = [f"B ({b})" for b in no]
+            if lembar is not None:
+                if not lembar:
+                    peringatan.append(f"{pk['label'] or 'Paket'}: tidak ada {jenis} yang cocok dengan periode "
+                                      f"'{a.minggu if jenis == 'mingguan' else a.bulan}', paket dilewati.")
+                    paket.remove(pk)
+                    continue
+                terpilih += no
+                log(f"    {pk['label'] or 'paket'}: {', '.join(lembar)}")
+            nama = f"Laporan Pengawasan - {pk['label']}" if multi else "Laporan Pengawasan"
+            lbl = f"[{pk['label']}] " if multi else ""
+            folder_x = os.path.join(out_dir, pk["label"] if multi else "LAPORAN MINGGUAN DAN BULANAN")
+            os.makedirs(folder_x, exist_ok=True)
+            wb, xl = buat_excel(pk["d"], cfg, tpl_x, os.path.join(folder_x, nama + ".xlsm"), pk["src"], peringatan, lbl)
+            pk["pdf"] = selesai_excel(wb, xl, os.path.join(folder_x, nama + ".xlsx"), pdf_dir, f"{i:02d} ", lembar)
+        if not paket:
+            sys.exit("Tidak ada paket dengan periode yang dipilih.")
 
-    log("3/4 Membuat dokumen Word (Cover, Laporan Akhir, Break, Belakang) ...")
-    label_break = ["LAMPIRAN"] + ([pk["label"] for pk in paket] if multi else [])
-    word_pdf = buat_word(paket[0]["d"], cfg, tpl_dir, out_dir, paket[0]["src"], pdf_dir, peringatan, label_break,
-                         [(pk["label"].title() if multi else "", pk["d"]) for pk in paket])
+    if jenis in ("lengkap", "akhir"):
+        log("3/4 Membuat dokumen Word (Cover, Laporan Akhir" + (", Break" if jenis == "lengkap" else "")
+            + ", Belakang) ...")
+        label_break = (["LAMPIRAN"] + ([pk["label"] for pk in paket] if multi else [])) if jenis == "lengkap" else []
+        word_pdf = buat_word(paket[0]["d"], cfg, tpl_dir, out_dir, paket[0]["src"], pdf_dir, peringatan, label_break,
+                             [(pk["label"].title() if multi else "", pk["d"]) for pk in paket])
 
     if pdf_dir:
         log("4/4 Menggabungkan PDF ...")
-        urutan = [(word_pdf["COVER.docx"], None), (word_pdf["LAPORAN AKHIR.docx"], None),
-                  (word_pdf["BREAK"][0], None)]
-        for i, pk in enumerate(paket, 1):
-            if multi:
-                urutan.append((word_pdf["BREAK"][i], None))
-            urutan += [(p, None) for p in pk["pdf"]]
-        urutan.append((word_pdf["BELAKANG.docx"], None))
-        keluar = os.path.join(out_dir, "LAPORAN PENGAWASAN.pdf")
-        hal = gabung_pdf(urutan, keluar)
+        if jenis == "lengkap":
+            urutan = [(word_pdf["COVER.docx"], None), (word_pdf["LAPORAN AKHIR.docx"], None),
+                      (word_pdf["BREAK"][0], None)]
+            for i, pk in enumerate(paket, 1):
+                if multi:
+                    urutan.append((word_pdf["BREAK"][i], None))
+                urutan += [(p, None) for p in pk["pdf"]]
+            urutan.append((word_pdf["BELAKANG.docx"], None))
+            nama_pdf = "LAPORAN PENGAWASAN.pdf"
+        elif jenis == "akhir":
+            urutan = [(word_pdf[n], None) for n in ("COVER.docx", "LAPORAN AKHIR.docx", "BELAKANG.docx")
+                      if n in word_pdf]
+            nama_pdf = "LAPORAN AKHIR.pdf"
+        else:
+            urutan = [(p, None) for pk in paket for p in pk["pdf"]]
+            nama_pdf = f"LAPORAN {jenis.upper()} {teks_periode(sorted(set(terpilih)))}.pdf"
+        if len(paket) == 1 and multi and jenis != "lengkap":
+            nama_pdf = nama_pdf[:-4] + f" - {paket[0]['label']}.pdf"
+        keluar = os.path.join(out_dir, nama_pdf)
+        try:
+            hal = gabung_pdf(urutan, keluar)
+        except Exception as e:
+            sys.exit(f"Gagal menyimpan {keluar} (sedang dibuka?): {e}")
         shutil.rmtree(pdf_dir, ignore_errors=True)
         log(f"    {os.path.basename(keluar)}: {hal} halaman")
+        log(f"Selesai: {keluar}")
 
     log("Selesai. Isi folder:")
     for f in sorted(os.listdir(out_dir)):

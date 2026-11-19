@@ -271,14 +271,21 @@ class App(tk.Tk):
         ttk.Label(bar, text="Kelengkapan per paket", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(side="left")
         ttk.Button(bar, text="Periksa ulang", command=self._proyek_berubah).pack(side="right")
         ttk.Button(bar, text="Buka folder", command=lambda: buka(self.v_fisik.get().strip())).pack(side="right", padx=6)
-        kol = ("paket", "xlsx", "denah", "tampak", "potongan", "peta", "foto")
-        self.tv = ttk.Treeview(f, columns=kol, show="headings", height=5)
-        for k, judul, w in (("paket", "Paket", 150), ("xlsx", "Laporan fisik (.xlsx)", 230), ("denah", "Denah", 60),
+        ttk.Button(bar, text="Kosongkan", command=lambda: self._pilih_semua(False)).pack(side="right", padx=(6, 0))
+        ttk.Button(bar, text="Pilih semua", command=lambda: self._pilih_semua(True)).pack(side="right")
+        ttk.Label(bar, text="   klik baris untuk memilih / batal memilih paket", style="Kecil.TLabel").pack(side="left")
+        kol = ("pilih", "paket", "xlsx", "denah", "tampak", "potongan", "peta", "foto")
+        self.tv = ttk.Treeview(f, columns=kol, show="headings", height=5, selectmode="none")
+        self.tv.bind("<Button-1>", self._klik_paket)
+        for k, judul, w in (("pilih", "Pilih", 45), ("paket", "Paket", 150), ("xlsx", "Laporan fisik (.xlsx)", 210),
+                            ("denah", "Denah", 60),
                             ("tampak", "Tampak", 60), ("potongan", "Potongan", 70), ("peta", "Peta", 50),
                             ("foto", "Foto dokumentasi", 200)):
             self.tv.heading(k, text=judul)
-            self.tv.column(k, width=w, anchor="w" if k in ("paket", "xlsx", "foto") else "center")
+            self.tv.column(k, width=w, anchor="w" if k in ("paket", "xlsx", "foto") else "center",
+                           stretch=k not in ("pilih", "denah", "tampak", "potongan", "peta"))
         self.tv.tag_configure("kurang", foreground="#B45F06")
+        self.tv.tag_configure("mati", foreground="#A6A6A6")
         self.tv.pack(fill="x")
         self.lbl_fisik = ttk.Label(f, text="", style="Sub.TLabel")
         self.lbl_fisik.pack(anchor="w", pady=(4, 0))
@@ -302,41 +309,40 @@ class App(tk.Tk):
         self.v_model.trace_add("write", lambda *_: self._status_ai(*getattr(self, "_ai_terakhir", (None, []))))
         fa.columnconfigure(1, weight=1)
 
-        fp = ttk.LabelFrame(f, text="Paket & periode", padding=8)
+        fp = ttk.LabelFrame(f, text="Periode", padding=8)
         fp.pack(side="left", fill="both", expand=True, padx=(5, 0))
-        ttk.Label(fp, text="Paket").grid(row=0, column=0, sticky="w")
-        self.v_paket = tk.StringVar(value="Semua paket")
-        self.cb_paket = ttk.Combobox(fp, textvariable=self.v_paket, state="readonly", width=24)
-        self.cb_paket.grid(row=0, column=1, columnspan=2, sticky="ew", padx=6)
-        self.v_minggu, self.v_bulan = tk.StringVar(value="1"), tk.StringVar(value="1")
-        self.v_minggu_akhir, self.v_bulan_akhir = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
-        ttk.Label(fp, text="Minggu ke-").grid(row=1, column=0, sticky="w", pady=(6, 0))
-        self.sp_minggu = ttk.Spinbox(fp, from_=1, to=30, textvariable=self.v_minggu, width=6)
-        self.sp_minggu.grid(row=1, column=1, sticky="w", padx=6, pady=(6, 0))
-        ttk.Checkbutton(fp, text="terakhir", variable=self.v_minggu_akhir, command=self._atur_spin).grid(
-            row=1, column=2, sticky="w", pady=(6, 0))
-        ttk.Label(fp, text="Bulan ke-").grid(row=2, column=0, sticky="w", pady=(4, 0))
-        self.sp_bulan = ttk.Spinbox(fp, from_=1, to=12, textvariable=self.v_bulan, width=6)
-        self.sp_bulan.grid(row=2, column=1, sticky="w", padx=6, pady=(4, 0))
-        ttk.Checkbutton(fp, text="terakhir", variable=self.v_bulan_akhir, command=self._atur_spin).grid(
-            row=2, column=2, sticky="w", pady=(4, 0))
+        self.v_minggu, self.v_bulan = tk.StringVar(value="terakhir"), tk.StringVar(value="terakhir")
+        for i, (lbl, var) in enumerate((("Minggu ke-", self.v_minggu), ("Bulan ke-", self.v_bulan))):
+            ttk.Label(fp, text=lbl).grid(row=i, column=0, sticky="w", pady=3)
+            ttk.Combobox(fp, textvariable=var, width=14, values=["terakhir", "semua"]).grid(
+                row=i, column=1, sticky="w", padx=6, pady=3)
+        ttk.Label(fp, text="Tulis: 7  ·  5-7  ·  1,3,5  ·  terakhir  ·  semua\n"
+                           "PPT: satu file per minggu/bulan yang dipilih.",
+                  style="Kecil.TLabel", justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.lbl_paket = ttk.Label(fp, text="", style="Sub.TLabel")
+        self.lbl_paket.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
         ttk.Button(fp, text="Lihat minggu/bulan tersedia", command=self.lihat_daftar).grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        fp.columnconfigure(2, weight=1)
+            row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        fp.columnconfigure(1, weight=1)
 
     def _aksi(self):
         fx = ttk.LabelFrame(self, text="Buat", padding=8)
         fx.pack(fill="x", padx=10, pady=(8, 4))
         self.tombol = []
-        for i, (teks, cmd) in enumerate((("Laporan Lengkap\n(Excel + Word + PDF)", self.laporan_lengkap),
-                                         ("PPT Mingguan", self.ppt_mingguan), ("PPT Bulanan", self.ppt_bulanan))):
+        tombol = (("Laporan Mingguan\n(PDF + Excel)", lambda: self.laporan("mingguan")),
+                  ("Laporan Bulanan\n(PDF + Excel)", lambda: self.laporan("bulanan")),
+                  ("Laporan Akhir\n(PDF + Word)", lambda: self.laporan("akhir")),
+                  ("PPT Mingguan", self.ppt_mingguan),
+                  ("PPT Bulanan", self.ppt_bulanan),
+                  ("Laporan Lengkap\n(semua jadi 1 PDF)", lambda: self.laporan("lengkap")))
+        for i, (teks, cmd) in enumerate(tombol):
             b = ttk.Button(fx, text=teks, style="Aksi.TButton", command=cmd)
-            b.grid(row=0, column=i, sticky="nsew", padx=4)
+            b.grid(row=i // 3, column=i % 3, sticky="nsew", padx=4, pady=2)
             self.tombol.append(b)
         sisi = ttk.Frame(fx)
-        sisi.grid(row=0, column=3, sticky="nsew", padx=4)
+        sisi.grid(row=0, column=3, rowspan=2, sticky="nsew", padx=4)
         self.v_tanpa_pdf = tk.BooleanVar(value=False)
-        ttk.Checkbutton(sisi, text="Laporan lengkap tanpa PDF", variable=self.v_tanpa_pdf).pack(anchor="w")
+        ttk.Checkbutton(sisi, text="Excel/Word saja (tanpa PDF)", variable=self.v_tanpa_pdf).pack(anchor="w")
         ttk.Button(sisi, text="Buka folder output", command=lambda: buka(self.folder_output())).pack(fill="x", pady=(4, 2))
         self.b_buka_hasil = ttk.Button(sisi, text="Buka hasil terakhir", state="disabled",
                                        command=lambda: buka(self.file_terakhir))
@@ -382,12 +388,9 @@ class App(tk.Tk):
         self.v_fisik.set(c.get("fisik") or (FISIK_DEFAULT if os.path.isdir(FISIK_DEFAULT) else ""))
         self.v_output.set(c.get("output", ""))
         self.v_model.set(c.get("model", MODEL_SARAN[0]))
-        self.v_minggu.set(str(c.get("minggu", 1)))
-        self.v_minggu_akhir.set(c.get("minggu_akhir", True))
-        self.v_bulan.set(str(c.get("bulan", 1)))
-        self.v_bulan_akhir.set(c.get("bulan_akhir", True))
+        self.v_minggu.set(str(c.get("periode_minggu", "terakhir")))
+        self.v_bulan.set(str(c.get("periode_bulan", "terakhir")))
         self.v_tanpa_pdf.set(c.get("tanpa_pdf", False))
-        self._atur_spin()
         self._proyek_berubah()
 
     def _baca_form(self, path):
@@ -499,17 +502,18 @@ class App(tk.Tk):
         paket = paket_di(folder)
         self.paket = paket
         self.tv.delete(*self.tv.get_children())
+        tidak_dipilih = set(self.cfg.get("paket_tidak_dipilih", {}).get(folder, []))
         kurang = 0
-        for p in paket:
+        for i, p in enumerate(paket):
             g = p["gambar"]
             foto = f"minggu {rentang(p['minggu'])} ({p['n_foto']} foto)" if p["minggu"] else "belum ada"
             lengkap = g["1_denah"] and g["peta_lokasi"] and p["minggu"]
             kurang += not lengkap
-            self.tv.insert("", "end", values=(p["label"], p["xlsx"], *("✔" if g[k] else "—" for k, _ in GAMBAR_PAKET),
-                                              foto), tags=() if lengkap else ("kurang",))
-        self.cb_paket["values"] = ["Semua paket"] + [p["nama_filter"] for p in paket if p["nama_filter"]]
-        if self.v_paket.get() not in self.cb_paket["values"]:
-            self.v_paket.set("Semua paket")
+            p["dipilih"] = p["label"] not in tidak_dipilih
+            self.tv.insert("", "end", iid=str(i),
+                           values=("☑" if p["dipilih"] else "☐", p["label"], p["xlsx"],
+                                   *("✔" if g[k] else "—" for k, _ in GAMBAR_PAKET), foto))
+            self._warnai(i, lengkap)
         if not folder:
             t = "Pilih folder laporan fisik (DATA FISIK)."
         elif not paket:
@@ -518,6 +522,44 @@ class App(tk.Tk):
             t = (f"{len(paket)} paket ditemukan. Hasil: {self.folder_output()}"
                  + (f"   •   {kurang} paket belum lengkap (gambar/foto boleh menyusul)" if kurang else ""))
         self.lbl_fisik.configure(text=t)
+        if hasattr(self, "lbl_paket"):
+            self._ingat_pilihan()
+
+    def _warnai(self, i, lengkap=None):
+        p = self.paket[i]
+        if lengkap is None:
+            lengkap = p["gambar"]["1_denah"] and p["gambar"]["peta_lokasi"] and p["minggu"]
+        self.tv.item(str(i), tags=("mati",) if not p["dipilih"] else (() if lengkap else ("kurang",)))
+        self.tv.set(str(i), "pilih", "☑" if p["dipilih"] else "☐")
+
+    def _klik_paket(self, ev):
+        iid = self.tv.identify_row(ev.y)
+        if iid:
+            p = self.paket[int(iid)]
+            p["dipilih"] = not p["dipilih"]
+            self._warnai(int(iid))
+            self._ingat_pilihan()
+
+    def _pilih_semua(self, ya):
+        for i, p in enumerate(getattr(self, "paket", [])):
+            p["dipilih"] = ya
+            self._warnai(i)
+        self._ingat_pilihan()
+
+    def _ingat_pilihan(self):
+        self.cfg.setdefault("paket_tidak_dipilih", {})[self.v_fisik.get().strip()] = [
+            p["label"] for p in self.paket if not p["dipilih"]]
+        n = sum(p["dipilih"] for p in self.paket)
+        self.lbl_paket.configure(text=f"Paket terpilih: {n} dari {len(self.paket)}"
+                                 + ("" if n else "  — pilih minimal 1 di tab Laporan fisik"),
+                                 foreground="#595959" if n else "#C62828")
+
+    def paket_terpilih(self):
+        """[] = semua paket; selain itu daftar nama paket untuk --paket."""
+        pk = getattr(self, "paket", [])
+        if all(p["dipilih"] for p in pk):
+            return []
+        return [p["nama_filter"] or p["label"] for p in pk if p["dipilih"]]
 
     def folder_output(self):
         out = self.v_output.get().strip()
@@ -527,10 +569,6 @@ class App(tk.Tk):
         return os.path.join(bl.lokasi_data(f)[0], "LAPORAN PENGAWASAN") if f else ""
 
     # ------------------------------------------------------------ tab 3
-    def _atur_spin(self):
-        self.sp_minggu.configure(state="disabled" if self.v_minggu_akhir.get() else "normal")
-        self.sp_bulan.configure(state="disabled" if self.v_bulan_akhir.get() else "normal")
-
     def cek_ollama(self):
         def kerja():
             try:
@@ -576,38 +614,63 @@ class App(tk.Tk):
                                  "Susunan: DATA FISIK\\<nama paket>\\<laporan fisik>.xlsx")
             self.nb.select(1)
             return False
+        if not any(p["dipilih"] for p in self.paket):
+            messagebox.showerror("Paket", "Pilih minimal satu paket di tab Laporan fisik.")
+            self.nb.select(1)
+            return False
         return self.simpan_data(diam=True)
 
     def _arg(self):
-        return [self.v_fisik.get().strip(), "--data-app", DATA_APP]
+        a = [self.v_fisik.get().strip(), "--data-app", DATA_APP]
+        for p in self.paket_terpilih():
+            a += ["--paket", p]
+        return a
 
-    def laporan_lengkap(self):
+    def _periode(self, var, nama):
+        spec = var.get().strip() or "terakhir"
+        try:
+            bl.pilih_periode(spec, range(1, len(bl.ROMAWI)))
+        except SystemExit as e:
+            messagebox.showerror("Periode", str(e))
+            self.nb.select(2)
+            return None
+        return spec
+
+    def laporan(self, jenis):
         if not self._siap():
             return
         if not IS_WIN:
-            messagebox.showwarning("Butuh Windows", "Laporan lengkap butuh Windows + Microsoft Excel & Word.")
+            messagebox.showwarning("Butuh Windows", "Laporan Excel/Word/PDF butuh Windows + Microsoft Excel & Word.")
             return
-        if not messagebox.askokcancel("Laporan lengkap", "Tutup dulu file Excel/Word hasil sebelumnya yang masih "
-                                                         "terbuka.\n\nLanjut?"):
-            return
-        args = [os.path.join(HERE, "buat_laporan.py")] + self._arg() + ["--output", self.folder_output()]
+        args = [os.path.join(HERE, "buat_laporan.py")] + self._arg() + ["--output", self.folder_output(),
+                                                                       "--jenis", jenis]
+        if jenis == "mingguan":
+            spec = self._periode(self.v_minggu, "minggu")
+            if spec is None:
+                return
+            args += ["--minggu", spec]
+        elif jenis == "bulanan":
+            spec = self._periode(self.v_bulan, "bulan")
+            if spec is None:
+                return
+            args += ["--bulan", spec]
         if self.v_tanpa_pdf.get():
             args.append("--tanpa-pdf")
-        hasil = None if self.v_tanpa_pdf.get() else os.path.join(self.folder_output(), "LAPORAN PENGAWASAN.pdf")
-        self.jalankan(args, "Laporan lengkap", hasil)
+        if not messagebox.askokcancel(f"Laporan {jenis}", "Tutup dulu file Excel/Word hasil sebelumnya yang masih "
+                                                         "terbuka.\n\nLanjut?"):
+            return
+        hasil = os.path.join(self.folder_output(), "LAPORAN PENGAWASAN.pdf") if jenis == "lengkap" else None
+        self.jalankan(args, f"Laporan {jenis}", hasil)
 
     def _ppt(self, jenis):
         if not self._siap():
             return
-        akhir = (self.v_minggu_akhir if jenis == "mingguan" else self.v_bulan_akhir).get()
-        n = "terakhir" if akhir else (self.v_minggu if jenis == "mingguan" else self.v_bulan).get().strip()
-        if n != "terakhir" and not n.isdigit():
-            messagebox.showerror("Periode", "Nomor minggu/bulan harus angka.")
+        spec = self._periode(self.v_minggu if jenis == "mingguan" else self.v_bulan, jenis)
+        if spec is None:
             return
         m = self.v_model.get().strip()
         ai = ["--ai", "tanpa"] if (not m or m == TANPA_AI) else ["--ai", "ollama", "--model", m]
-        paket = ["--paket", self.v_paket.get()] if self.v_paket.get() not in ("", "Semua paket") else []
-        args = ([os.path.join(HERE, "buat_ppt.py")] + self._arg() + [f"--{jenis}", n] + paket + ai
+        args = ([os.path.join(HERE, "buat_ppt.py")] + self._arg() + [f"--{jenis}", spec] + ai
                 + ["--output", os.path.join(self.folder_output(), "PRESENTASI")])
         self.jalankan(args, f"PPT {jenis}")
 
@@ -679,7 +742,7 @@ class App(tk.Tk):
                "warn" if teks.lstrip().startswith("*") else "ok" if teks.startswith("Selesai") else None)
         self._tulis(teks + "\n", tag)
         self.baris_progres = progres
-        m = re.match(r"Selesai: (.+?\.pptx)", teks)
+        m = re.match(r"Selesai: (.+?\.(?:pptx|pdf))", teks)
         if m:
             self.file_terakhir = m.group(1).strip()
 
@@ -723,8 +786,7 @@ class App(tk.Tk):
             "kendala": [x.strip() for x in self.t_kendala.get("1.0", "end").splitlines() if x.strip()],
             "fisik": self.v_fisik.get().strip(), "output": self.v_output.get().strip(),
             "model": self.v_model.get().strip(),
-            "minggu": self.v_minggu.get(), "minggu_akhir": self.v_minggu_akhir.get(),
-            "bulan": self.v_bulan.get(), "bulan_akhir": self.v_bulan_akhir.get(),
+            "periode_minggu": self.v_minggu.get().strip(), "periode_bulan": self.v_bulan.get().strip(),
             "tanpa_pdf": self.v_tanpa_pdf.get(),
         })
         simpan_cfg(self.cfg)

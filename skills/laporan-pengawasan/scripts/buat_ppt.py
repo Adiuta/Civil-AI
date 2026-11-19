@@ -658,10 +658,11 @@ def main():
     ap = argparse.ArgumentParser(description="Presentasi laporan pengawasan mingguan/bulanan (PowerPoint)")
     ap.add_argument("proyek", help="Folder laporan fisik (DATA FISIK) atau folder proyek yang berisinya")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--mingguan", metavar="N", help="nomor minggu (angka) atau 'terakhir'")
-    g.add_argument("--bulanan", metavar="N", help="nomor bulan (angka) atau 'terakhir'")
+    g.add_argument("--mingguan", metavar="N", help="minggu: 7, 5-7, 1,3,5, terakhir, semua (1 file PPT per minggu)")
+    g.add_argument("--bulanan", metavar="N", help="bulan: 2, 1-3, terakhir, semua (1 file PPT per bulan)")
     g.add_argument("--daftar", action="store_true", help="tampilkan minggu & bulan yang tersedia")
-    ap.add_argument("--paket", help="hanya paket yang namanya memuat teks ini (default: semua paket)")
+    ap.add_argument("--paket", action="append", default=[],
+                    help="hanya paket ini (boleh diulang / sebagian nama). Default: semua paket")
     ap.add_argument("--ai", default="tanpa", choices=["tanpa", "ollama", "lmstudio"],
                     help="AI lokal untuk menulis narasi (default: tanpa, pakai kalimat baku)")
     ap.add_argument("--model", default="qwen3:4b-instruct", help="nama model AI lokal (default: qwen3:4b-instruct)")
@@ -674,9 +675,7 @@ def main():
     proyek, tpl_dir, src_root, paket, cfg = muat_proyek(
         a.proyek, os.path.abspath(a.template) if a.template else None,
         os.path.abspath(a.data_app) if a.data_app else None)
-    if a.paket:
-        paket = [pk for pk in paket if a.paket.upper() in (pk["label"] or pk["nama"]).upper()] or sys.exit(
-            f"Paket '{a.paket}' tidak ada. Paket tersedia: " + ", ".join(p["label"] for p in paket))
+    paket = bl.saring_paket(paket, a.paket)
 
     if a.daftar or not (a.mingguan or a.bulanan):
         for pk in paket:
@@ -685,26 +684,38 @@ def main():
                   f"(1–{len(d['real'])}), bulan " + ", ".join(str(b) for b in bulan_tersedia(d)) +
                   f"; progres terakhir {angka(d['real'][-1]['total'])}%")
         if not a.daftar:
-            print("\nPilih salah satu: --mingguan N  atau  --bulanan N  (N boleh 'terakhir')")
+            print("\nPilih salah satu: --mingguan N  atau  --bulanan N  (N boleh 5-7, terakhir, semua)")
         return
 
     mingguan = bool(a.mingguan)
-    arg = (a.mingguan or a.bulanan).strip().lower()
-    if arg in ("terakhir", "last", "akhir"):
-        no = max(len(pk["d"]["real"]) for pk in paket) if mingguan else max(
-            max(bulan_tersedia(pk["d"]) or [1]) for pk in paket)
+    spec = (a.mingguan or a.bulanan).strip().lower()
+    if mingguan:
+        terakhir = max(len(pk["d"]["real"]) for pk in paket)
+        batas = max(len(pk["d"]["minggu"]) for pk in paket)
     else:
-        try:
-            no = int(arg)
-        except ValueError:
-            no = next((i for i, r in enumerate(ROMAWI) if r and r == arg.upper()), 0)
-        if no < 1:
-            sys.exit(f"Nomor periode tidak valid: {arg}")
-    batas = max(len(pk["d"]["minggu"]) if mingguan else len(pk["d"]["bulan"]) for pk in paket)
-    if no > batas:
-        sys.exit(f"{'Minggu' if mingguan else 'Bulan'} ke-{no} di luar jadwal (maks. {batas}).")
+        terakhir = max(max(bulan_tersedia(pk["d"]) or [1]) for pk in paket)
+        batas = max(len(pk["d"]["bulan"]) for pk in paket)
+    if spec in ("terakhir", "last", "akhir"):
+        daftar_no = [terakhir]
+    elif spec in ("semua", "all", "*"):
+        daftar_no = list(range(1, terakhir + 1))
+    else:
+        daftar_no = bl.pilih_periode(spec, range(1, batas + 1))
+    if not daftar_no:
+        sys.exit(f"{'Minggu' if mingguan else 'Bulan'} '{spec}' di luar jadwal (maks. {batas}).")
 
     ai = AI(a.ai, a.model, a.url_ai)
+    out_dir = a.output or os.path.join(proyek, "LAPORAN PENGAWASAN", "PRESENTASI")
+    os.makedirs(out_dir, exist_ok=True)
+    gagal = False
+    for no in daftar_no:
+        gagal |= not buat_satu(a, no, mingguan, paket, cfg, tpl_dir, src_root, ai, out_dir)
+    if gagal:
+        sys.exit(1)
+
+
+def buat_satu(a, no, mingguan, paket, cfg, tpl_dir, src_root, ai, out_dir):
+    """Satu file PPT untuk satu minggu/bulan. Kembalikan True bila tersimpan."""
     iu = cfg.get("informasi_umum") or {}
     konsultan = iu.get("konsultan") or paket[0]["d"].get("konsultan", "")
     logo_k = bl.cari_gambar_di([src_root], "logo_perusahaan")
@@ -763,8 +774,6 @@ def main():
                             maks_kalimat=5)
     slide_penutup(deck, data, kendala, kes, sumber)
 
-    out_dir = a.output or os.path.join(proyek, "LAPORAN PENGAWASAN", "PRESENTASI")
-    os.makedirs(out_dir, exist_ok=True)
     nama_f = f"Presentasi {jenis} ke-{ROMAWI[no]}"
     if a.paket and len(data) == 1:
         nama_f += f" - {data[0][0]}"
@@ -772,10 +781,13 @@ def main():
     try:
         deck.simpan(keluar)
     except PermissionError:
-        sys.exit(f"Tidak bisa menyimpan (file sedang dibuka di PowerPoint?): {keluar}")
+        print(f"GAGAL menyimpan (file sedang dibuka di PowerPoint?): {keluar}")
+        return False
     print(f"Selesai: {keluar}  ({deck.n} slide)")
     for c in ai.catatan + peringatan:
         print("  * " + c)
+    ai.catatan.clear()
+    return True
 
 
 if __name__ == "__main__":
