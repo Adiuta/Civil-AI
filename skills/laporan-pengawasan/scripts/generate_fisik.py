@@ -285,21 +285,38 @@ def tgl_indo(t):
     return f"{t.day:02d} {bl.BULAN[t.month - 1]} {t.year}"
 
 
-def hari_drop(mulai, hari_kerja_set):
-    """H-1 sebelum mulai; bila hari Minggu (atau bukan hari kerja) mundur ke hari kerja sebelumnya."""
+def hari_drop(mulai, libur=None):
+    """H-1 sebelum mulai; bila jatuh hari Minggu atau tanggal libur, mundur ke hari sebelumnya."""
+    libur = libur or {}
     h = mulai - dt.timedelta(days=1)
-    for _ in range(7):
-        if h.weekday() != 6 and (not hari_kerja_set or h.weekday() < 6):
+    for _ in range(14):
+        if h.weekday() != 6 and h not in libur:
             return h
         h -= dt.timedelta(days=1)
     return h
 
 
-def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data=None, catatan=None):
+def baca_libur(spec):
+    """'17-08-2026=HUT RI; 2026-08-18; 25 Desember 2026=Natal' -> {datetime: keterangan}."""
+    hasil = {}
+    for bag in re.split(r"[;\n]+", spec or ""):
+        if not bag.strip():
+            continue
+        tgl, _, ket = bag.partition("=")
+        t = bl.parse_tgl(tgl.strip())
+        if not t:
+            raise SystemExit(f"Tanggal libur tidak dikenali: '{tgl.strip()}'. Tulis seperti 17-08-2026 atau "
+                             "17 Agustus 2026")
+        hasil[dt.datetime(t.year, t.month, t.day)] = ket.strip()
+    return hasil
+
+
+def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=None, catatan=None):
     """Satu sheet berisi laporan harian semua tanggal pada minggu-minggu terpilih (1 halaman per hari).
     Pekerjaan dijadwalkan berurutan; tenaga & bahan dari AHSP (bila ada); alat sesuai pekerjaan hari itu."""
     import ahsp as ah
     ahsp_data = ahsp_data or {}
+    libur = libur or {}
     catatan = catatan if catatan is not None else []
     nm_h = next((n for n in wbv.sheetnames if n.strip().upper() == "HARIAN"), None)
     if not nm_h:
@@ -337,7 +354,7 @@ def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data
         w = d["minggu"][k - 1]
         tanggal = [dt.datetime(t.year, t.month, t.day) for t in
                    (w["mulai"] + dt.timedelta(days=i) for i in range((w["sampai"] - w["mulai"]).days + 1))]
-        kerja = [t for t in tanggal if t.weekday() < hari_kerja]
+        kerja = [t for t in tanggal if t not in libur]  # semua hari kerja, kecuali tanggal libur
         pekerjaan = sorted((item_minggu.get(k) or {}).values())
         per_hari, mulai = jadwal_minggu(pekerjaan, kerja)
         rencana_minggu.append((tanggal, per_hari))
@@ -349,7 +366,7 @@ def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data
                 tanpa_ahsp.add(nama)
                 continue
             vol = next(p[2] for p in pekerjaan if p[1] == nama)
-            hd = hari_drop(h_mulai, set())
+            hd = hari_drop(h_mulai, libur)
             for bn, sat, koef in e["bahan"]:
                 drop.setdefault(hd, {}).setdefault((bn, sat), 0.0)
                 drop[hd][(bn, sat)] += vol * koef
@@ -370,7 +387,7 @@ def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data
                                             src_rumus=src_rumus)
                 lebar_blok = len(kolom)
                 P = lambda dr, dc: (peta_b[r0 + dr], peta_k[c0 + dc])  # noqa: E731  (posisi relatif blok)
-                libur = t.weekday() >= hari_kerja
+                hari_libur = t in libur
                 hari_ini = per_hari.get(t, [])
                 # --- hari & tanggal (bahasa Indonesia, teks)
                 pos = _cari_label(src, r0, c0, "TANGGAL")
@@ -383,8 +400,8 @@ def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data
                 for dr in range(10, 21):
                     for dc in (12, 13, 14, 15):
                         _tulis(dst, *P(dr, dc), None)
-                if libur:
-                    baris_pk = [("Libur", None, "", True)]
+                if hari_libur:
+                    baris_pk = [("Libur" + (f" – {libur[t]}" if libur[t] else ""), None, "", True)]
                 elif not hari_ini:
                     baris_pk = [("Tidak ada pekerjaan fisik", None, "", False)]
                 else:
@@ -424,7 +441,7 @@ def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data
                 tukang_asli = sum(src.cell(r0 + dr, c0 + 3).value or 0 for dr, n in baris_t
                                   if n.startswith("tukang") and isinstance(src.cell(r0 + dr, c0 + 3).value, (int, float)))
                 for i_t, (dr, nm_t) in enumerate(baris_t):
-                    if libur:
+                    if hari_libur:
                         _tulis(dst, *P(dr, 3), 0)
                     elif tenaga and not nm_t.startswith(("pelaksana", "petugas")):
                         oh = next((v for kk, v in tenaga.items() if kk in nm_t or nm_t in kk), 0)
@@ -466,7 +483,7 @@ def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data
                     if not nm_a:
                         kosong_a.append(dr)
                         continue
-                    if libur or not hari_ini:
+                    if hari_libur or not hari_ini:
                         j = 0
                     elif any(kk in nm_a or nm_a in kk for kk in alat_ahsp):
                         kk_ = next(kk for kk in alat_ahsp if kk in nm_a or nm_a in kk)
@@ -604,7 +621,7 @@ def ke_pdf(path_xlsx):
 
 # ----------------------------------------------------------------- utama
 def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakhir", gabung=True, pdf=True,
-             hari_kerja=6, out_dir=".", ahsp_path=None):
+             libur=None, out_dir=".", ahsp_path=None):
     """jenis: subset dari ['harian','mingguan','bulanan','kurva']. Kembalikan daftar file hasil."""
     import ahsp as ah
     d = lf.muat(path_xlsx)
@@ -622,7 +639,7 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
     if "harian" in jenis:
         if mg:
             rencana.append(("harian", f"Harian {bl.teks_periode(mg)}".replace("ke-", "M "),
-                            lambda wb, j: gen_harian(wbv, d, wb, mg, hari_kerja, j, ahsp_data, catatan)))
+                            lambda wb, j: gen_harian(wbv, d, wb, mg, libur, j, ahsp_data, catatan)))
         else:
             print(f"  * {label}: tidak ada minggu yang cocok untuk laporan harian.")
     if "mingguan" in jenis:

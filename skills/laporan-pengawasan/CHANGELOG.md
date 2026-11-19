@@ -43,10 +43,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
     - Pekerjaan dijadwalkan **berurutan** (tidak barengan tiap hari): tiap item mendapat rentang hari kerja sebanding
       porsi bobotnya minggu itu (min. ½ hari, item kecil berbagi hari), urut baris laporan; dalam satu elemen beton
       pembesian → bekisting → cor. Volume harian = volume minggu ini dibagi ke hari item itu dikerjakan. Judul
-      kelompok ditulis di atas item. Hari Minggu = Libur (opsi 5/6/7 hari kerja).
+      kelompok ditulis di atas item.
+    - **Semua hari hari kerja (termasuk Minggu)**, kecuali tanggal di form **Tanggal libur** (tanggal + keterangan,
+      tersimpan; CLI `--libur "17-08-2026=HUT RI; 25 Desember 2026"`). Halaman libur: "Libur – keterangan".
     - **AHSP** (`scripts/ahsp.py`, file Excel; template dibuat dari daftar item proyek, nanti lewat form): tenaga =
       Σ koefisien OH × volume hari itu (dibulatkan ke atas); bahan = volume item minggu itu × koefisien,
-      **didatangkan H-1** sebelum item mulai, bukan hari Minggu (dimajukan ke Sabtu); bila jatuh di luar periode,
+      **didatangkan H-1** sebelum item mulai, bukan hari Minggu / tanggal libur (dimajukan); bila jatuh di luar periode,
       dicatat di peringatan. Tidak ada koefisien bawaan.
     - Tanpa AHSP: kolom bahan dikosongkan; jumlah tukang dari data harian asli dibagi ke jenis tukang yang sesuai
       pekerjaan hari itu.

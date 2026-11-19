@@ -17,6 +17,7 @@ ke script lewat --data-app.
 
 Jalankan: klik dua kali "Buka GUI.bat", atau  pythonw scripts/gui_laporan.py
 """
+import datetime as dt
 import glob
 import io
 import json
@@ -58,6 +59,7 @@ def _versi():
 VERSI = _versi()
 OLLAMA_URL = "http://localhost:11434"
 TANPA_AI = "Tanpa AI (kalimat baku)"
+HARI_ID = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 MODEL_SARAN = ["qwen3:4b-instruct", "qwen3:8b", "qwen3:4b"]
 FISIK_DEFAULT = r"G:\My Drive\LAPORAN PENGAWASAN\DATA FISIK"
 IS_WIN = sys.platform.startswith("win")
@@ -419,20 +421,36 @@ class JendelaGenerate(tk.Toplevel):
             row=r, column=0, sticky="w", pady=(10, 0))
         self.v_mg = tk.StringVar(value=c.get("minggu", "terakhir"))
         self.v_bl = tk.StringVar(value=c.get("bulan", "terakhir"))
-        self.v_hk = tk.StringVar(value=str(c.get("hari_kerja", 6)))
         for j, (lbl, var, ket) in enumerate((("Minggu ke-", self.v_mg, "harian, mingguan, kurva S (s/d minggu terakhir)"),
                                              ("Bulan ke-", self.v_bl, "bulanan"))):
             ttk.Label(f, text=lbl).grid(row=r + 1 + j, column=0, sticky="w", pady=2)
             ttk.Combobox(f, textvariable=var, values=["terakhir", "semua"], width=12).grid(
                 row=r + 1 + j, column=1, sticky="w", padx=8)
             ttk.Label(f, text=ket, style="Kecil.TLabel").grid(row=r + 1 + j, column=2, sticky="w")
-        ttk.Label(f, text="Hari kerja/minggu").grid(row=r + 3, column=0, sticky="w", pady=2)
-        ttk.Combobox(f, textvariable=self.v_hk, values=["5", "6", "7"], width=12, state="readonly").grid(
-            row=r + 3, column=1, sticky="w", padx=8)
-        ttk.Label(f, text="harian: 6 = Senin–Sabtu, Minggu ditulis Libur", style="Kecil.TLabel").grid(
-            row=r + 3, column=2, sticky="w")
         ttk.Label(f, text="Tulis 7 · 5-7 · 1,3,5 · terakhir · semua", style="Kecil.TLabel").grid(
             row=r + 4, column=1, columnspan=2, sticky="w", padx=8)
+        fl = ttk.Frame(f)
+        fl.grid(row=r + 10, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        ttk.Label(fl, text="Tanggal libur (harian)", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
+        ttk.Label(fl, text="Semua hari dihitung hari kerja (termasuk Minggu), kecuali tanggal di daftar ini.",
+                  style="Kecil.TLabel").pack(anchor="w")
+        bl_ = ttk.Frame(fl)
+        bl_.pack(fill="x", pady=(2, 0))
+        ttk.Label(bl_, text="Tanggal").pack(side="left")
+        self.v_tl = tk.StringVar()
+        ttk.Entry(bl_, textvariable=self.v_tl, width=14).pack(side="left", padx=4)
+        ttk.Label(bl_, text="Keterangan").pack(side="left")
+        self.v_kl = tk.StringVar()
+        ttk.Entry(bl_, textvariable=self.v_kl, width=22).pack(side="left", padx=4)
+        ttk.Button(bl_, text="Tambah", command=self.tambah_libur).pack(side="left")
+        bl2 = ttk.Frame(fl)
+        bl2.pack(fill="x", pady=(4, 0))
+        self.lb_libur = tk.Listbox(bl2, height=4, font=("Segoe UI", 9))
+        self.lb_libur.pack(side="left", fill="x", expand=True)
+        ttk.Button(bl2, text="Hapus", command=self.hapus_libur).pack(side="left", padx=4, anchor="n")
+        ttk.Label(fl, text="Format tanggal: 17-08-2026 atau 17 Agustus 2026", style="Kecil.TLabel").pack(anchor="w")
+        self.libur = list(app.cfg.get("libur", []))
+        self._isi_libur()
         fa = ttk.Frame(f)
         fa.grid(row=r + 11, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         ttk.Label(fa, text="File AHSP (harian)", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
@@ -443,7 +461,7 @@ class JendelaGenerate(tk.Toplevel):
         ttk.Button(baris, text="Pilih…", command=self.pilih_ahsp).pack(side="left", padx=4)
         ttk.Button(baris, text="Buat template", command=self.buat_ahsp).pack(side="left")
         ttk.Label(fa, text="Koefisien tenaga & bahan per satuan + alat per pekerjaan. Bahan didatangkan H-1 "
-                           "(bukan hari Minggu). Kosong = tenaga dari data harian asli, bahan tidak diisi.",
+                           "(bukan hari Minggu / libur). Kosong = tenaga dari data harian asli, bahan tidak diisi.",
                   style="Kecil.TLabel", wraplength=470, justify="left").pack(anchor="w")
         ttk.Label(f, text="Output", font=("Segoe UI", 10, "bold"), foreground="#1F3864").grid(
             row=r + 5, column=0, sticky="w", pady=(10, 0))
@@ -459,6 +477,29 @@ class JendelaGenerate(tk.Toplevel):
                   style="Kecil.TLabel").grid(row=r + 9, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Button(f, text="Generate", style="Aksi.TButton", command=self.mulai).grid(
             row=r + 12, column=2, sticky="e", pady=(10, 0))
+
+    def _isi_libur(self):
+        self.lb_libur.delete(0, "end")
+        self.libur.sort(key=lambda x: x[0])
+        for iso, ket in self.libur:
+            t = dt.datetime.strptime(iso, "%Y-%m-%d")
+            self.lb_libur.insert("end", f"{HARI_ID[t.weekday()]}, {t.day:02d} {bl.BULAN[t.month - 1]} {t.year}" + (f"  —  {ket}" if ket else ""))
+
+    def tambah_libur(self):
+        t = bl.parse_tgl(self.v_tl.get().strip())
+        if not t:
+            messagebox.showerror("Tanggal libur", "Tulis tanggal seperti 17-08-2026 atau 17 Agustus 2026.", parent=self)
+            return
+        iso = t.strftime("%Y-%m-%d")
+        self.libur = [x for x in self.libur if x[0] != iso] + [[iso, self.v_kl.get().strip()]]
+        self.v_tl.set("")
+        self.v_kl.set("")
+        self._isi_libur()
+
+    def hapus_libur(self):
+        for i in reversed(self.lb_libur.curselection()):
+            del self.libur[i]
+        self._isi_libur()
 
     def pilih_ahsp(self):
         p = filedialog.askopenfilename(title="Pilih file AHSP", filetypes=[("Excel", "*.xlsx")], parent=self)
@@ -487,10 +528,13 @@ class JendelaGenerate(tk.Toplevel):
                 messagebox.showerror("Periode", str(e), parent=self)
                 return
         self.app.cfg["generate"] = {"jenis": jenis, "minggu": self.v_mg.get().strip(), "bulan": self.v_bl.get().strip(),
-                                    "hari_kerja": int(self.v_hk.get()), "output": self.v_gabung.get(),
+                                    "output": self.v_gabung.get(),
                                     "pdf": self.v_pdf.get(), "ahsp": self.v_ahsp.get().strip()}
         a = self.arg + ["--generate", ",".join(jenis), "--minggu", self.v_mg.get().strip() or "terakhir",
-                        "--bulan", self.v_bl.get().strip() or "terakhir", "--hari-kerja", self.v_hk.get()]
+                        "--bulan", self.v_bl.get().strip() or "terakhir"]
+        self.app.cfg["libur"] = self.libur
+        if self.libur:
+            a += ["--libur", "; ".join(f"{iso}={ket}" if ket else iso for iso, ket in self.libur)]
         if self.v_gabung.get() == "pisah":
             a.append("--pisah")
         if not self.v_pdf.get():

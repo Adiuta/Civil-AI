@@ -641,8 +641,8 @@ def main():
                     help="buat template AHSP (.xlsx) berisi daftar item pekerjaan paket terpilih")
     ap.add_argument("--pisah", action="store_true", help="--generate: satu file per laporan (default digabung)")
     ap.add_argument("--tanpa-pdf", action="store_true", help="--generate: hanya Excel, tanpa PDF")
-    ap.add_argument("--hari-kerja", type=int, default=6, choices=[5, 6, 7],
-                    help="--generate harian: hari kerja per minggu (6 = Senin-Sabtu)")
+    ap.add_argument("--libur", default="", help="--generate harian: tanggal libur dipisah ';', boleh dengan "
+                    "keterangan, mis. '17-08-2026=HUT RI; 25 Desember 2026=Natal'. Selain itu semua hari kerja")
     ap.add_argument("--paket", action="append", default=[], help="hanya paket ini (boleh diulang)")
     ap.add_argument("--output", default="", help="folder hasil (default: <induk DATA FISIK>/LAPORAN FISIK)")
     a = ap.parse_args()
@@ -703,7 +703,7 @@ def main():
             if salah:
                 sys.exit("Jenis tidak dikenal: " + ", ".join(salah) + " (pilihan: harian, mingguan, bulanan, kurva)")
             gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
-                        gabung=not a.pisah, pdf=not a.tanpa_pdf, hari_kerja=a.hari_kerja, out_dir=out,
+                        gabung=not a.pisah, pdf=not a.tanpa_pdf, libur=gf.baca_libur(a.libur), out_dir=out,
                         ahsp_path=a.ahsp or None)
         if a.cetak:
             bagian = [x.strip().lower() for x in a.cetak.split(",") if x.strip()]
