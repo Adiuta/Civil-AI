@@ -84,6 +84,8 @@ class AI:
                                                     "temperature": 0.3})
             teks = j["choices"][0]["message"]["content"]
         teks = RE_THINK.sub("", teks).strip()
+        if "</think>" in teks:  # model "thinking" yang tidak mengirim tag pembuka
+            teks = teks.split("</think>")[-1].strip()
         teks = re.sub(r"[*#`]+", "", teks)  # buang sisa markdown
         return re.sub(r"\s+", " ", teks).strip()
 
