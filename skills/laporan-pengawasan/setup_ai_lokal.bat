@@ -6,7 +6,7 @@ rem Setup AI lokal dari nol: cek laptop -> install Ollama -> download model -> t
 rem File ini boleh ditaruh di mana saja (mis. Desktop).
 rem Semua hasil disimpan ke setup_ai_lokal_log.txt (kirim file ini ke Claude untuk dicek).
 
-set "MODEL=qwen3:8b"
+set "MODEL=qwen3:4b-instruct"
 set "LOG=%~dp0setup_ai_lokal_log.txt"
 echo Setup AI lokal - %DATE% %TIME% > "%LOG%"
 

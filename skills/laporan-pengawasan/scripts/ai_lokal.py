@@ -13,7 +13,7 @@ Tanpa library tambahan (hanya urllib bawaan Python).
 
 Contoh:
     from ai_lokal import AI
-    ai = AI("ollama", "qwen3:8b")
+    ai = AI("ollama", "qwen3:4b-instruct")
     teks, sumber = ai.narasi(fakta, kalimat_baku, angka_boleh)
 """
 import json
@@ -116,11 +116,23 @@ class AI:
             self.catatan.append(f"Narasi AI ditolak karena memuat angka di luar data ({', '.join(asing[:5])}); "
                                 "dipakai kalimat baku.")
             return kalimat_baku, "baku"
-        return teks, "ai"
+        return seragamkan_angka(teks, list(fakta) + list(angka_boleh)), "ai"
+
+
+def seragamkan_angka(teks, sumber):
+    """Tulis ulang angka di jawaban AI persis seperti di data (mis. AI menulis 41.784%,
+    data 41,784% -> jadi 41,784%), supaya format desimal sama dengan bagian laporan lain."""
+    bentuk = {}
+    for s in sumber:
+        for a in RE_ANGKA.findall(str(s)):
+            n = _norm_angka(a)
+            if n not in bentuk or ("," in a and "," not in bentuk[n]):
+                bentuk[n] = a
+    return RE_ANGKA.sub(lambda m: bentuk.get(_norm_angka(m.group(0)), m.group(0)), teks)
 
 
 def cek(mesin="ollama", model="", url=""):
-    """Tes koneksi: python ai_lokal.py ollama qwen3:8b"""
+    """Tes koneksi: python ai_lokal.py ollama qwen3:4b-instruct"""
     ai = AI(mesin, model, url)
     try:
         if ai.mesin == "ollama":

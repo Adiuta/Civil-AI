@@ -1,6 +1,6 @@
 # Panduan AI Lokal (offline) untuk Laporan Pengawasan
 
-Target laptop: Intel i9 gen 11, RAM 20 GB, NVIDIA RTX 5060 (VRAM 6 GB), Windows 10/11.
+Laptop teruji: Intel i9 gen 11, RAM 20 GB, NVIDIA GeForce RTX 3060 Laptop (VRAM 6 GB), driver 621.24, Windows 11, Ollama 0.40.16.
 
 ## Apa yang dikerjakan AI lokal, apa yang tidak
 
@@ -20,32 +20,35 @@ Jadi laporan **tetap jadi tanpa AI**, dan AI tidak bisa mengubah angka.
 3. Buka **Command Prompt**, unduh model:
 
    ```bat
-   ollama pull qwen3:8b
+   ollama pull qwen3:4b-instruct
    ```
 
-   | Model | Ukuran kira-kira | Cocok untuk |
-   |---|---|---|
-   | `qwen3:8b` (default) | ±5 GB | Bahasa Indonesia paling rapi yang muat di VRAM 6 GB |
-   | `qwen3:4b` | ±2,5 GB | Lebih cepat, kalau 8b terasa lambat atau laptop dipakai kerja lain |
-   | `gemma3:4b` | ±3 GB | Alternatif, bisa juga membaca gambar |
+   Hasil uji di laptop di atas (prompt narasi mingguan yang sama):
 
-   Model 12–14B masih bisa jalan (sebagian di RAM), tapi lambat. Untuk narasi pendek tidak perlu.
+   | Model | Jalan di | Waktu 1 paragraf | Catatan |
+   |---|---|---|---|
+   | **`qwen3:4b-instruct`** (default) | 100% GPU, 3,2 GB | **±1,7 detik** (49 token/detik) | Langsung jawab, tidak menebak penyebab |
+   | `qwen3:4b` | 100% GPU | ±44 detik | Tetap "berpikir" panjang (ribuan token) walau `--think=false` |
+   | `qwen3:8b` | 30% CPU / 70% GPU, 6 GB | ±22 detik (7,7 token/detik) | Kegedean untuk VRAM 6 GB; sempat menambah dugaan penyebab |
+
+   Pemuatan model pertama kali ±5 detik, setelah itu tiap narasi < 2 detik.
+   Model yang tidak dipakai boleh dihapus untuk menghemat disk: `ollama rm qwen3:8b qwen3:4b`.
 
 4. Tes dari folder skill:
 
    ```bat
-   python scripts\ai_lokal.py ollama qwen3:8b
+   python scripts\ai_lokal.py ollama qwen3:4b-instruct
    ```
 
    Harus muncul `Terhubung. Model tersedia: ...` dan satu kalimat tes.
 
 ## 2. Pakai
 
-- Lewat menu: klik dua kali `jalankan.bat`, pilih 2 (PPT mingguan) atau 3 (PPT bulanan). Menu memakai Ollama + `qwen3:8b` secara default. Ganti di baris `set AI=` / `set MODEL=` di dalam `jalankan.bat`.
+- Lewat menu: klik dua kali `jalankan.bat`, pilih 2 (PPT mingguan) atau 3 (PPT bulanan). Menu memakai Ollama + `qwen3:4b-instruct` secara default. Ganti di baris `set AI=` / `set MODEL=` di dalam `jalankan.bat`.
 - Lewat perintah:
 
   ```bat
-  python scripts\buat_ppt.py "G:\My Drive\LAPORAN PENGAWASAN" --mingguan 7 --ai ollama --model qwen3:8b
+  python scripts\buat_ppt.py "G:\My Drive\LAPORAN PENGAWASAN" --mingguan 7 --ai ollama --model qwen3:4b-instruct
   ```
 
 - LM Studio sebagai ganti Ollama: nyalakan "Local Server" di LM Studio (port 1234), lalu pakai `--ai lmstudio --model <nama model di LM Studio>`.
@@ -53,6 +56,7 @@ Jadi laporan **tetap jadi tanpa AI**, dan AI tidak bisa mengubah angka.
 ## 3. Tetap periksa
 
 - Slide dengan narasi AI diberi tulisan kecil "narasi disusun AI lokal — periksa sebelum dipresentasikan".
+- Angka yang ditulis AI dengan titik desimal (41.784%) otomatis diseragamkan ke format data (41,784%).
 - Pemeriksaan angka hanya menangkap **angka** karangan. Kalimat penilaian (mis. "mutu beton baik") tetap harus dibaca. Prompt melarangnya, tapi model kecil kadang bandel.
 - Pernyataan mutu, keselamatan, dan rekomendasi teknis tetap keputusan pengawas.
 

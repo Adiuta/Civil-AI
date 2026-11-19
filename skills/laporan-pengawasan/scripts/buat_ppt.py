@@ -9,7 +9,7 @@ Pemakaian:
     python buat_ppt.py "<folder proyek>" --mingguan 7
     python buat_ppt.py "<folder proyek>" --mingguan terakhir
     python buat_ppt.py "<folder proyek>" --bulanan 2 --paket "MENANGA"
-    python buat_ppt.py "<folder proyek>" --mingguan 7 --ai ollama --model qwen3:8b
+    python buat_ppt.py "<folder proyek>" --mingguan 7 --ai ollama --model qwen3:4b-instruct
     python buat_ppt.py "<folder proyek>" --daftar        (lihat minggu/bulan yang tersedia)
 
 Semua angka dihitung script. AI lokal (opsional) hanya menulis paragraf narasi; jika AI mati
@@ -663,7 +663,7 @@ def main():
     ap.add_argument("--paket", help="hanya paket yang namanya memuat teks ini (default: semua paket)")
     ap.add_argument("--ai", default="tanpa", choices=["tanpa", "ollama", "lmstudio"],
                     help="AI lokal untuk menulis narasi (default: tanpa, pakai kalimat baku)")
-    ap.add_argument("--model", default="qwen3:8b", help="nama model AI lokal (default: qwen3:8b)")
+    ap.add_argument("--model", default="qwen3:4b-instruct", help="nama model AI lokal (default: qwen3:4b-instruct)")
     ap.add_argument("--url-ai", default="", help="alamat server AI (default sesuai --ai)")
     ap.add_argument("--output", default="", help="folder hasil (default: <proyek>/LAPORAN PENGAWASAN/PRESENTASI)")
     a = ap.parse_args()

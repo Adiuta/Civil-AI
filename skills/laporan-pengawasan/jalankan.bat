@@ -7,7 +7,7 @@ rem ====== PENGATURAN (boleh diubah) =========================================
 set "PROYEK=G:\My Drive\LAPORAN PENGAWASAN"
 rem AI lokal untuk narasi PPT: ollama / lmstudio / tanpa
 set "AI=ollama"
-set "MODEL=qwen3:8b"
+set "MODEL=qwen3:4b-instruct"
 rem ==========================================================================
 
 set "SKILL=%~dp0"

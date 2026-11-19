@@ -96,7 +96,7 @@ python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --daftar              # m
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan terakhir
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --bulanan 2 --paket MENANGA
-python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7 --ai ollama --model qwen3:8b
+python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7 --ai ollama --model qwen3:4b-instruct
 ```
 
 - Nomor boleh angka atau romawi (`7` / `VII`) atau `terakhir`. `--paket` = sebagian nama paket (default semua paket dalam satu file).
@@ -111,7 +111,7 @@ python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7 --ai ollama 
 
 - Default (`--ai tanpa`): uraian memakai **kalimat baku** dari angka. Sudah layak presentasi, tanpa AI.
 - `--ai ollama` / `--ai lmstudio`: AI lokal menulis ulang uraian & kesimpulan agar lebih luwes. **AI tidak menghitung apa pun.** `ai_lokal.py` memeriksa setiap angka di jawaban AI; jika ada angka di luar data, atau AI tidak bisa dihubungi, otomatis kembali ke kalimat baku dan dicatat di peringatan. Slide berisi narasi AI diberi catatan kecil "narasi disusun AI lokal — periksa sebelum dipresentasikan".
-- Pasang & uji AI lokal: lihat `PANDUAN-AI-LOKAL.md` (`python scripts/ai_lokal.py ollama qwen3:8b`).
+- Pasang & uji AI lokal: lihat `PANDUAN-AI-LOKAL.md` (`python scripts/ai_lokal.py ollama qwen3:4b-instruct`).
 
 ## Asal data per paket (laporan fisik kontraktor)
 
