@@ -18,6 +18,7 @@ else:
 import ai_lokal  # noqa: E402,F401
 import buat_laporan  # noqa: E402,F401
 import buat_ppt  # noqa: E402,F401
+import laporan_fisik  # noqa: E402,F401
 
 
 def cek():
@@ -53,9 +54,10 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--cek":
         cek()
     if len(sys.argv) > 2 and sys.argv[1] == "--jalankan":
-        modul = {"buat_laporan": buat_laporan, "buat_ppt": buat_ppt, "ai_lokal": ai_lokal}.get(sys.argv[2])
+        modul = {"buat_laporan": buat_laporan, "buat_ppt": buat_ppt, "ai_lokal": ai_lokal,
+                 "laporan_fisik": laporan_fisik}.get(sys.argv[2])
         if modul is None:
-            sys.exit("Pilihan: --jalankan buat_laporan | buat_ppt | ai_lokal")
+            sys.exit("Pilihan: --jalankan buat_laporan | buat_ppt | laporan_fisik | ai_lokal")
         sys.argv = [sys.argv[2] + ".py"] + sys.argv[3:]
         if modul is ai_lokal:
             a = sys.argv[1:] + ["", "", ""]

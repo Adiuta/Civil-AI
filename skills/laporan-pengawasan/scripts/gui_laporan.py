@@ -242,7 +242,7 @@ def rentang(nums):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(f"Laporan Pengawasan v{VERSI}")
+        self.title(f"Civil AI Workspace v{VERSI}")
         self.geometry("1000x940")
         self.minsize(900, 760)
         self.cfg = muat_cfg()
@@ -251,6 +251,7 @@ class App(tk.Tk):
         self.file_terakhir = ""
         self.baris_progres = False
         self._thumb = {}
+        self.tombol_fisik, self.paket2 = [], []
         self._gaya()
         self._bangun()
         self.after(100, self._baca_antrian)
@@ -274,10 +275,21 @@ class App(tk.Tk):
     def _bangun(self):
         top = ttk.Frame(self, padding=(12, 10, 12, 4))
         top.pack(fill="x")
-        ttk.Label(top, text=f"Laporan Pengawasan  v{VERSI}", style="Judul.TLabel").pack(anchor="w")
-        ttk.Label(top, text="Excel • Word • PDF • PowerPoint — template bawaan app; angka dihitung script, "
-                            "AI lokal hanya menulis narasi", style="Sub.TLabel").pack(anchor="w")
-        self.nb = ttk.Notebook(self)
+        kiri = ttk.Frame(top)
+        kiri.pack(side="left", fill="x", expand=True)
+        self.lbl_judul = ttk.Label(kiri, text="", style="Judul.TLabel")
+        self.lbl_judul.pack(anchor="w")
+        self.lbl_sub = ttk.Label(kiri, text="", style="Sub.TLabel")
+        self.lbl_sub.pack(anchor="w")
+        self.b_dash = ttk.Button(top, text="◀  Dashboard", command=lambda: self.tampil("dash"))
+        self.b_dash.pack(side="right")
+        self.wadah = ttk.Frame(self)
+        self.wadah.pack(fill="both", expand=True)
+        self.hal = {k: ttk.Frame(self.wadah) for k in ("dash", "pengawasan", "fisik")}
+        self._hal_dashboard(self.hal["dash"])
+        self._hal_fisik(self.hal["fisik"])
+        hp = self.hal["pengawasan"]
+        self.nb = ttk.Notebook(hp)
         self.nb.pack(fill="x", padx=10, pady=(4, 0))
         t1, t2, t3 = (ttk.Frame(self.nb, padding=10) for _ in range(3))
         self.nb.add(t1, text="1. Data kontrak & logo")
@@ -286,10 +298,171 @@ class App(tk.Tk):
         self._tab_kontrak(t1)
         self._tab_fisik(t2)
         self._tab_ai(t3)
-        self._aksi()
+        self._aksi(hp)
         self._log()
         self._muat_awal()
         self.nb.select(1 if self.v_fisik.get() and self._kontrak_terisi() else 0)
+        self.tampil(self.cfg.get("halaman_terakhir") if self.cfg.get("buka_terakhir") else "dash")
+
+    # ------------------------------------------------------------ halaman
+    JUDUL = {"dash": ("Civil AI Workspace", "Pilih aplikasi"),
+             "pengawasan": ("Laporan Pengawasan", "Excel • Word • PDF • PowerPoint — template bawaan app; angka "
+                                                   "dihitung script, AI lokal hanya menulis narasi"),
+             "fisik": ("Laporan Fisik", "Cek kesalahan • Kurva S • input progres • harian • cetak — untuk pembuat "
+                                        "laporan fisik maupun pengawas")}
+
+    def tampil(self, nama):
+        if nama not in self.hal:
+            nama = "dash"
+        for h in self.hal.values():
+            h.pack_forget()
+        self.hal[nama].pack(fill="both", expand=True)
+        judul, sub = self.JUDUL[nama]
+        self.lbl_judul.configure(text=f"{judul}   v{VERSI}")
+        self.lbl_sub.configure(text=sub)
+        if nama == "dash":
+            self.b_dash.pack_forget()
+            self.f_log.pack_forget()
+        else:
+            self.b_dash.pack(side="right")
+            self.f_log.pack(fill="both", expand=False, padx=10, pady=(4, 10))
+        self.halaman = nama
+        self.cfg["halaman_terakhir"] = nama
+
+    def _hal_dashboard(self, f):
+        isi = ttk.Frame(f, padding=(30, 20))
+        isi.pack(fill="both", expand=True)
+        ttk.Label(isi, text="Aplikasi", font=("Segoe UI", 12, "bold"), foreground="#1F3864").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        kartu = (("Laporan Pengawasan", "Laporan mingguan & bulanan (pilih periode), laporan akhir, PPT presentasi, "
+                  "laporan lengkap 1 PDF — dari laporan fisik kontraktor.", "pengawasan", "#1F3864"),
+                 ("Laporan Fisik", "Cek kesalahan laporan fisik, kurva S rencana vs realisasi. Menyusul: input "
+                  "progres mingguan, harian dari mingguan, cetak PDF.", "fisik", "#2E75B6"),
+                 ("Quantity & RAB", "Takeoff volume, AHSP & harga satuan berversi, rekap RAB.", None, "#A6A6A6"),
+                 ("Rekap CAD", "Rekap panjang/luas/jumlah objek per layer dari AutoCAD ke Excel.", None, "#A6A6A6"))
+        for i, (judul, ket, hal, warna) in enumerate(kartu):
+            k = tk.Frame(isi, bg="white", highlightbackground="#D0D5DD", highlightthickness=1, padx=18, pady=14,
+                         cursor="hand2" if hal else "arrow")
+            k.grid(row=1 + i // 2, column=i % 2, sticky="nsew", padx=8, pady=8)
+            tk.Frame(k, bg=warna, height=5).pack(fill="x", pady=(0, 10))
+            tk.Label(k, text=judul, bg="white", fg=warna if hal else "#7F7F7F",
+                     font=("Segoe UI", 15, "bold"), anchor="w").pack(fill="x")
+            tk.Label(k, text=ket, bg="white", fg="#595959", font=("Segoe UI", 10), anchor="w", justify="left",
+                     wraplength=380).pack(fill="x", pady=(6, 12))
+            if hal:
+                ttk.Button(k, text="Buka  ▶", style="Aksi.TButton", command=lambda h=hal: self.tampil(h)).pack(anchor="w")
+                for w in (k,) + tuple(k.winfo_children()):
+                    if not isinstance(w, ttk.Button):
+                        w.bind("<Button-1>", lambda e, h=hal: self.tampil(h))
+            else:
+                tk.Label(k, text="Segera hadir", bg="#F2F4F7", fg="#7F7F7F", font=("Segoe UI", 9, "bold"),
+                         padx=8, pady=3).pack(anchor="w")
+        for c in range(2):
+            isi.columnconfigure(c, weight=1, uniform="kartu")
+
+    def _hal_fisik(self, f):
+        fs = ttk.LabelFrame(f, text="Laporan fisik", padding=8)
+        fs.pack(fill="x", padx=10, pady=(4, 4))
+        ttk.Label(fs, text="Folder / file", width=14).grid(row=0, column=0, sticky="w")
+        self.v_fisik2 = tk.StringVar()
+        ttk.Entry(fs, textvariable=self.v_fisik2).grid(row=0, column=1, sticky="ew", padx=6)
+        bb = ttk.Frame(fs)
+        bb.grid(row=0, column=2)
+        ttk.Button(bb, text="Folder…", command=lambda: self.pilih_folder(self.v_fisik2, "Folder laporan fisik")).pack(
+            side="left")
+        ttk.Button(bb, text="File…", command=self._pilih_file_fisik).pack(side="left", padx=(4, 0))
+        ttk.Label(fs, text="Folder DATA FISIK (semua paket), folder satu paket, atau satu file laporan fisik .xlsx",
+                  style="Kecil.TLabel").grid(row=1, column=1, sticky="w", padx=6)
+        ttk.Label(fs, text="Paket", width=14).grid(row=2, column=0, sticky="nw", pady=(6, 0))
+        self.f_paket2 = ttk.Frame(fs)
+        self.f_paket2.grid(row=2, column=1, columnspan=2, sticky="w", padx=6, pady=(6, 0))
+        ttk.Label(fs, text="Folder output", width=14).grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self.v_out2 = tk.StringVar()
+        ttk.Entry(fs, textvariable=self.v_out2).grid(row=3, column=1, sticky="ew", padx=6, pady=(6, 0))
+        ttk.Button(fs, text="Pilih…", command=lambda: self.pilih_folder(self.v_out2, "Folder output")).grid(
+            row=3, column=2, pady=(6, 0))
+        ttk.Label(fs, text="kosong = folder LAPORAN FISIK di sebelah folder DATA FISIK", style="Kecil.TLabel").grid(
+            row=4, column=1, sticky="w", padx=6)
+        fs.columnconfigure(1, weight=1)
+        self.v_fisik2.trace_add("write", lambda *_: self.after_idle(self._fisik2_berubah))
+
+        fa = ttk.LabelFrame(f, text="Aksi", padding=8)
+        fa.pack(fill="x", padx=10, pady=4)
+        aksi = (("Cek kesalahan", "Bobot, rencana, progres item, realisasi, deviasi, tanggal, sel #REF!", self.fisik_cek),
+                ("Kurva S", "Rencana vs realisasi: PNG + PDF + Excel (grafik bisa diedit)", self.fisik_kurva),
+                ("Input progres mingguan", "Isi volume minggu ini per item ke sheet Mingguan", None),
+                ("Harian dari mingguan", "Bagi volume mingguan per hari + tenaga, bahan, alat", None),
+                ("Cetak PDF", "Cover, RAB, MC, kurva S, Mingguan/Bulanan/Harian per periode", None))
+        for i, (judul, ket, cmd) in enumerate(aksi):
+            b = ttk.Button(fa, text=judul, style="Aksi.TButton", command=cmd or (lambda: None),
+                           state="normal" if cmd else "disabled")
+            b.grid(row=i // 2, column=(i % 2) * 2, sticky="nsew", padx=4, pady=3)
+            ttk.Label(fa, text=ket + ("" if cmd else "  (tahap berikutnya)"), style="Kecil.TLabel",
+                      wraplength=260, justify="left").grid(row=i // 2, column=(i % 2) * 2 + 1, sticky="w", padx=(2, 12))
+            if cmd:
+                self.tombol_fisik.append(b)
+        ttk.Button(fa, text="Buka folder output", command=lambda: buka(self.output_fisik())).grid(
+            row=3, column=0, sticky="w", padx=4, pady=(8, 0))
+        for c in (1, 3):
+            fa.columnconfigure(c, weight=1)
+
+    def _pilih_file_fisik(self):
+        p = filedialog.askopenfilename(title="Pilih file laporan fisik", filetypes=[("Excel", "*.xlsx"), ("Semua", "*.*")])
+        if p:
+            self.v_fisik2.set(os.path.normpath(p))
+
+    def _fisik2_berubah(self):
+        for w in self.f_paket2.winfo_children():
+            w.destroy()
+        path = self.v_fisik2.get().strip()
+        self.paket2 = []
+        if os.path.isfile(path):
+            ttk.Label(self.f_paket2, text=os.path.basename(path)).pack(side="left")
+            return
+        for p in paket_di(path):
+            v = tk.BooleanVar(value=True)
+            ttk.Checkbutton(self.f_paket2, text=p["label"], variable=v).pack(side="left", padx=(0, 12))
+            self.paket2.append((p["nama_filter"] or p["label"], v))
+        if not self.paket2:
+            ttk.Label(self.f_paket2, text="⚠ tidak ada laporan fisik .xlsx" if path else "pilih folder dulu",
+                      style="Kecil.TLabel").pack(side="left")
+
+    def output_fisik(self):
+        out = self.v_out2.get().strip()
+        if out:
+            return out
+        p = self.v_fisik2.get().strip()
+        if not p:
+            return ""
+        akar = os.path.dirname(p) if os.path.isfile(p) else bl.lokasi_data(p)[0]
+        return os.path.join(akar, "LAPORAN FISIK")
+
+    def _arg_fisik(self):
+        p = self.v_fisik2.get().strip()
+        if not p or not os.path.exists(p):
+            messagebox.showerror("Laporan fisik", "Pilih folder DATA FISIK atau file laporan fisik dulu.")
+            return None
+        a = [os.path.join(HERE, "laporan_fisik.py"), p, "--output", self.output_fisik()]
+        if self.paket2:
+            dipilih = [n for n, v in self.paket2 if v.get()]
+            if not dipilih:
+                messagebox.showerror("Paket", "Centang minimal satu paket.")
+                return None
+            if len(dipilih) < len(self.paket2):
+                for n in dipilih:
+                    a += ["--paket", n]
+        self._simpan()
+        return a
+
+    def fisik_cek(self):
+        a = self._arg_fisik()
+        if a:
+            self.jalankan(a + ["--cek"], "Cek laporan fisik")
+
+    def fisik_kurva(self):
+        a = self._arg_fisik()
+        if a:
+            self.jalankan(a + ["--kurva-s"], "Kurva S")
 
     def _tab_kontrak(self, f):
         kiri = ttk.LabelFrame(f, text="Data kontrak konsultan pengawas", padding=8)
@@ -409,8 +582,8 @@ class App(tk.Tk):
             row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
         fp.columnconfigure(1, weight=1)
 
-    def _aksi(self):
-        fx = ttk.LabelFrame(self, text="Buat", padding=8)
+    def _aksi(self, induk):
+        fx = ttk.LabelFrame(induk, text="Buat", padding=8)
         fx.pack(fill="x", padx=10, pady=(8, 4))
         self.tombol = []
         tombol = (("Laporan Mingguan\n(PDF + Excel)", lambda: self.laporan("mingguan")),
@@ -435,8 +608,7 @@ class App(tk.Tk):
             fx.columnconfigure(i, weight=1)
 
     def _log(self):
-        fl = ttk.LabelFrame(self, text="Proses", padding=6)
-        fl.pack(fill="both", expand=True, padx=10, pady=(4, 10))
+        fl = self.f_log = ttk.LabelFrame(self, text="Proses", padding=6)
         bar = ttk.Frame(fl)
         bar.pack(fill="x")
         self.pb = ttk.Progressbar(bar, mode="indeterminate")
@@ -444,7 +616,7 @@ class App(tk.Tk):
         self.b_stop = ttk.Button(bar, text="Hentikan", state="disabled", command=self.hentikan)
         self.b_stop.pack(side="left", padx=(6, 0))
         ttk.Button(bar, text="Bersihkan", command=lambda: self.log.delete("1.0", "end")).pack(side="left", padx=4)
-        self.log = ScrolledText(fl, height=8, font=("Consolas", 9), wrap="word")
+        self.log = ScrolledText(fl, height=9, font=("Consolas", 9), wrap="word")
         self.log.pack(fill="both", expand=True, pady=(6, 0))
         for tag, warna in (("err", "#C62828"), ("ok", "#2E7D32"), ("info", "#1F3864"), ("warn", "#B45F06")):
             self.log.tag_config(tag, foreground=warna)
@@ -471,6 +643,8 @@ class App(tk.Tk):
         self.t_kendala.insert("1.0", "\n".join(c.get("kendala", konf.get("kendala") or [])))
         self.v_fisik.set(c.get("fisik") or (FISIK_DEFAULT if os.path.isdir(FISIK_DEFAULT) else ""))
         self.v_output.set(c.get("output", ""))
+        self.v_fisik2.set(c.get("fisik2") or self.v_fisik.get())
+        self.v_out2.set(c.get("output2", ""))
         self.v_model.set(c.get("model", MODEL_SARAN[0]))
         self.v_minggu.set(str(c.get("periode_minggu", "terakhir")))
         self.v_bulan.set(str(c.get("periode_bulan", "terakhir")))
@@ -854,7 +1028,7 @@ class App(tk.Tk):
         self.log.see("end")
 
     def _sibuk(self, ya):
-        for b in self.tombol:
+        for b in self.tombol + self.tombol_fisik:
             b.configure(state="disabled" if ya else "normal")
         self.b_stop.configure(state="normal" if ya else "disabled")
         if ya:
@@ -875,6 +1049,7 @@ class App(tk.Tk):
             "catatan": self.v_catatan.get().strip(),
             "kendala": [x.strip() for x in self.t_kendala.get("1.0", "end").splitlines() if x.strip()],
             "fisik": self.v_fisik.get().strip(), "output": self.v_output.get().strip(),
+            "fisik2": self.v_fisik2.get().strip(), "output2": self.v_out2.get().strip(),
             "model": self.v_model.get().strip(),
             "periode_minggu": self.v_minggu.get().strip(), "periode_bulan": self.v_bulan.get().strip(),
             "tanpa_pdf": self.v_tanpa_pdf.get(),

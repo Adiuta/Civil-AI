@@ -20,6 +20,15 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+- **Dashboard** di awal aplikasi (Civil AI Workspace): Laporan Pengawasan, Laporan Fisik; Quantity & RAB dan
+  Rekap CAD menyusul. Tombol "◀ Dashboard" di setiap halaman.
+- **Laporan Fisik** (`scripts/laporan_fisik.py`), untuk pembuat maupun pemeriksa laporan fisik:
+  - Cek kesalahan: total bobot item, rencana kurva S (100%, tidak turun), progres item melebihi volume /
+    negatif / turun, realisasi turun / > 100%, minggu tanpa progres, deviasi terlambat > 10%, tanggal minggu
+    tidak bersambung, sel error Excel (#REF!, #NAME?, …), rumus belum terhitung. Hasil juga ke
+    `LAPORAN FISIK/CEK LAPORAN FISIK - <paket>.txt`.
+  - Kurva S rencana vs realisasi (kontrak awal + addendum): PNG, PDF, dan XLSX dengan grafik Excel.
+  - Menyusul: input progres mingguan, harian dari mingguan, cetak PDF.
 - Sistem versi: file `VERSION`, versi tampil di judul aplikasi, rilis beta terpisah dari versi final.
 
 ## v1 — 19 Nov 2026 (commit `11d8535`, tag `laporan-pengawasan-v1`)
