@@ -1,0 +1,15 @@
+{
+  "_petunjuk": "Pengaturan laporan (dipakai semua proyek; salin ke folder proyek untuk pengaturan khusus proyek itu). Data kontrak diisi di 'DATA KONTRAK PENGAWASAN.txt'.",
+  "kota": "Karangasem",
+  "spk_di_dokumen": "konsultan",
+  "tanggal_laporan": "",
+  "kendala": [
+    "Kurangnya tenaga kerja pada awal minggu."
+  ],
+  "catatan_mingguan": {
+    "default": "Menghimbau kepada seluruh pekerja untuk selalu menggunakan APD lengkap (helm, rompi, sepatu safety) sesuai standar SMKK."
+  },
+  "catatan_bulanan": {},
+  "pekerjaan_diawasi": {},
+  "ganti_kop_cover": true
+}

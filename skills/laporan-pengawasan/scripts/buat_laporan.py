@@ -1727,7 +1727,35 @@ def _xlsx_di(folder):
                   if not os.path.basename(f).startswith("~$"))
 
 
-def cari_paket(proyek, nama_data, src_root):
+LEWATI_FOLDER = {"LAPORAN PENGAWASAN", "PRESENTASI", "TEMPLATE", "SRC", "SCR", ".CLAUDE", "HASIL"}
+
+
+def lokasi_data(path):
+    """Folder yang dipilih pengguna -> (folder proyek, folder data fisik).
+    Boleh memilih: folder proyek (berisi DATA FISIK/), folder DATA FISIK itu sendiri,
+    atau folder apa saja yang berisi subfolder paket / file laporan fisik .xlsx."""
+    path = os.path.abspath(path)
+    for n in ("DATA FISIK", "FISIK"):
+        if os.path.isdir(os.path.join(path, n)):
+            return path, os.path.join(path, n)
+    if os.path.basename(path).strip().upper() in ("DATA FISIK", "FISIK"):
+        return os.path.dirname(path), path
+    if os.path.exists(os.path.join(path, "LAPORAN FISIK.xlsx")):
+        return path, None  # cara lama: <proyek>/LAPORAN FISIK.xlsx
+    return path, path
+
+
+def cari_file_data(nama, proyek):
+    """DATA KONTRAK PENGAWASAN.txt / konfigurasi_laporan.json: milik proyek bila ada,
+    jika tidak pakai yang disimpan di folder app (skill)."""
+    for folder in (proyek, SKILL_DIR):
+        p = os.path.join(folder, nama)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def cari_paket(proyek, nama_data, src_root, base=None):
     """Data fisik ada di folder 'DATA FISIK' (atau 'FISIK'):
       - DATA FISIK/<lokasi>/<file>.xlsx  -> satu paket per subfolder (banyak paket fisik dalam
         1 kontrak pengawasan). Urutan = urutan nama folder; awalan 'a.', 'b.', '1.' boleh dipakai
@@ -1735,13 +1763,14 @@ def cari_paket(proyek, nama_data, src_root):
       - DATA FISIK/<file>.xlsx (tanpa subfolder) -> 1 paket.
     Gambar paket (denah, peta, dokumentasi) dicari di folder paket dulu, lalu di src/ bersama.
     Jika folder DATA FISIK tidak ada -> 1 paket dari <proyek>/LAPORAN FISIK.xlsx (cara lama)."""
-    base = next((os.path.join(proyek, n) for n in ("DATA FISIK", "FISIK")
-                 if os.path.isdir(os.path.join(proyek, n))), None)
+    if base is None:
+        base = next((os.path.join(proyek, n) for n in ("DATA FISIK", "FISIK")
+                     if os.path.isdir(os.path.join(proyek, n))), None)
     paket = []
     if base:
         for nm in sorted(os.listdir(base), key=str.lower):
             folder = os.path.join(base, nm)
-            if not os.path.isdir(folder):
+            if not os.path.isdir(folder) or nm.strip().upper() in LEWATI_FOLDER:
                 continue
             xls = _xlsx_di(folder)
             if not xls:
@@ -1803,7 +1832,7 @@ def gabung_pdf(urutan, keluar):
 # ----------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("proyek", help="Folder proyek (berisi template/, src/, DATA FISIK/)")
+    ap.add_argument("proyek", help="Folder laporan fisik (DATA FISIK) atau folder proyek yang berisinya")
     ap.add_argument("--output", default="LAPORAN PENGAWASAN",
                     help="nama folder hasil di dalam proyek, atau path lengkap folder hasil")
     ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
@@ -1812,30 +1841,31 @@ def main():
     ap.add_argument("--data", default="LAPORAN FISIK.xlsx")
     a = ap.parse_args()
 
-    proyek = os.path.abspath(a.proyek)
+    proyek, base_fisik = lokasi_data(a.proyek)
     if win32 is None:
         sys.exit("Butuh pywin32 + Microsoft Excel & Word (Windows): pip install --user pywin32")
     tpl_dir, src_root = folder_template_src(proyek, os.path.abspath(a.template) if a.template else None)
     if not os.path.isdir(tpl_dir):
         sys.exit(f"TIDAK DITEMUKAN: {tpl_dir}")
-    paket = cari_paket(proyek, a.data, src_root)
+    paket = cari_paket(proyek, a.data, src_root, base_fisik)
     for pk in paket:
         if not os.path.exists(pk["data"]):
             sys.exit(f"TIDAK DITEMUKAN: {pk['data']}")
     multi = len(paket) > 1 or bool(paket[0]["nama"])
 
-    kpath = os.path.join(proyek, "konfigurasi_laporan.json")
-    if not os.path.exists(kpath):
+    kpath = cari_file_data("konfigurasi_laporan.json", proyek)
+    if not kpath:
+        kpath = os.path.join(SKILL_DIR, "konfigurasi_laporan.json")
         with open(kpath, "w", encoding="utf-8") as f:
             json.dump(KONFIG_DEFAULT, f, ensure_ascii=False, indent=2)
         log(f"Dibuat file konfigurasi baru: {kpath}")
     with open(kpath, encoding="utf-8") as f:
         cfg = {**KONFIG_DEFAULT, **json.load(f)}
-    fpath = os.path.join(proyek, FORM_KONTRAK)
-    if os.path.exists(fpath):
+    fpath = cari_file_data(FORM_KONTRAK, proyek)
+    if fpath:
         isian = baca_form_kontrak(fpath)
         cfg = terapkan_form(cfg, isian)
-        log(f"Data kontrak pengawasan dibaca dari '{FORM_KONTRAK}' ({len([v for v in isian.values() if v])} isian).")
+        log(f"Data kontrak pengawasan dibaca dari '{fpath}' ({len([v for v in isian.values() if v])} isian).")
     else:
         log(f"Form '{FORM_KONTRAK}' tidak ada; memakai data kontrak dari konfigurasi_laporan.json.")
 

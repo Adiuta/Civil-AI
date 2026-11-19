@@ -12,7 +12,7 @@ Skill ini punya dua keluaran yang memakai **data dan aturan hitung yang sama**:
 | `scripts/buat_laporan.py` | Excel (TS, B (n), M (n)), Word, PDF gabungan | Windows + Microsoft Excel & Word |
 | `scripts/buat_ppt.py` | Presentasi `.pptx` mingguan / bulanan | Python saja (tanpa Office) |
 
-Pengguna awam bisa klik **`Buka GUI.bat`**: jendela untuk memilih folder proyek/template/output, model AI lokal (qwen3:4b-instruct / qwen3:8b / tanpa AI, cek status & unduh model), paket dan periode, lalu tombol **Laporan Lengkap**, **PPT Mingguan**, **PPT Bulanan**. Alternatif berbasis teks: `jalankan.bat`.
+Pengguna awam bisa klik **`Buka GUI.bat`**. GUI hanya meminta **folder laporan fisik** (`DATA FISIK`) dan (opsional) folder output; template, logo, tanda tangan, data kontrak dan catatan sudah ada di folder app. Lalu pilih model AI lokal (qwen3:4b-instruct / qwen3:8b / tanpa AI), paket & periode, dan klik **Laporan Lengkap**, **PPT Mingguan** atau **PPT Bulanan**. Tombol **Data kontrak & catatan…** membuka form kontrak dan konfigurasi di Notepad. Alternatif berbasis teks: `jalankan.bat`.
 
 ## Isi skill
 
@@ -24,11 +24,13 @@ laporan-pengawasan/
 ├── setup_ai_lokal.bat        <- pasang Ollama + model, simpan log uji
 ├── PANDUAN-AI-LOKAL.md       <- pasang Ollama + model untuk narasi offline
 ├── requirements.txt
+├── DATA KONTRAK PENGAWASAN.txt   <- form kontrak konsultan (dipakai semua proyek, kecuali proyek punya sendiri)
+├── konfigurasi_laporan.json      <- catatan mingguan/bulanan, kendala, kota, dll.
 ├── template/                 <- template BAWAAN (dipakai jika proyek tidak punya folder template/)
 │   ├── TEMPLATE COVER.docx, TEMPLATE LAPORAN AKHIR.docx, TEMPLATE BELAKANG.docx, TEMPLATE BREAK.docx
 │   ├── Laporan Pengawasan.xlsm (sheet Database, TS, M (1)) + Laporan Pengawasan.xlsx
 │   └── (opsional) TEMPLATE PRESENTASI.pptx  <- master slide kantor; jika ada, dipakai buat_ppt.py
-├── src/                      <- logo bawaan (logo_perusahaan.png, logo_opd.png)
+├── src/                      <- logo_perusahaan.png, logo_opd.png, tanda tangan direktur.png (tanda tangan tidak disimpan di git)
 └── scripts/
     ├── buat_laporan.py       <- Excel + Word + PDF (Windows/Office)
     ├── buat_ppt.py           <- PowerPoint mingguan/bulanan
@@ -36,9 +38,9 @@ laporan-pengawasan/
     └── ai_lokal.py           <- penghubung Ollama / LM Studio (narasi saja, angka dicek)
 ```
 
-Template dan gambar dicari **di folder proyek dulu** (`<proyek>/template/`, `<proyek>/src/`), lalu di folder skill. Jadi proyek baru cukup berisi `DATA FISIK/` + `DATA KONTRAK PENGAWASAN.txt`. Tanda tangan direktur (`tanda tangan direktur.png`) **tidak** dibawa skill; taruh di `<proyek>/src/`.
+**Yang dibutuhkan dari pengguna hanya laporan fisik.** Argumen pertama kedua script boleh berupa folder `DATA FISIK`, folder proyek yang berisi `DATA FISIK/`, atau satu folder paket (`lokasi_data()`). Template, `src/` (logo, tanda tangan), `DATA KONTRAK PENGAWASAN.txt` dan `konfigurasi_laporan.json` dicari di folder proyek dulu (folder induk `DATA FISIK`), lalu di folder skill (`folder_template_src()`, `cari_file_data()`). Hasil default: `<folder induk DATA FISIK>/LAPORAN PENGAWASAN/`. Saat mencari paket, subfolder bernama `LAPORAN PENGAWASAN`, `PRESENTASI`, `template`, `src` dilewati.
 
-## Struktur folder proyek
+## Struktur folder proyek (minimal: hanya DATA FISIK)
 
 ```
 <folder proyek>/
@@ -50,10 +52,9 @@ Template dan gambar dicari **di folder proyek dulu** (`<proyek>/template/`, `<pr
 │   └── PASAR MENANGA/
 │       └── LAP. FIS. PASAR RAKYAT MENANGA FIX.xlsx
 │   (tanpa subfolder: file .xlsx langsung di DATA FISIK/ dipakai sebagai 1 paket)
-├── template/   (opsional, menimpa template bawaan skill)
-├── src/        <- logo_perusahaan.png, logo_opd.png, tanda tangan direktur.png
-├── DATA KONTRAK PENGAWASAN.txt    <- form data kontrak konsultan (diisi di Notepad)
-└── konfigurasi_laporan.json       <- pengaturan lain
+├── (opsional) template/, src/, DATA KONTRAK PENGAWASAN.txt, konfigurasi_laporan.json
+│              <- hanya bila proyek ini butuh berbeda dari bawaan app
+└── LAPORAN PENGAWASAN/            <- HASIL (dibuat otomatis)
 ```
 
 - Urutan paket = urutan nama subfolder. Awalan `a. `, `b. `, `1. ` boleh dipakai untuk mengatur urutan dan tidak ikut ditulis.

@@ -27,10 +27,12 @@ from tkinter.scrolledtext import ScrolledText
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import buat_laporan as bl  # noqa: E402  (lokasi_data, cari_paket, cari_file_data)
 OLLAMA_URL = "http://localhost:11434"
 TANPA_AI = "Tanpa AI (kalimat baku)"
 MODEL_SARAN = ["qwen3:4b-instruct", "qwen3:8b", "qwen3:4b"]
-PROYEK_DEFAULT = r"G:\My Drive\LAPORAN PENGAWASAN"
+PROYEK_DEFAULT = r"G:\My Drive\LAPORAN PENGAWASAN\DATA FISIK"
 IS_WIN = sys.platform.startswith("win")
 RE_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -67,17 +69,24 @@ def python_exe():
     return exe
 
 
-def daftar_paket(proyek):
-    base = next((os.path.join(proyek, n) for n in ("DATA FISIK", "FISIK")
-                 if os.path.isdir(os.path.join(proyek, n))), None)
-    if not base:
+def paket_di(folder):
+    """[(label, path xlsx)] dari folder laporan fisik yang dipilih (aturan sama dengan script)."""
+    if not folder or not os.path.isdir(folder):
         return []
-    hasil = []
-    for nm in sorted(os.listdir(base), key=str.lower):
-        f = os.path.join(base, nm)
-        if os.path.isdir(f) and any(x.lower().endswith(".xlsx") and not x.startswith("~$") for x in os.listdir(f)):
-            hasil.append(re.sub(r"^\s*[A-Za-z0-9]{1,2}[.)]\s+", "", nm).strip() or nm)
-    return hasil
+    proyek, base = bl.lokasi_data(folder)
+    try:
+        pk = bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", None, base)
+    except Exception:
+        return []
+    return [(p["label"] or os.path.splitext(os.path.basename(p["data"]))[0], p["data"])
+            for p in pk if os.path.exists(p["data"])]
+
+
+def output_default(folder):
+    if not folder:
+        return ""
+    proyek, _ = bl.lokasi_data(folder)
+    return os.path.join(proyek, "LAPORAN PENGAWASAN")
 
 
 def buka(path):
@@ -130,13 +139,13 @@ class App(tk.Tk):
         # --- folder
         ff = ttk.LabelFrame(self, text="1. Folder", padding=8)
         ff.pack(fill="x", **pad)
-        proyek0 = self.cfg.get("proyek") or (PROYEK_DEFAULT if os.path.isdir(PROYEK_DEFAULT) else "")
+        proyek0 = self.cfg.get("fisik") or (PROYEK_DEFAULT if os.path.isdir(PROYEK_DEFAULT) else "")
         self.v_proyek = tk.StringVar(value=proyek0)
-        self.v_template = tk.StringVar(value=self.cfg.get("template", ""))
         self.v_output = tk.StringVar(value=self.cfg.get("output", ""))
-        baris = [("Folder proyek", self.v_proyek, "berisi DATA FISIK, DATA KONTRAK PENGAWASAN.txt"),
-                 ("Folder template", self.v_template, "kosong = <proyek>\\template, lalu template bawaan skill"),
-                 ("Folder output", self.v_output, "tempat hasil (PPT masuk subfolder PRESENTASI)")]
+        baris = [("Laporan fisik", self.v_proyek,
+                  "folder DATA FISIK: satu subfolder per paket berisi laporan fisik .xlsx "
+                  "(+ foto di dokumentasi\\minggu_N)"),
+                 ("Folder output", self.v_output, "kosong = folder LAPORAN PENGAWASAN di sebelah folder laporan fisik")]
         for i, (lbl, var, ket) in enumerate(baris):
             ttk.Label(ff, text=lbl, width=15).grid(row=i * 2, column=0, sticky="w")
             ttk.Entry(ff, textvariable=var).grid(row=i * 2, column=1, sticky="ew", padx=6)
@@ -144,6 +153,10 @@ class App(tk.Tk):
                 row=i * 2, column=2)
             ttk.Label(ff, text=ket, style="Sub.TLabel", font=("Segoe UI", 8)).grid(
                 row=i * 2 + 1, column=1, sticky="w", padx=6)
+        self.lbl_data = tk.Label(ff, text="", anchor="w", justify="left", fg="#595959")
+        self.lbl_data.grid(row=len(baris) * 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Button(ff, text="Data kontrak & catatan…", command=self.edit_data).grid(
+            row=len(baris) * 2, column=2, pady=(4, 0))
         ff.columnconfigure(1, weight=1)
         self.v_proyek.trace_add("write", lambda *_: self.after_idle(self._proyek_berubah))
 
@@ -238,45 +251,73 @@ class App(tk.Tk):
     # ------------------------------------------------------------ folder
     def pilih_folder(self, var, judul):
         awal = var.get() or self.v_proyek.get() or os.path.expanduser("~")
+        if not os.path.isdir(awal):
+            awal = os.path.dirname(awal)
         p = filedialog.askdirectory(title=f"Pilih {judul.lower()}", initialdir=awal if os.path.isdir(awal) else None)
         if p:
             var.set(os.path.normpath(p))
 
     def _proyek_berubah(self):
-        proyek = self.v_proyek.get().strip()
-        paket = daftar_paket(proyek) if os.path.isdir(proyek) else []
-        self.cb_paket["values"] = ["Semua paket"] + paket
+        folder = self.v_proyek.get().strip()
+        paket = paket_di(folder)
+        self.cb_paket["values"] = ["Semua paket"] + [lbl for lbl, _ in paket if lbl]
         if self.v_paket.get() not in self.cb_paket["values"]:
             self.v_paket.set("Semua paket")
+        self._info_data()
+
+    def _file_data(self):
+        proyek = bl.lokasi_data(self.v_proyek.get().strip())[0] if self.v_proyek.get().strip() else ""
+        return (bl.cari_file_data(bl.FORM_KONTRAK, proyek) or os.path.join(SKILL_DIR, bl.FORM_KONTRAK),
+                bl.cari_file_data("konfigurasi_laporan.json", proyek) or os.path.join(SKILL_DIR, "konfigurasi_laporan.json"),
+                proyek)
+
+    def _info_data(self):
+        folder = self.v_proyek.get().strip()
+        paket = paket_di(folder)
+        kontrak, _, proyek = self._file_data()
+        asal = "folder proyek" if os.path.dirname(kontrak) == proyek else "folder app"
+        _, src = bl.folder_template_src(proyek) if proyek else (None, None)
+        ttd = any(os.path.exists(os.path.join(f, "tanda tangan direktur" + e))
+                  for f in (src, os.path.join(proyek, "src") if proyek else None, os.path.join(SKILL_DIR, "src"))
+                  if f for e in bl.IMG_EXT)
+        if not folder:
+            teks = "Pilih folder laporan fisik."
+        elif not paket:
+            teks = "⚠ Tidak ada laporan fisik .xlsx di folder ini."
+        else:
+            teks = (f"✔ {len(paket)} paket: " + ", ".join(lbl or "1 paket" for lbl, _ in paket) +
+                    f"   •   data kontrak: {asal}   •   tanda tangan: {'ada' if ttd else 'BELUM ADA'}")
+        self.lbl_data.configure(text=teks, fg="#C62828" if (folder and not paket) else "#595959")
+
+    def edit_data(self):
+        kontrak, konfig, _ = self._file_data()
+        for p in (kontrak, konfig):
+            if not os.path.exists(p):
+                continue
+            if IS_WIN:
+                subprocess.Popen(["notepad.exe", p])
+            else:
+                buka(p)
+        self._tulis(f"Membuka {kontrak}\n         {konfig}\nSimpan di Notepad, lalu buat ulang laporan.\n", "info")
 
     def folder_output(self):
         out = self.v_output.get().strip()
-        if out:
-            return out
-        proyek = self.v_proyek.get().strip()
-        return os.path.join(proyek, "LAPORAN PENGAWASAN") if proyek else ""
+        return out or output_default(self.v_proyek.get().strip())
 
     def _cek_folder(self):
-        proyek = self.v_proyek.get().strip()
-        if not proyek or not os.path.isdir(proyek):
-            messagebox.showerror("Folder proyek", "Pilih folder proyek yang benar dulu.")
+        folder = self.v_proyek.get().strip()
+        if not folder or not os.path.isdir(folder):
+            messagebox.showerror("Laporan fisik", "Pilih folder laporan fisik (DATA FISIK) dulu.")
             return False
-        tpl = self.v_template.get().strip()
-        if tpl and not os.path.isdir(tpl):
-            messagebox.showerror("Folder template", f"Folder template tidak ditemukan:\n{tpl}")
-            return False
-        if not daftar_paket(proyek) and not any(
-                os.path.exists(os.path.join(proyek, n)) for n in ("DATA FISIK", "FISIK", "LAPORAN FISIK.xlsx")):
-            messagebox.showerror("Data", "Folder proyek tidak berisi DATA FISIK / LAPORAN FISIK.xlsx.")
+        if not paket_di(folder):
+            messagebox.showerror("Laporan fisik", "Tidak ada laporan fisik .xlsx di folder itu.\n\n"
+                                 "Susunan: DATA FISIK\\<nama paket>\\<laporan fisik>.xlsx")
             return False
         self._simpan()
         return True
 
     def _arg_umum(self):
-        a = [self.v_proyek.get().strip()]
-        if self.v_template.get().strip():
-            a += ["--template", self.v_template.get().strip()]
-        return a
+        return [self.v_proyek.get().strip()]
 
     def _arg_paket(self):
         p = self.v_paket.get()
@@ -461,7 +502,7 @@ class App(tk.Tk):
     # ------------------------------------------------------------ simpan
     def _simpan(self):
         self.cfg.update({
-            "proyek": self.v_proyek.get().strip(), "template": self.v_template.get().strip(),
+            "fisik": self.v_proyek.get().strip(),
             "output": self.v_output.get().strip(), "model": self.v_model.get().strip(),
             "minggu": self.v_minggu.get(), "minggu_akhir": self.v_minggu_akhir.get(),
             "bulan": self.v_bulan.get(), "bulan_akhir": self.v_bulan_akhir.get(),

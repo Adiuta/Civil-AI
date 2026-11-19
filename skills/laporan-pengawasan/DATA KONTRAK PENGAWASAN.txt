@@ -1,0 +1,33 @@
+================================================================================
+                     FORM DATA KONTRAK PENGAWASAN
+================================================================================
+Isi data kontrak KONSULTAN PENGAWAS di bawah ini, sesudah tanda titik dua ( : ).
+Simpan file ini, lalu jalankan ulang pembuatan laporan.
+
+File ini disimpan di folder app dan dipakai untuk semua proyek. Jika satu proyek
+punya kontrak berbeda, salin file ini ke folder proyek (sebelah folder DATA FISIK)
+dan isi di sana; file di folder proyek yang akan dipakai.
+
+Petunjuk:
+- Jangan mengubah tulisan di sebelah KIRI tanda titik dua.
+- Teks panjang boleh dilanjutkan ke baris berikutnya, asalkan baris lanjutan
+  diawali spasi.
+- Tanggal ditulis seperti: 05 Juni 2026
+- Nilai ditulis seperti  : Rp 16.744.000 (titik, koma dan "Rp" boleh ada)
+- Biarkan kosong jika belum tahu. No. SPK, Nilai SPK dan No. SPMK yang kosong
+  tampil "-". Pemberi Tugas, Pekerjaan, Lokasi, Tahun dan Konsultan yang
+  kosong diambil dari laporan fisik.
+- Baris yang diawali tanda # diabaikan.
+--------------------------------------------------------------------------------
+
+Pemberi Tugas      :
+Pekerjaan          :
+Lokasi             :
+Tahun Anggaran     :
+Konsultan Pengawas :
+No. SPK            :
+Tanggal SPK        :
+Nilai SPK          :
+No. SPMK           :
+
+================================================================================

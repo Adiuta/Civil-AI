@@ -628,25 +628,26 @@ def slide_penutup(deck, data, kendala, narasi, sumber):
 
 
 # ----------------------------------------------------------------- utama
-def muat_proyek(proyek, template=None):
+def muat_proyek(folder, template=None):
+    proyek, base_fisik = bl.lokasi_data(folder)
     tpl_dir, src_root = bl.folder_template_src(proyek, template)
-    paket = bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", src_root)
+    paket = bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", src_root, base_fisik)
     for pk in paket:
         if not os.path.exists(pk["data"]):
             sys.exit(f"TIDAK DITEMUKAN: {pk['data']}")
-    kpath = os.path.join(proyek, "konfigurasi_laporan.json")
+    kpath = bl.cari_file_data("konfigurasi_laporan.json", proyek)
     cfg = dict(bl.KONFIG_DEFAULT)
-    if os.path.exists(kpath):
+    if kpath:
         with open(kpath, encoding="utf-8") as f:
             cfg.update(json.load(f))
-    fpath = os.path.join(proyek, bl.FORM_KONTRAK)
-    if os.path.exists(fpath):
+    fpath = bl.cari_file_data(bl.FORM_KONTRAK, proyek)
+    if fpath:
         cfg = bl.terapkan_form(cfg, bl.baca_form_kontrak(fpath))
     for pk in paket:
         pk["d"] = bl.hitung(bl.baca_laporan_fisik(pk["data"]), cfg)
         if not pk["label"]:
             pk["label"] = ""
-    return tpl_dir, src_root, paket, cfg
+    return proyek, tpl_dir, src_root, paket, cfg
 
 
 def bulan_tersedia(d):
@@ -655,7 +656,7 @@ def bulan_tersedia(d):
 
 def main():
     ap = argparse.ArgumentParser(description="Presentasi laporan pengawasan mingguan/bulanan (PowerPoint)")
-    ap.add_argument("proyek", help="Folder proyek (berisi DATA FISIK/, DATA KONTRAK PENGAWASAN.txt, ...)")
+    ap.add_argument("proyek", help="Folder laporan fisik (DATA FISIK) atau folder proyek yang berisinya")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--mingguan", metavar="N", help="nomor minggu (angka) atau 'terakhir'")
     g.add_argument("--bulanan", metavar="N", help="nomor bulan (angka) atau 'terakhir'")
@@ -669,8 +670,7 @@ def main():
     ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
     a = ap.parse_args()
 
-    proyek = os.path.abspath(a.proyek)
-    tpl_dir, src_root, paket, cfg = muat_proyek(proyek, os.path.abspath(a.template) if a.template else None)
+    proyek, tpl_dir, src_root, paket, cfg = muat_proyek(a.proyek, os.path.abspath(a.template) if a.template else None)
     if a.paket:
         paket = [pk for pk in paket if a.paket.upper() in (pk["label"] or pk["nama"]).upper()] or sys.exit(
             f"Paket '{a.paket}' tidak ada. Paket tersedia: " + ", ".join(p["label"] for p in paket))
