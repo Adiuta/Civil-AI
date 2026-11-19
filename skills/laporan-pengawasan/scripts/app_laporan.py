@@ -38,6 +38,7 @@ def cek():
             hasil.append(f"GAGAL {m}: {e}")
             gagal = True
     for f in ("template/TEMPLATE COVER.docx", "template/TEMPLATE LAPORAN AKHIR.docx", "template/Laporan Pengawasan.xlsm",
+              "template/TEMPLATE HARIAN.xlsx",
               "src/logo_perusahaan.png", "konfigurasi_laporan.json"):
         ada = os.path.exists(os.path.join(buat_laporan.SKILL_DIR, f))
         hasil.append(f"{'OK   ' if ada else 'GAGAL'} {f}")

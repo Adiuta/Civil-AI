@@ -184,6 +184,35 @@ def gen_periode(wbv, wb_out, jenis, nomor, judul_sheet):
 
 
 # ----------------------------------------------------------------- harian
+TEMPLATE_HARIAN = os.path.join(bl.SKILL_DIR, "template", "TEMPLATE HARIAN.xlsx")
+# nama range di template harian -> label di kolom B sheet Database (cadangan bila nama range tidak ada)
+LABEL_DATABASE = {"pekerjaan": "PEKERJAAN", "lokasi": "LOKASI", "nospk": "NO. SPK", "tglspak": "TANGGAL SPK",
+                  "nilaispk": "NILAI SPK", "kontraktor": "PENYEDIA/ KONTRAKTOR", "konsultan": "KONSULTAN PENGAWAS",
+                  "inspector": "INSPECTOR", "petugask3": "K3", "pelaksana": "PELAKSANA"}
+
+
+def nilai_nama(wbv, nama):
+    """Nilai nama range (mis. 'pekerjaan') di workbook laporan fisik; cadangan: cari label di sheet Database."""
+    dn = wbv.defined_names.get(nama) or next((v for k, v in wbv.defined_names.items() if k.lower() == nama.lower()),
+                                             None)
+    if dn is not None:
+        try:
+            for s, c in dn.destinations:
+                if s in wbv.sheetnames and ":" not in c:
+                    return wbv[s][c.replace("$", "")].value
+        except Exception:
+            pass
+    label = LABEL_DATABASE.get(nama.lower())
+    nm_db = next((n for n in wbv.sheetnames if n.strip().upper() == "DATABASE"), None)
+    if label and nm_db:
+        ws = wbv[nm_db]
+        for r in range(1, min(ws.max_row, 80) + 1):
+            for c in range(1, 4):
+                if txt(ws.cell(r, c).value).upper() == label:
+                    return ws.cell(r, c + 1).value
+    return None
+
+
 def indeks_harian(ws):
     """{tanggal: (baris0, kolom0)} blok harian di sheet Harian (tanggal di sel kanan 'Tanggal')."""
     hasil = {}
@@ -319,15 +348,22 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
     libur = libur or {}
     catatan = catatan if catatan is not None else []
     nm_h = next((n for n in wbv.sheetnames if n.strip().upper() == "HARIAN"), None)
-    if not nm_h:
-        return None
-    src = wbv[nm_h]
-    src_rumus = None
-    if d.get("_path"):
-        try:
-            src_rumus = openpyxl.load_workbook(d["_path"], data_only=False)[nm_h]
-        except Exception:
-            src_rumus = None
+    dari_bawaan = not nm_h
+    if nm_h:
+        src = wbv[nm_h]
+        src_rumus = None
+        if d.get("_path"):
+            try:
+                src_rumus = openpyxl.load_workbook(d["_path"], data_only=False)[nm_h]
+            except Exception:
+                src_rumus = None
+    else:
+        # laporan fisik tanpa sheet Harian -> pakai template harian bawaan aplikasi
+        if not os.path.exists(TEMPLATE_HARIAN):
+            return None
+        src = src_rumus = openpyxl.load_workbook(TEMPLATE_HARIAN)["Harian"]
+        catatan.append("Sheet 'Harian' tidak ada di laporan fisik: dipakai template harian bawaan aplikasi; "
+                       "kop & tanda tangan diisi dari sheet Database.")
     idx = indeks_harian(src)
     if not idx:
         return None
@@ -387,6 +423,13 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                                             src_rumus=src_rumus)
                 lebar_blok = len(kolom)
                 P = lambda dr, dc: (peta_b[r0 + dr], peta_k[c0 + dc])  # noqa: E731  (posisi relatif blok)
+                if dari_bawaan:  # =pekerjaan, =lokasi, ... -> nilai dari Database paket ini
+                    for r_ in range(r0, r0 + tinggi):
+                        for c_ in kolom:
+                            f = src.cell(r_, c_).value
+                            if (isinstance(f, str) and re.fullmatch(r"=[A-Za-z_][A-Za-z0-9_]*", f)
+                                    and not re.fullmatch(r"=[A-Za-z]{1,3}\d+", f)):  # =N8 = sel, bukan nama
+                                _tulis(dst, peta_b[r_], peta_k[c_], nilai_nama(wbv, f[1:]))
                 hari_libur = t in libur
                 hari_ini = per_hari.get(t, [])
                 # --- hari & tanggal (bahasa Indonesia, teks)

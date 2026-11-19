@@ -38,6 +38,9 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
     **bulanan** dan **kurva S** dibuat dari sheet laporan fisik itu sendiri sebagai template (format, sel gabung,
     lebar kolom, tinggi baris, pengaturan cetak). Pilih minggu/bulan (7, 5-7, 1,3,5, terakhir, semua), output
     **digabung** (1 file, 1 sheet per laporan) atau **dipisah** (1 file per jenis), Excel + PDF.
+  - Laporan fisik tanpa sheet **Harian** (mis. Bebandem) memakai template harian bawaan
+    `template/TEMPLATE HARIAN.xlsx` (diambil dari format Harian Menanga); kop & tanda tangan diisi dari
+    sheet Database paket itu (nama range `pekerjaan`, `lokasi`, `nospk`, … atau labelnya).
     Harian:
     - Hari & tanggal bahasa Indonesia ("Senin", "13 Juli 2026").
     - Pekerjaan dijadwalkan **berurutan** (tidak barengan tiap hari): tiap item mendapat rentang hari kerja sebanding
