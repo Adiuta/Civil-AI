@@ -31,7 +31,10 @@ SISTEM = (
     "untuk Pemberi Tugas (dinas pemerintah). Tulis dalam Bahasa Indonesia baku, kalimat "
     "formal, ringkas, tanpa poin-poin, tanpa judul, tanpa markdown. "
     "ATURAN WAJIB: gunakan HANYA angka yang ada di FAKTA, tulis persis sama; jangan "
-    "menambah angka, tanggal, nama, atau penilaian mutu yang tidak ada di FAKTA."
+    "menambah angka, tanggal, nama, atau penilaian mutu yang tidak ada di FAKTA. "
+    "Jangan menebak penyebab (mis. efisiensi, komitmen tim, cuaca), jangan memuji, dan "
+    "jangan menambah saran atau peringatan yang tidak tertulis di FAKTA. Cukup sampaikan "
+    "kondisi progres apa adanya."
 )
 
 RE_ANGKA = re.compile(r"\d+(?:[.,]\d+)*")
