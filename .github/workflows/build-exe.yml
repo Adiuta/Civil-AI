@@ -40,21 +40,46 @@ jobs:
           Remove-Item "dist\cek_bundel.txt"
           (Get-Item "dist\LaporanPengawasan.exe").Length / 1MB
 
+      - name: Baca versi
+        id: versi
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $tag = "laporan-pengawasan-v$v"
+          $beta = $v -match "beta|dev|rc"
+          git fetch --tags --quiet
+          $ada = [bool](git tag -l $tag)
+          "versi=$v" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "beta=$($beta.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          # versi final yang sudah dirilis dikunci (tidak ditimpa)
+          "rilis=$((-not $ada -or $beta).ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($ada -and -not $beta) { Write-Host "Tag $tag sudah ada: versi final dikunci, rilis dilewati." }
+
       - uses: actions/upload-artifact@v4
         with:
-          name: LaporanPengawasan-windows
+          name: LaporanPengawasan-v${{ steps.versi.outputs.versi }}-windows
           path: skills/laporan-pengawasan/dist/LaporanPengawasan.exe
 
+      - name: Pindahkan tag beta ke commit terbaru
+        if: steps.versi.outputs.beta == 'true'
+        run: |
+          git tag -f ${{ steps.versi.outputs.tag }} ${{ github.sha }}
+          git push -f origin refs/tags/${{ steps.versi.outputs.tag }}
+
       - name: Rilis
+        if: steps.versi.outputs.rilis == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: laporan-pengawasan-v${{ github.run_number }}
-          name: Laporan Pengawasan v${{ github.run_number }}
+          tag_name: ${{ steps.versi.outputs.tag }}
+          name: Laporan Pengawasan v${{ steps.versi.outputs.versi }}
           target_commitish: ${{ github.sha }}
-          prerelease: true
+          prerelease: ${{ steps.versi.outputs.beta == 'true' }}
+          overwrite_files: true
           files: skills/laporan-pengawasan/dist/LaporanPengawasan.exe
           body: |
-            Aplikasi Laporan Pengawasan untuk Windows (satu file, tanpa perlu install Python).
+            Aplikasi Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows (satu file, tanpa perlu install Python).
             Download LaporanPengawasan.exe lalu klik dua kali.
             Laporan Excel/Word/PDF butuh Microsoft Excel & Word terpasang. PPT jalan tanpa Office.
             Narasi AI lokal butuh Ollama (opsional).
+            Rollback: download exe dari rilis versi sebelumnya (lihat CHANGELOG.md). Data & pengaturan tetap aman.

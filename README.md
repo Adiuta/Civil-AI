@@ -15,6 +15,12 @@ PPT jalan tanpa Office; narasi AI lokal butuh Ollama (opsional). Exe dibangun ot
 (`.github/workflows/build-exe.yml`) setiap ada perubahan di `skills/laporan-pengawasan/`; bangun sendiri dengan
 `python skills/laporan-pengawasan/build_exe.py` di Windows.
 
+### Versi & rollback
+
+Nomor versi ada di `skills/laporan-pengawasan/VERSION`. Rilis final (mis. **v1**) dikunci dan tidak pernah ditimpa;
+versi beta (mis. **v2-beta**) diperbarui setiap push. Untuk kembali ke versi lama, download exe dari rilis versi itu
+(data & pengaturan di `%APPDATA%\laporan-pengawasan\` tetap aman). Detail: `skills/laporan-pengawasan/CHANGELOG.md`.
+
 ## Pakai cepat dari kode (Windows)
 
 1. Pasang Python, lalu `pip install --user -r skills/laporan-pengawasan/requirements.txt`

@@ -34,6 +34,7 @@ args = [
     *data("src", "src"),
     *data("DATA KONTRAK PENGAWASAN.txt"),
     *data("konfigurasi_laporan.json"),
+    *data("VERSION"),
     "--collect-data", "docx",
     "--collect-data", "pptx",
     "--collect-all", "pymupdf",

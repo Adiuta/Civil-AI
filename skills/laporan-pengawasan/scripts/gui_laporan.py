@@ -47,6 +47,15 @@ try:
 except Exception:  # pratinjau logo saja; GUI tetap jalan tanpa Pillow
     Image = ImageTk = None
 
+def _versi():
+    try:
+        with open(os.path.join(SKILL_DIR, "VERSION"), encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return "?"
+
+
+VERSI = _versi()
 OLLAMA_URL = "http://localhost:11434"
 TANPA_AI = "Tanpa AI (kalimat baku)"
 MODEL_SARAN = ["qwen3:4b-instruct", "qwen3:8b", "qwen3:4b"]
@@ -233,7 +242,7 @@ def rentang(nums):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Laporan Pengawasan")
+        self.title(f"Laporan Pengawasan v{VERSI}")
         self.geometry("1000x940")
         self.minsize(900, 760)
         self.cfg = muat_cfg()
@@ -265,7 +274,7 @@ class App(tk.Tk):
     def _bangun(self):
         top = ttk.Frame(self, padding=(12, 10, 12, 4))
         top.pack(fill="x")
-        ttk.Label(top, text="Laporan Pengawasan", style="Judul.TLabel").pack(anchor="w")
+        ttk.Label(top, text=f"Laporan Pengawasan  v{VERSI}", style="Judul.TLabel").pack(anchor="w")
         ttk.Label(top, text="Excel • Word • PDF • PowerPoint — template bawaan app; angka dihitung script, "
                             "AI lokal hanya menulis narasi", style="Sub.TLabel").pack(anchor="w")
         self.nb = ttk.Notebook(self)
