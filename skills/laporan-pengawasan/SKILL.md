@@ -12,14 +12,16 @@ Skill ini punya dua keluaran yang memakai **data dan aturan hitung yang sama**:
 | `scripts/buat_laporan.py` | Excel (TS, B (n), M (n)), Word, PDF gabungan | Windows + Microsoft Excel & Word |
 | `scripts/buat_ppt.py` | Presentasi `.pptx` mingguan / bulanan | Python saja (tanpa Office) |
 
-Pengguna awam bisa klik **`jalankan.bat`** (menu angka), tanpa mengetik perintah.
+Pengguna awam bisa klik **`Buka GUI.bat`**: jendela untuk memilih folder proyek/template/output, model AI lokal (qwen3:4b-instruct / qwen3:8b / tanpa AI, cek status & unduh model), paket dan periode, lalu tombol **Laporan Lengkap**, **PPT Mingguan**, **PPT Bulanan**. Alternatif berbasis teks: `jalankan.bat`.
 
 ## Isi skill
 
 ```
 laporan-pengawasan/
 ├── SKILL.md
-├── jalankan.bat              <- menu Windows: laporan lengkap / PPT mingguan / PPT bulanan
+├── Buka GUI.bat              <- GUI (Tkinter): pilih folder, model AI, periode, tombol aksi
+├── jalankan.bat              <- menu teks: laporan lengkap / PPT mingguan / PPT bulanan
+├── setup_ai_lokal.bat        <- pasang Ollama + model, simpan log uji
 ├── PANDUAN-AI-LOKAL.md       <- pasang Ollama + model untuk narasi offline
 ├── requirements.txt
 ├── template/                 <- template BAWAAN (dipakai jika proyek tidak punya folder template/)
@@ -30,6 +32,7 @@ laporan-pengawasan/
 └── scripts/
     ├── buat_laporan.py       <- Excel + Word + PDF (Windows/Office)
     ├── buat_ppt.py           <- PowerPoint mingguan/bulanan
+    ├── gui_laporan.py        <- GUI; menjalankan dua script di atas
     └── ai_lokal.py           <- penghubung Ollama / LM Studio (narasi saja, angka dicek)
 ```
 
@@ -65,7 +68,7 @@ Template dan gambar dicari **di folder proyek dulu** (`<proyek>/template/`, `<pr
    ```bash
    python "<skill>/scripts/buat_laporan.py" "<folder proyek>"
    ```
-   - `--tanpa-pdf`: lewati PDF gabungan. `--output "<nama>"`: ubah nama folder hasil.
+   - `--tanpa-pdf`: lewati PDF gabungan. `--output "<nama atau path lengkap>"`: folder hasil. `--template "<folder>"`: pakai folder template lain.
 4. **Laporkan bagian PERINGATAN ke pengguna** (foto/gambar yang belum ada, dll.).
 5. **Periksa PDF gabungan.** Render halaman ke PNG dengan pymupdf, lalu lihat: urutan bagian; halaman Break; TS, Bulanan terakhir dan Mingguan terakhir tiap paket; tabel di Laporan Akhir. Pastikan tidak ada `#REF!` atau angka 0 di tempat data. `#N/A` di TS untuk minggu setelah pekerjaan selesai memang disengaja template (tampil kosong saat dicetak).
 
@@ -99,6 +102,7 @@ python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --bulanan 2 --paket MENAN
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7 --ai ollama --model qwen3:4b-instruct
 ```
 
+- `--template "<folder>"`: folder template lain (untuk `TEMPLATE PRESENTASI.pptx`). `--output`: folder hasil PPT.
 - Nomor boleh angka atau romawi (`7` / `VII`) atau `terakhir`. `--paket` = sebagian nama paket (default semua paket dalam satu file).
 - Hasil: `<proyek>/LAPORAN PENGAWASAN/PRESENTASI/Presentasi Mingguan ke-VII.pptx` (`--output` untuk folder lain).
 - Isi slide: Cover (kop OPD + logo konsultan) → Ringkasan semua paket (bila >1 paket) → per paket: Informasi paket + peta, Progres (rencana/realisasi/deviasi/progres periode/waktu + uraian), **Kurva S** (chart PowerPoint asli, bisa diedit; paket ber-addendum menampilkan garis kontrak awal dan addendum), Progres per kelompok (tabel + grafik), Kegiatan & catatan pengawas, Dokumentasi (maks. 4 foto) → Kesimpulan & tindak lanjut.

@@ -187,7 +187,7 @@ def fakta_paket(nama, d, p):
     f = [
         f"Paket pekerjaan: {nama}",
         f"Penyedia jasa (kontraktor): {d.get('kontraktor', '')}",
-        f"Periode laporan: {p['jenis']} ke-{p['rom']} ({p['periode']})",
+        f"Periode laporan: {p['jenis']} ke-{p['rom']} / ke-{p['no']} ({p['periode']})",
         f"Rencana progres kumulatif: {angka(p['rencana'])}%",
         f"Realisasi progres kumulatif: {angka(p['realisasi'])}%",
         f"Deviasi: {tanda(p['deviasi'])}% ({status_dev(p['deviasi'], p['selesai']).lower()})",
@@ -628,8 +628,8 @@ def slide_penutup(deck, data, kendala, narasi, sumber):
 
 
 # ----------------------------------------------------------------- utama
-def muat_proyek(proyek):
-    tpl_dir, src_root = bl.folder_template_src(proyek)
+def muat_proyek(proyek, template=None):
+    tpl_dir, src_root = bl.folder_template_src(proyek, template)
     paket = bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", src_root)
     for pk in paket:
         if not os.path.exists(pk["data"]):
@@ -666,10 +666,11 @@ def main():
     ap.add_argument("--model", default="qwen3:4b-instruct", help="nama model AI lokal (default: qwen3:4b-instruct)")
     ap.add_argument("--url-ai", default="", help="alamat server AI (default sesuai --ai)")
     ap.add_argument("--output", default="", help="folder hasil (default: <proyek>/LAPORAN PENGAWASAN/PRESENTASI)")
+    ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
     a = ap.parse_args()
 
     proyek = os.path.abspath(a.proyek)
-    tpl_dir, src_root, paket, cfg = muat_proyek(proyek)
+    tpl_dir, src_root, paket, cfg = muat_proyek(proyek, os.path.abspath(a.template) if a.template else None)
     if a.paket:
         paket = [pk for pk in paket if a.paket.upper() in (pk["label"] or pk["nama"]).upper()] or sys.exit(
             f"Paket '{a.paket}' tidak ada. Paket tersedia: " + ", ".join(p["label"] for p in paket))
@@ -730,7 +731,8 @@ def main():
         fakta = fakta_paket(nama, d, p)
         baku = narasi_baku(nama, d, p)
         angka_boleh = [angka(p[x]) for x in ("rencana", "realisasi", "progres_periode")] + [
-            tanda(p["deviasi"]), angka(abs(p["deviasi"])), "100", str(d["waktu"])]
+            tanda(p["deviasi"]), angka(abs(p["deviasi"])), "100", str(d["waktu"]),
+            str(p["no"]), str(d["idx_selesai"] + 1)]  # nomor minggu/bulan boleh ditulis 7 maupun VII
         narasi, sumber = ai.narasi(
             fakta, baku, angka_boleh,
             f"Tulis paragraf uraian progres {p['jenis'].lower()} ke-{p['rom']} untuk slide presentasi kepada "
@@ -753,7 +755,7 @@ def main():
     angka_boleh = []
     for _, pk, p in data:
         angka_boleh += [angka(p["rencana"]), angka(p["realisasi"]), tanda(p["deviasi"]), angka(abs(p["deviasi"]))]
-    kes, sumber = ai.narasi(fakta_all, baku, angka_boleh + ["100"],
+    kes, sumber = ai.narasi(fakta_all, baku, angka_boleh + ["100", str(no)],
                             f"Tulis kesimpulan laporan pengawasan {jenis.lower()} ke-{ROMAWI[no]} untuk semua paket.",
                             maks_kalimat=5)
     slide_penutup(deck, data, kendala, kes, sumber)

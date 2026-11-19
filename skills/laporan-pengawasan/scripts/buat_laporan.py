@@ -1765,11 +1765,13 @@ def cari_paket(proyek, nama_data, src_root):
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def folder_template_src(proyek):
+def folder_template_src(proyek, template=None):
     """Template & gambar bersama: pakai milik folder proyek bila ada, jika tidak pakai
     bawaan skill (<skill>/template, <skill>/src). Jadi skill bisa dipakai di proyek baru
     yang hanya berisi DATA FISIK/ + DATA KONTRAK PENGAWASAN.txt."""
-    tpl = os.path.join(proyek, "template")
+    tpl = template or os.path.join(proyek, "template")
+    if template and not os.path.isdir(template):
+        sys.exit(f"Folder template tidak ditemukan: {template}")
     if not os.path.isdir(tpl):
         tpl = os.path.join(SKILL_DIR, "template")
     src = next((os.path.join(proyek, n) for n in ("src", "scr", "FOTO")
@@ -1802,7 +1804,9 @@ def gabung_pdf(urutan, keluar):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("proyek", help="Folder proyek (berisi template/, src/, DATA FISIK/)")
-    ap.add_argument("--output", default="LAPORAN PENGAWASAN")
+    ap.add_argument("--output", default="LAPORAN PENGAWASAN",
+                    help="nama folder hasil di dalam proyek, atau path lengkap folder hasil")
+    ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
     ap.add_argument("--tanpa-pdf", action="store_true", help="Jangan buat PDF gabungan")
     ap.add_argument("--pdf", action="store_true", help=argparse.SUPPRESS)  # kompatibel versi lama
     ap.add_argument("--data", default="LAPORAN FISIK.xlsx")
@@ -1811,7 +1815,7 @@ def main():
     proyek = os.path.abspath(a.proyek)
     if win32 is None:
         sys.exit("Butuh pywin32 + Microsoft Excel & Word (Windows): pip install --user pywin32")
-    tpl_dir, src_root = folder_template_src(proyek)
+    tpl_dir, src_root = folder_template_src(proyek, os.path.abspath(a.template) if a.template else None)
     if not os.path.isdir(tpl_dir):
         sys.exit(f"TIDAK DITEMUKAN: {tpl_dir}")
     paket = cari_paket(proyek, a.data, src_root)
