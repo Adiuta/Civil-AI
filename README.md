@@ -7,7 +7,15 @@ Angka dihitung oleh script, AI hanya membantu menulis, dan pengawas tetap yang m
 |---|---|
 | [`skills/laporan-pengawasan`](skills/laporan-pengawasan/SKILL.md) | Laporan konsultan pengawas dari laporan fisik kontraktor: Excel mingguan/bulanan + kurva S, Word (Cover, Laporan Akhir, Break, Belakang), PDF gabungan, dan PowerPoint mingguan/bulanan. Narasi bisa memakai AI lokal (Ollama). |
 
-## Pakai cepat (Windows)
+## Aplikasi .exe (tanpa install Python)
+
+Buka halaman **Releases** repo ini, download `LaporanPengawasan.exe` dari rilis terbaru, lalu klik dua kali.
+Template, logo bawaan, dan semua library sudah ada di dalam exe. Laporan Excel/Word/PDF butuh Microsoft Excel & Word;
+PPT jalan tanpa Office; narasi AI lokal butuh Ollama (opsional). Exe dibangun otomatis oleh GitHub Actions
+(`.github/workflows/build-exe.yml`) setiap ada perubahan di `skills/laporan-pengawasan/`; bangun sendiri dengan
+`python skills/laporan-pengawasan/build_exe.py` di Windows.
+
+## Pakai cepat dari kode (Windows)
 
 1. Pasang Python, lalu `pip install --user -r skills/laporan-pengawasan/requirements.txt`
    (atau klik `jalankan.bat` dan pilih **7**).

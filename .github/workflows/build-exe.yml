@@ -1,0 +1,60 @@
+name: Build LaporanPengawasan.exe
+
+on:
+  push:
+    paths:
+      - "skills/laporan-pengawasan/**"
+      - ".github/workflows/build-exe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: skills/laporan-pengawasan
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pasang dependensi
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller openpyxl python-docx python-pptx pillow pymupdf pywin32
+
+      - name: Build exe
+        run: python build_exe.py
+
+      - name: Uji bundel (--cek)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\LaporanPengawasan.exe" -ArgumentList "--cek" -Wait -PassThru
+          Get-Content "dist\cek_bundel.txt"
+          if ($p.ExitCode -ne 0) { throw "Uji bundel gagal (kode $($p.ExitCode))" }
+          Remove-Item "dist\cek_bundel.txt"
+          (Get-Item "dist\LaporanPengawasan.exe").Length / 1MB
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaporanPengawasan-windows
+          path: skills/laporan-pengawasan/dist/LaporanPengawasan.exe
+
+      - name: Rilis
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: laporan-pengawasan-v${{ github.run_number }}
+          name: Laporan Pengawasan v${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: skills/laporan-pengawasan/dist/LaporanPengawasan.exe
+          body: |
+            Aplikasi Laporan Pengawasan untuk Windows (satu file, tanpa perlu install Python).
+            Download LaporanPengawasan.exe lalu klik dua kali.
+            Laporan Excel/Word/PDF butuh Microsoft Excel & Word terpasang. PPT jalan tanpa Office.
+            Narasi AI lokal butuh Ollama (opsional).

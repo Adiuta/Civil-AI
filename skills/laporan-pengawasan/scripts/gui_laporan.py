@@ -18,6 +18,7 @@ ke script lewat --data-app.
 Jalankan: klik dua kali "Buka GUI.bat", atau  pythonw scripts/gui_laporan.py
 """
 import glob
+import io
 import json
 import os
 import queue
@@ -32,8 +33,12 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SKILL_DIR = os.path.dirname(HERE)
+FROZEN = getattr(sys, "frozen", False)  # True saat dijalankan sebagai .exe (PyInstaller)
+if FROZEN:
+    HERE = SKILL_DIR = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+else:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    SKILL_DIR = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import buat_laporan as bl  # noqa: E402  (aturan folder & form yang sama dengan script)
 
@@ -101,6 +106,76 @@ def python_exe():
         if os.path.exists(kand):
             return kand
     return exe
+
+
+class _PenulisAntrian(io.TextIOBase):
+    """Pengganti sys.stdout saat script dijalankan di dalam proses (.exe): kirim baris ke log GUI."""
+    def __init__(self, q):
+        self.q, self.buf = q, ""
+
+    def write(self, teks):
+        self.buf += teks
+        while True:
+            m = re.search(r"[\r\n]", self.buf)
+            if not m:
+                break
+            baris, pemisah, self.buf = self.buf[:m.start()], m.group(0), self.buf[m.end():]
+            if baris:
+                self.q.put(("baris", baris, pemisah == "\r"))
+        return len(teks)
+
+    def flush(self):
+        if self.buf:
+            self.q.put(("baris", self.buf, False))
+            self.buf = ""
+
+
+class ProsesDalam:
+    """Menjalankan main() buat_laporan / buat_ppt / ai_lokal di thread (mode .exe, tanpa Python terpisah)."""
+    _kunci = threading.Lock()
+
+    def __init__(self, q, modul, args, hasil):
+        self.q, self.modul, self.args, self.hasil = q, modul, args, hasil
+        self.berhenti = False
+        threading.Thread(target=self._kerja, daemon=True).start()
+
+    def terminate(self):  # thread tidak bisa dibunuh paksa; proses dibiarkan selesai
+        self.berhenti = True
+
+    def _kerja(self):
+        import importlib
+        import traceback
+        kode = 0
+        with ProsesDalam._kunci:
+            lama = sys.stdout, sys.stderr, sys.argv
+            penulis = _PenulisAntrian(self.q)
+            sys.stdout = sys.stderr = penulis
+            sys.argv = [self.modul + ".py"] + list(self.args)
+            com = None
+            try:
+                if IS_WIN:
+                    try:
+                        import pythoncom
+                        pythoncom.CoInitialize()
+                        com = pythoncom
+                    except Exception:
+                        pass
+                importlib.import_module(self.modul).main()
+            except SystemExit as e:
+                if isinstance(e.code, str):
+                    print(e.code)
+                    kode = 1
+                else:
+                    kode = e.code or 0
+            except Exception:
+                traceback.print_exc()
+                kode = 1
+            finally:
+                if com:
+                    com.CoUninitialize()
+                penulis.flush()
+                sys.stdout, sys.stderr, sys.argv = lama
+        self.q.put(("selesai", kode, self.hasil))
 
 
 def buka(path):
@@ -689,8 +764,14 @@ class App(tk.Tk):
         if self.proses:
             messagebox.showinfo("Sedang berjalan", "Tunggu proses sebelumnya selesai.")
             return
-        cmd = ([exe] if exe else [python_exe(), "-u"]) + args
         self._tulis(f"\n▶ {judul}\n", "info")
+        if FROZEN and not exe:  # .exe: jalankan script di dalam proses ini
+            modul = os.path.splitext(os.path.basename(args[0]))[0]
+            self.proses = ProsesDalam(self.q, modul, args[1:], hasil)
+            self._sibuk(True)
+            self.b_stop.configure(state="disabled")
+            return
+        cmd = ([exe] if exe else [python_exe(), "-u"]) + args
         env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         try:
             self.proses = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,

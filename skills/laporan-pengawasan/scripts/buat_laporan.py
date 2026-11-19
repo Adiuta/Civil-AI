@@ -1849,7 +1849,9 @@ def cari_paket(proyek, nama_data, src_root, base=None):
     return paket
 
 
-SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# folder skill (template/, src/, form bawaan). Di dalam .exe (PyInstaller) file bawaan ada di sys._MEIPASS.
+SKILL_DIR = (getattr(sys, "_MEIPASS", "") if getattr(sys, "frozen", False)
+             else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def folder_template_src(proyek, template=None, data_app=None):
