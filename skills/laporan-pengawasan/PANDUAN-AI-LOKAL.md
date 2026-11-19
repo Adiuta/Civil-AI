@@ -15,7 +15,7 @@ Jadi laporan **tetap jadi tanpa AI**, dan AI tidak bisa mengubah angka.
 
 ## 1. Pasang Ollama
 
-1. Perbarui driver NVIDIA ke versi terbaru (RTX 50-series butuh driver baru agar GPU terpakai).
+1. Perbarui driver NVIDIA ke versi terbaru (lewat NVIDIA App), supaya GPU terpakai penuh.
 2. Unduh dan pasang Ollama for Windows dari situs resminya (ollama.com). Setelah dipasang, Ollama jalan di latar belakang (ikon di tray).
 3. Buka **Command Prompt**, unduh model:
 
