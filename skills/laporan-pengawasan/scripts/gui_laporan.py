@@ -187,6 +187,248 @@ class ProsesDalam:
         self.q.put(("selesai", kode, self.hasil))
 
 
+class JendelaInput(tk.Toplevel):
+    """Input progres mingguan: isi volume 'minggu ini' per item, simpan ke sheet Mingguan."""
+    KOLOM = (("no", "No", 45, "center"), ("nama", "Uraian pekerjaan", 330, "w"), ("sat", "Sat", 50, "center"),
+             ("vol", "Volume", 80, "e"), ("lalu", "s/d lalu", 80, "e"), ("ini", "Minggu ini ✎", 95, "e"),
+             ("sd", "s/d ini", 80, "e"), ("pct", "% item", 70, "e"))
+
+    def __init__(self, app, paket):
+        super().__init__(app)
+        self.app, self.paket, self.baris, self.ubah = app, paket, [], {}
+        self.title("Input progres mingguan")
+        self.geometry("980x640")
+        self.transient(app)
+        atas = ttk.Frame(self, padding=8)
+        atas.pack(fill="x")
+        ttk.Label(atas, text="Paket").pack(side="left")
+        self.v_pk = tk.StringVar(value=paket[0][0])
+        cb = ttk.Combobox(atas, textvariable=self.v_pk, values=[p[0] for p in paket], state="readonly", width=28)
+        cb.pack(side="left", padx=6)
+        cb.bind("<<ComboboxSelected>>", lambda e: self.muat_minggu())
+        ttk.Label(atas, text="Minggu ke-").pack(side="left", padx=(12, 0))
+        self.v_mg = tk.StringVar()
+        self.cb_mg = ttk.Combobox(atas, textvariable=self.v_mg, state="readonly", width=8)
+        self.cb_mg.pack(side="left", padx=6)
+        self.cb_mg.bind("<<ComboboxSelected>>", lambda e: self.muat_tabel())
+        self.lbl = ttk.Label(atas, text="", style="Sub.TLabel")
+        self.lbl.pack(side="left", padx=12)
+        self.tv = ttk.Treeview(self, columns=[k for k, *_ in self.KOLOM], show="headings", selectmode="extended")
+        for k, judul, w, anc in self.KOLOM:
+            self.tv.heading(k, text=judul)
+            self.tv.column(k, width=w, anchor=anc, stretch=k == "nama")
+        self.tv.tag_configure("ubah", foreground="#1F3864", font=("Segoe UI", 9, "bold"))
+        self.tv.tag_configure("lebih", foreground="#C62828", font=("Segoe UI", 9, "bold"))
+        self.tv.tag_configure("kunci", foreground="#A6A6A6")
+        sb = ttk.Scrollbar(self, orient="vertical", command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        self.tv.pack(side="top", fill="both", expand=True, padx=(8, 0))
+        sb.place(in_=self.tv, relx=1.0, rely=0, relheight=1.0, anchor="ne")
+        self.tv.bind("<Double-1>", self.edit)
+        self.tv.bind("<Return>", self.edit)
+        bawah = ttk.Frame(self, padding=8)
+        bawah.pack(fill="x")
+        ttk.Label(bawah, text="Klik dua kali kolom 'Minggu ini' untuk mengisi volume. Kosongkan untuk menghapus.",
+                  style="Kecil.TLabel").pack(side="left")
+        ttk.Button(bawah, text="Simpan ke laporan fisik", style="Aksi.TButton", command=self.simpan).pack(side="right")
+        ttk.Button(bawah, text="Selesaikan item terpilih", command=self.selesaikan).pack(side="right", padx=6)
+        self.muat_minggu()
+
+    def file(self):
+        return dict(self.paket)[self.v_pk.get()]
+
+    def _latar(self, kerja, selesai):
+        self.lbl.configure(text="memuat…")
+        self.configure(cursor="watch")
+
+        def jalan():
+            try:
+                hasil = kerja()
+                self.after(0, lambda: (self.configure(cursor=""), selesai(hasil)))
+            except BaseException as e:  # noqa: B036  (SystemExit dari pembaca)
+                pesan = str(e) or e.__class__.__name__
+                self.after(0, lambda: (self.configure(cursor=""), self.lbl.configure(text=""),
+                                       messagebox.showerror("Laporan fisik", pesan, parent=self)))
+        threading.Thread(target=jalan, daemon=True).start()
+
+    def muat_minggu(self):
+        import laporan_fisik as lf
+        f = self.file()
+
+        def ok(mt):
+            self.mt = mt
+            no = sorted(mt)
+            self.cb_mg["values"] = [f"{bl.ROMAWI[k]} ({k})" for k in no]
+            # minggu pertama yang belum ada isinya sama sekali = kandidat minggu berjalan
+            self.v_mg.set(self.cb_mg["values"][-1] if no else "")
+            self.muat_tabel()
+        self._latar(lambda: lf.minggu_tersedia(f), ok)
+
+    def k(self):
+        m = re.search(r"\((\d+)\)", self.v_mg.get())
+        return int(m.group(1)) if m else None
+
+    def muat_tabel(self):
+        import laporan_fisik as lf
+        k, f = self.k(), self.file()
+        if not k:
+            return
+        if self.ubah and not messagebox.askyesno("Perubahan belum disimpan", "Buang isian yang belum disimpan?",
+                                                 parent=self):
+            return
+
+        def ok(res):
+            self.sheet, self.baris = res
+            self.ubah = {}
+            self.isi_tabel()
+            terisi = sum(1 for r in self.baris if r["ini"])
+            self.lbl.configure(text=f"sheet '{self.sheet}' • {len(self.baris)} item • {terisi} terisi minggu ini")
+        self._latar(lambda: lf.baca_input_minggu(f, k, self.mt.get(k)), ok)
+
+    @staticmethod
+    def _f(v, dec=3):
+        return "" if v is None else (f"{v:,.{dec}f}".replace(",", "_").replace(".", ",").replace("_", "."))
+
+    def isi_tabel(self):
+        self.tv.delete(*self.tv.get_children())
+        for i, r in enumerate(self.baris):
+            self.tv.insert("", "end", iid=str(i))
+            self.segarkan(i)
+
+    def segarkan(self, i):
+        r = self.baris[i]
+        ini = self.ubah.get(i, r["ini"])
+        sd = (r["lalu"] or 0) + (ini or 0)
+        pct = sd / r["volume"] * 100 if r["volume"] else None
+        tag = ("kunci",) if r["rumus"] else (("lebih",) if r["volume"] and sd > r["volume"] * 1.0001
+                                             else (("ubah",) if i in self.ubah else ()))
+        self.tv.item(str(i), values=(r["no"], r["nama"], r["satuan"], self._f(r["volume"]), self._f(r["lalu"]),
+                                     self._f(ini), self._f(sd), self._f(pct, 2)), tags=tag)
+
+    def edit(self, ev=None):
+        sel = self.tv.focus() or (self.tv.selection() or [None])[0]
+        if not sel:
+            return
+        i = int(sel)
+        if self.baris[i]["rumus"]:
+            messagebox.showinfo("Terkunci", "Sel minggu ini untuk item ini berisi rumus di Excel; tidak diubah.",
+                                parent=self)
+            return
+        x, y, w, h = self.tv.bbox(sel, "ini")
+        e = ttk.Entry(self.tv, justify="right")
+        nilai = self.ubah.get(i, self.baris[i]["ini"])
+        e.insert(0, "" if nilai is None else ("%g" % nilai).replace(".", ","))
+        e.select_range(0, "end")
+        e.place(x=x, y=y, width=w, height=h)
+        e.focus_set()
+
+        def selesai(simpan=True):
+            if simpan:
+                t = e.get().strip().replace(".", "").replace(",", ".") if "," in e.get() else e.get().strip()
+                try:
+                    v = None if t == "" else float(t)
+                    if v is not None and v < 0:
+                        raise ValueError
+                except ValueError:
+                    messagebox.showerror("Angka", f"Bukan angka volume yang benar: {e.get()}", parent=self)
+                    return
+                if v != self.baris[i]["ini"]:
+                    self.ubah[i] = v
+                else:
+                    self.ubah.pop(i, None)
+                self.segarkan(i)
+            e.destroy()
+            if simpan and i + 1 < len(self.baris):
+                self.tv.focus(str(i + 1))
+                self.tv.selection_set(str(i + 1))
+        e.bind("<Return>", lambda ev: selesai(True))
+        e.bind("<Tab>", lambda ev: selesai(True))
+        e.bind("<Escape>", lambda ev: selesai(False))
+        e.bind("<FocusOut>", lambda ev: selesai(True))
+
+    def selesaikan(self):
+        for sel in self.tv.selection():
+            i = int(sel)
+            r = self.baris[i]
+            if r["rumus"] or not r["volume"]:
+                continue
+            sisa = max(r["volume"] - (r["lalu"] or 0), 0)
+            self.ubah[i] = round(sisa, 6)
+            self.segarkan(i)
+
+    def simpan(self):
+        import laporan_fisik as lf
+        if not self.ubah:
+            messagebox.showinfo("Simpan", "Belum ada isian yang diubah.", parent=self)
+            return
+        lebih = [self.baris[i]["nama"][:40] for i, v in self.ubah.items()
+                 if v and self.baris[i]["volume"] and (self.baris[i]["lalu"] or 0) + v > self.baris[i]["volume"] * 1.0001]
+        teks = (f"Tulis {len(self.ubah)} isian minggu {bl.ROMAWI[self.k()]} ke sheet '{self.sheet}'?\n\n"
+                f"File asli dicadangkan dulu ke folder _cadangan."
+                + ("\n\nPERHATIAN, melebihi volume:\n- " + "\n- ".join(lebih[:6]) if lebih else "")
+                + ("\n\nSetelah itu Excel menghitung ulang & menyimpan file (Excel harus tertutup)." if IS_WIN else
+                   "\n\nBuka file di Excel lalu Simpan sekali agar kurva S & total ikut terhitung."))
+        if not messagebox.askokcancel("Simpan progres", teks, parent=self):
+            return
+        f, sheet = self.file(), self.sheet
+        nilai = {self.baris[i]["sel"]: v for i, v in self.ubah.items()}
+        q = self.app.q
+
+        def kerja():
+            q.put(("baris", f"▶ Input progres minggu {bl.ROMAWI[self.k()]} — {os.path.basename(f)}", False))
+            cad = lf.tulis_progres(f, sheet, nilai)
+            q.put(("baris", f"  {len(nilai)} sel ditulis ke '{sheet}'. Cadangan: {cad}", False))
+            if IS_WIN:
+                q.put(("baris", "  Excel menghitung ulang…", False))
+                ok = lf.hitung_ulang(f)
+                q.put(("baris", "  Selesai: nilai rumus diperbarui." if ok else
+                       "  * Buka file di Excel lalu Simpan sekali agar total ikut terhitung.", False))
+            return cad
+
+        def ok(cad):
+            self.ubah = {}
+            messagebox.showinfo("Tersimpan", f"Progres tersimpan.\nCadangan: {cad}", parent=self)
+            self.muat_tabel()
+        self._latar(kerja, ok)
+
+
+class JendelaCetak(tk.Toplevel):
+    def __init__(self, app, arg):
+        import laporan_fisik as lf
+        super().__init__(app)
+        self.app, self.arg = app, arg
+        self.title("Cetak laporan fisik ke PDF")
+        self.transient(app)
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="Bagian yang dicetak (satu PDF per paket, urut sesuai daftar):").pack(anchor="w")
+        terakhir = set(app.cfg.get("cetak_fisik", ["cover", "kurva", "mingguan"]))
+        self.v = {}
+        for k, judul, _ in lf.BAGIAN_CETAK:
+            self.v[k] = tk.BooleanVar(value=k in terakhir)
+            ttk.Checkbutton(f, text=judul, variable=self.v[k]).pack(anchor="w")
+        bar = ttk.Frame(f)
+        bar.pack(fill="x", pady=(10, 0))
+        ttk.Label(bar, text="Minggu (untuk laporan mingguan):").pack(side="left")
+        self.v_mg = tk.StringVar(value=app.cfg.get("cetak_minggu", "terakhir"))
+        ttk.Combobox(bar, textvariable=self.v_mg, values=["terakhir", "semua"], width=12).pack(side="left", padx=6)
+        ttk.Label(f, text="Tulis 7 · 5-7 · 1,3,5 · terakhir · semua. File laporan fisik tidak diubah.",
+                  style="Kecil.TLabel").pack(anchor="w")
+        ttk.Button(f, text="Cetak PDF", style="Aksi.TButton", command=self.cetak).pack(anchor="e", pady=(12, 0))
+
+    def cetak(self):
+        bagian = [k for k, v in self.v.items() if v.get()]
+        if not bagian:
+            messagebox.showerror("Cetak", "Pilih minimal satu bagian.", parent=self)
+            return
+        self.app.cfg["cetak_fisik"], self.app.cfg["cetak_minggu"] = bagian, self.v_mg.get().strip()
+        a = self.arg + ["--cetak", ",".join(bagian)]
+        if "mingguan" in bagian:
+            a += ["--minggu", self.v_mg.get().strip() or "terakhir"]
+        self.destroy()
+        self.app.jalankan(a, "Cetak laporan fisik")
+
+
 def buka(path):
     if not path or not os.path.exists(path):
         messagebox.showwarning("Tidak ada", f"Belum ada:\n{path}")
@@ -390,9 +632,11 @@ class App(tk.Tk):
         fa.pack(fill="x", padx=10, pady=4)
         aksi = (("Cek kesalahan", "Bobot, rencana, progres item, realisasi, deviasi, tanggal, sel #REF!", self.fisik_cek),
                 ("Kurva S", "Rencana vs realisasi: PNG + PDF + Excel (grafik bisa diedit)", self.fisik_kurva),
-                ("Input progres mingguan", "Isi volume minggu ini per item ke sheet Mingguan", None),
+                ("Input progres mingguan", "Isi volume minggu ini per item ke sheet Mingguan (file dicadangkan dulu)",
+                 self.fisik_input),
                 ("Harian dari mingguan", "Bagi volume mingguan per hari + tenaga, bahan, alat", None),
-                ("Cetak PDF", "Cover, RAB, MC, kurva S, Mingguan/Bulanan/Harian per periode", None))
+                ("Cetak PDF", "Pilih bagian: Cover, RAB, MC-0/100, kurva S, bulanan, mingguan (per minggu), harian",
+                 self.fisik_cetak))
         for i, (judul, ket, cmd) in enumerate(aksi):
             b = ttk.Button(fa, text=judul, style="Aksi.TButton", command=cmd or (lambda: None),
                            state="normal" if cmd else "disabled")
@@ -458,6 +702,35 @@ class App(tk.Tk):
         a = self._arg_fisik()
         if a:
             self.jalankan(a + ["--cek"], "Cek laporan fisik")
+
+    def _file_paket_fisik(self):
+        """[(label, path xlsx)] paket yang dicentang di halaman Laporan Fisik."""
+        p = self.v_fisik2.get().strip()
+        if os.path.isfile(p):
+            return [(os.path.splitext(os.path.basename(p))[0], p)]
+        pilih = {n for n, v in self.paket2 if v.get()}
+        proyek, base = bl.lokasi_data(p) if p else (None, None)
+        if not p:
+            return []
+        return [(x["label"] or os.path.basename(os.path.dirname(x["data"])), x["data"])
+                for x in bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", None, base)
+                if os.path.exists(x["data"]) and ((x["label"] or x["nama"]) in pilih or not self.paket2)]
+
+    def fisik_input(self):
+        paket = self._file_paket_fisik()
+        if not paket:
+            messagebox.showerror("Laporan fisik", "Pilih folder/file laporan fisik dan centang paketnya dulu.")
+            return
+        JendelaInput(self, paket)
+
+    def fisik_cetak(self):
+        a = self._arg_fisik()
+        if not a:
+            return
+        if not IS_WIN:
+            messagebox.showwarning("Butuh Windows", "Cetak PDF laporan fisik butuh Windows + Microsoft Excel.")
+            return
+        JendelaCetak(self, a)
 
     def fisik_kurva(self):
         a = self._arg_fisik()

@@ -28,7 +28,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
     tidak bersambung, sel error Excel (#REF!, #NAME?, …), rumus belum terhitung. Hasil juga ke
     `LAPORAN FISIK/CEK LAPORAN FISIK - <paket>.txt`.
   - Kurva S rencana vs realisasi (kontrak awal + addendum): PNG, PDF, dan XLSX dengan grafik Excel.
-  - Menyusul: input progres mingguan, harian dari mingguan, cetak PDF.
+  - Input progres mingguan: tabel item per minggu (volume, s/d lalu, minggu ini, s/d ini, %), isi dengan klik
+    dua kali, "Selesaikan item terpilih" = sisa volume, peringatan merah bila melebihi volume, sel berisi rumus
+    dikunci. Simpan = cadangkan file ke `_cadangan/`, tulis langsung ke XML sheet Mingguan (gambar, grafik, format
+    tetap utuh), lalu Excel menghitung ulang & menyimpan (Windows).
+  - Cetak PDF (Windows + Excel): pilih bagian Cover, Checklist, RAB, MC-0, CCO, MC-100, Kurva S, Bulanan,
+    Mingguan (pilih minggu: kolom minggu lain disembunyikan di salinan), Harian → satu PDF per paket.
+  - Menyusul: harian dari mingguan.
 - Sistem versi: file `VERSION`, versi tampil di judul aplikasi, rilis beta terpisah dari versi final.
 
 ## v1 — 19 Nov 2026 (commit `11d8535`, tag `laporan-pengawasan-v1`)

@@ -1783,7 +1783,8 @@ def saring_paket(paket, pilihan):
     return hasil
 
 
-LEWATI_FOLDER = {"LAPORAN PENGAWASAN", "PRESENTASI", "TEMPLATE", "SRC", "SCR", ".CLAUDE", "HASIL"}
+LEWATI_FOLDER = {"LAPORAN PENGAWASAN", "LAPORAN FISIK", "PRESENTASI", "TEMPLATE", "SRC", "SCR", ".CLAUDE", "HASIL",
+                 "_CADANGAN"}
 
 
 def lokasi_data(path):

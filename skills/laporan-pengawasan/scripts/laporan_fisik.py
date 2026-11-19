@@ -18,6 +18,7 @@ Butuh: openpyxl, pillow.
 import argparse
 import datetime as dt
 import os
+import re
 import sys
 import warnings
 
@@ -367,6 +368,254 @@ def excel_kurva(d, judul, path_xlsx):
     return path_xlsx
 
 
+# ----------------------------------------------------------------- input progres mingguan
+def minggu_tersedia(path_xlsx):
+    """{nomor minggu: nama sheet Mingguan yang memuat kolomnya} (sheet terakhir menang, mis. 'Mingguan Add')."""
+    wb = openpyxl.load_workbook(path_xlsx, data_only=True, read_only=False)
+    hasil = {}
+    for nm in wb.sheetnames:
+        if nm.strip().upper().startswith("MINGGUAN"):
+            it, _, _ = baca_item_mingguan(wb[nm])
+            for x in it[:1]:
+                for k in x["minggu"]:
+                    hasil[k] = nm
+    return hasil
+
+
+def baca_input_minggu(path_xlsx, k, sheet=None):
+    """Baris-baris isian minggu ke-k: [{baris, sel, no, nama, satuan, volume, lalu, ini, sd, rumus}]."""
+    sheet = sheet or minggu_tersedia(path_xlsx).get(k)
+    if not sheet:
+        raise SystemExit(f"Minggu ke-{k} tidak ada di sheet Mingguan.")
+    wv = openpyxl.load_workbook(path_xlsx, data_only=True)[sheet]
+    wf = openpyxl.load_workbook(path_xlsx, data_only=False)[sheet]
+    it, _, _ = baca_item_mingguan(wv)
+    hasil = []
+    for x in it:
+        m = x["minggu"][k]
+        sel = f"{m['kolom_ini']}{x['baris']}"
+        isi_f = wf[sel].value
+        hasil.append({"baris": x["baris"], "sel": sel, "no": x["no"], "nama": x["nama"], "satuan": x["satuan"],
+                      "volume": angka(x["volume"]), "bobot": x["bobot"], "lalu": angka(m["lalu"]) or 0.0,
+                      "ini": angka(m["ini"]), "sd": angka(m["sd"]),
+                      "rumus": isinstance(isi_f, str) and isi_f.startswith("=")})
+    return sheet, hasil
+
+
+def _path_sheet_xml(z, nama_sheet):
+    wbx = z.read("xl/workbook.xml").decode("utf-8")
+    rels = z.read("xl/_rels/workbook.xml.rels").decode("utf-8")
+    nama_esc = (nama_sheet.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace('"', "&quot;").replace("'", "&apos;"))
+    m = None
+    for cand in (nama_esc, nama_sheet):
+        m = re.search(r'<sheet [^>]*name="%s"[^>]*>' % re.escape(cand), wbx)
+        if m:
+            break
+    if not m:
+        raise SystemExit(f"Sheet '{nama_sheet}' tidak ditemukan di file.")
+    rid = re.search(r'r:id="([^"]+)"', m.group(0)).group(1)
+    rel = re.search(r'<Relationship [^>]*Id="%s"[^>]*>' % re.escape(rid), rels).group(0)
+    tgt = re.search(r'Target="([^"]+)"', rel).group(1)
+    return tgt.lstrip("/") if tgt.startswith("/") else "xl/" + tgt
+
+
+def _ref_kolom(ref):
+    huruf = re.match(r"[A-Z]+", ref).group(0)
+    n = 0
+    for ch in huruf:
+        n = n * 26 + ord(ch) - 64
+    return n
+
+
+def _set_sel(xml, ref, nilai):
+    """Ganti isi satu sel di XML sheet (nilai angka / None = kosongkan). Atribut gaya dipertahankan."""
+    v = "" if nilai is None else ("%.10g" % float(nilai))
+    pola = re.compile(r'<c r="%s"((?:\s[^>]*?)?)(/>|>(.*?)</c>)' % ref, re.S)
+    m = pola.search(xml)
+    if m:
+        if m.group(3) and "<f" in m.group(3):
+            raise ValueError(f"Sel {ref} berisi rumus; tidak ditimpa.")
+        atr = re.sub(r'\st="[^"]*"', "", m.group(1) or "")
+        baru = f'<c r="{ref}"{atr}/>' if v == "" else f'<c r="{ref}"{atr}><v>{v}</v></c>'
+        return xml[:m.start()] + baru + xml[m.end():]
+    if v == "":
+        return xml
+    no_baris = re.search(r"\d+", ref).group(0)
+    mr = re.search(r'<row r="%s"[^>]*?(/>|>(.*?)</row>)' % no_baris, xml, re.S)
+    sel_baru = f'<c r="{ref}"><v>{v}</v></c>'
+    if not mr:
+        raise ValueError(f"Baris {no_baris} tidak ada di sheet.")
+    if mr.group(1) == "/>":
+        awal = xml[mr.start():mr.end() - 2]
+        return xml[:mr.start()] + awal + ">" + sel_baru + "</row>" + xml[mr.end():]
+    isi = mr.group(2)
+    kol = _ref_kolom(ref)
+    pos = len(isi)
+    for mc in re.finditer(r'<c r="([A-Z]+)\d+"', isi):
+        if _ref_kolom(mc.group(1)) > kol:
+            pos = mc.start()
+            break
+    awal_isi = mr.start(2)
+    return xml[:awal_isi + pos] + sel_baru + xml[awal_isi + pos:]
+
+
+def tulis_progres(path_xlsx, sheet, nilai_per_sel, cadangan=True):
+    """Tulis volume 'minggu ini' ke sel-sel sheet Mingguan TANPA membuka-simpan dengan openpyxl
+    (gambar, grafik, format tetap utuh). Excel diminta menghitung ulang saat file dibuka.
+    Kembalikan path cadangan (atau None)."""
+    import shutil
+    import tempfile
+    import zipfile
+    cad = None
+    if cadangan:
+        folder = os.path.join(os.path.dirname(path_xlsx), "_cadangan")
+        os.makedirs(folder, exist_ok=True)
+        dasar, ext = os.path.splitext(os.path.basename(path_xlsx))
+        cad = os.path.join(folder, f"{dasar} {dt.datetime.now():%Y%m%d-%H%M%S}{ext}")
+        shutil.copy2(path_xlsx, cad)
+    with zipfile.ZipFile(path_xlsx) as z:
+        target = _path_sheet_xml(z, sheet)
+        xml = z.read(target).decode("utf-8")
+        for ref, v in nilai_per_sel.items():
+            xml = _set_sel(xml, ref, v)
+        wbx = z.read("xl/workbook.xml").decode("utf-8")
+        if "<calcPr" in wbx:
+            wbx = re.sub(r"<calcPr([^>]*?)\s*/>",
+                         lambda m: "<calcPr" + re.sub(r'\sfullCalcOnLoad="[^"]*"', "", m.group(1))
+                         + ' fullCalcOnLoad="1"/>', wbx, count=1)
+        else:
+            wbx = wbx.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>')
+        fd, tmp = tempfile.mkstemp(suffix=".xlsx", dir=os.path.dirname(path_xlsx))
+        os.close(fd)
+        with zipfile.ZipFile(tmp, "w") as out:
+            for info in z.infolist():
+                data = z.read(info.filename)
+                if info.filename == target:
+                    data = xml.encode("utf-8")
+                elif info.filename == "xl/workbook.xml":
+                    data = wbx.encode("utf-8")
+                out.writestr(info, data, compress_type=info.compress_type)
+    try:
+        os.replace(tmp, path_xlsx)
+    except PermissionError:
+        os.remove(tmp)
+        raise SystemExit(f"File sedang dibuka di Excel, tutup dulu: {path_xlsx}")
+    return cad
+
+
+def hitung_ulang(path_xlsx):
+    """Minta Excel (Windows) menghitung ulang & menyimpan, agar nilai rumus (kurva S, bulanan, dll.)
+    langsung benar untuk dibaca aplikasi. Kembalikan True bila berhasil."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import pythoncom
+        import win32com.client as win32
+        pythoncom.CoInitialize()
+        xl = win32.DispatchEx("Excel.Application")
+        xl.Visible = False
+        xl.DisplayAlerts = False
+        try:
+            wb = xl.Workbooks.Open(os.path.abspath(path_xlsx))
+            xl.CalculateFull()
+            wb.Save()
+            wb.Close(False)
+        finally:
+            xl.Quit()
+        return True
+    except Exception as e:
+        print(f"  * Hitung ulang dengan Excel gagal: {e}. Buka file di Excel lalu Simpan sekali.")
+        return False
+
+
+# ----------------------------------------------------------------- cetak PDF (Excel, Windows)
+BAGIAN_CETAK = [
+    ("cover", "Cover", ("COVER",)),
+    ("checklist", "Checklist kelengkapan", ("CHECKLIST",)),
+    ("rab", "RAB", ("RAB",)),
+    ("mc0", "MC-0 + backup", ("BACKUP MC-0", "BACKUP MC0", "MC O", "MC 0", "MC-0")),
+    ("cco", "CCO", ("CCO",)),
+    ("mc100", "MC-100 + backup", ("BACKUP MC-100", "BACKUP MC100", "MC 100", "MC-100")),
+    ("kurva", "Kurva S (TS/SC)", ("TS", "SC", "SC ADD", "TS ADD", "REAL PEL", "SC REAL")),
+    ("bulanan", "Laporan bulanan", ("BULANAN",)),
+    ("mingguan", "Laporan mingguan", ("MINGGUAN",)),
+    ("harian", "Laporan harian", ("HARIAN",)),
+]
+
+
+def sheet_bagian(nama_sheet, bagian):
+    """Sheet-sheet workbook yang termasuk bagian ini (urut sesuai workbook)."""
+    pola = dict((k, p) for k, _, p in BAGIAN_CETAK)[bagian]
+    hasil = []
+    for nm in nama_sheet:
+        u = nm.strip().upper()
+        if bagian in ("bulanan", "mingguan", "harian", "checklist", "cover"):
+            ok = u.startswith(pola[0]) or (bagian == "bulanan" and u.endswith("PPK NEW"))
+        else:
+            ok = u in pola
+        if ok:
+            hasil.append(nm)
+    return hasil
+
+
+def cetak_pdf(path_xlsx, bagian, keluar_pdf, minggu=None):
+    """Ekspor bagian-bagian laporan fisik ke satu PDF lewat Excel (Windows). minggu: daftar nomor minggu
+    untuk bagian 'mingguan' (kolom minggu lain disembunyikan sementara; file asli tidak diubah)."""
+    if not sys.platform.startswith("win"):
+        raise SystemExit("Cetak PDF laporan fisik butuh Windows + Microsoft Excel.")
+    import shutil
+    import tempfile
+    import pythoncom
+    import win32com.client as win32
+    tmpdir = tempfile.mkdtemp(prefix="cetak_fisik_")
+    salinan = os.path.join(tmpdir, os.path.basename(path_xlsx))
+    shutil.copy2(path_xlsx, salinan)  # bekerja pada salinan: file asli tidak tersentuh
+    blok_minggu = {}
+    if minggu:
+        wbv = openpyxl.load_workbook(path_xlsx, data_only=True)
+        for nm in wbv.sheetnames:
+            if nm.strip().upper().startswith("MINGGUAN"):
+                it, _, _ = baca_item_mingguan(wbv[nm])
+                if it:
+                    blok_minggu[nm] = {k: openpyxl.utils.column_index_from_string(m["kolom_ini"]) - 1
+                                       for k, m in it[0]["minggu"].items()}
+    pythoncom.CoInitialize()
+    xl = win32.DispatchEx("Excel.Application")
+    xl.Visible = False
+    xl.DisplayAlerts = False
+    pdfs = []
+    try:
+        wb = xl.Workbooks.Open(os.path.abspath(salinan))
+        nama = [ws.Name for ws in wb.Worksheets]
+        urut = 0
+        for b in bagian:
+            for nm in sheet_bagian(nama, b):
+                ws = wb.Worksheets(nm)
+                if ws.Visible != -1:
+                    continue
+                if b == "mingguan" and minggu and nm in blok_minggu:
+                    kol = blok_minggu[nm]
+                    pilih = [k for k in minggu if k in kol]
+                    if not pilih:
+                        continue
+                    for k, c0 in kol.items():
+                        if k not in pilih:
+                            ws.Range(ws.Cells(1, c0), ws.Cells(1, c0 + 4)).EntireColumn.Hidden = True
+                p = os.path.join(tmpdir, f"{urut:03d}.pdf")
+                ws.ExportAsFixedFormat(0, p)
+                pdfs.append(p)
+                urut += 1
+        wb.Close(False)
+    finally:
+        xl.Quit()
+    if not pdfs:
+        raise SystemExit("Tidak ada sheet yang cocok untuk dicetak.")
+    bl.gabung_pdf([(p, None) for p in pdfs], keluar_pdf)
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    return keluar_pdf
+
+
 # ----------------------------------------------------------------- utama
 def daftar_paket(folder, pilihan):
     if os.path.isfile(folder):
@@ -381,11 +630,14 @@ def main():
     ap.add_argument("folder", help="folder DATA FISIK, folder satu paket, atau file laporan fisik .xlsx")
     ap.add_argument("--cek", action="store_true", help="periksa kesalahan laporan fisik")
     ap.add_argument("--kurva-s", action="store_true", help="buat kurva S (PNG, PDF, XLSX)")
+    ap.add_argument("--cetak", default="", help="cetak PDF (Windows+Excel): bagian dipisah koma, mis. "
+                    "cover,rab,mc0,mc100,kurva,bulanan,mingguan,harian")
+    ap.add_argument("--minggu", default="", help="untuk --cetak mingguan: 7, 5-7, terakhir, semua")
     ap.add_argument("--paket", action="append", default=[], help="hanya paket ini (boleh diulang)")
     ap.add_argument("--output", default="", help="folder hasil (default: <induk DATA FISIK>/LAPORAN FISIK)")
     a = ap.parse_args()
-    if not (a.cek or a.kurva_s):
-        ap.error("pilih --cek dan/atau --kurva-s")
+    if not (a.cek or a.kurva_s or a.cetak):
+        ap.error("pilih --cek, --kurva-s dan/atau --cetak")
     paket = daftar_paket(os.path.abspath(a.folder), a.paket)
     paket = [p for p in paket if os.path.exists(p["data"])]
     if not paket:
@@ -419,6 +671,18 @@ def main():
             excel_kurva(d, judul, dasar + ".xlsx")
             print(f"  Kurva S: {os.path.basename(dasar)}.png / .pdf / .xlsx")
             print(f"Selesai: {dasar}.pdf")
+        if a.cetak:
+            bagian = [x.strip().lower() for x in a.cetak.split(",") if x.strip()]
+            salah = [x for x in bagian if x not in dict((k, 0) for k, _, _ in BAGIAN_CETAK)]
+            if salah:
+                sys.exit("Bagian tidak dikenal: " + ", ".join(salah))
+            mg = None
+            if "mingguan" in bagian and a.minggu and a.minggu.lower() != "semua":
+                mg = bl.pilih_periode(a.minggu, minggu_tersedia(p["data"]).keys())
+            nama_pdf = f"LAPORAN FISIK - {label}" + (f" - minggu {bl.teks_periode(mg)}" if mg else "") + ".pdf"
+            keluar = os.path.join(out, nama_pdf)
+            cetak_pdf(p["data"], bagian, keluar, mg)
+            print(f"Selesai: {keluar}")
     if ada_galat:
         print("\nAda GALAT pada laporan fisik — periksa daftar di atas.")
 
