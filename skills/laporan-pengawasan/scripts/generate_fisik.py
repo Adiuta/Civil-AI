@@ -27,6 +27,7 @@ import zipfile
 from copy import copy
 
 import openpyxl
+from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +40,33 @@ txt = bl.txt
 
 
 # ----------------------------------------------------------------- salin blok (nilai + format)
-def salin_blok(src, dst, baris, kolom, baris0, kolom0, nilai_override=None):
+def _rumus_lokal(f, baris, kolom):
+    """True bila rumus hanya merujuk sel di dalam blok (tanpa sheet lain / nama range)."""
+    from openpyxl.formula.tokenizer import Tokenizer
+    try:
+        tok = Tokenizer(f)
+    except Exception:
+        return False
+    b_min, b_max, k_min, k_max = min(baris), max(baris), min(kolom), max(kolom)
+    ada_ref = False
+    for t in tok.items:
+        if t.type != "OPERAND" or t.subtype != "RANGE":
+            continue
+        if "!" in t.value:
+            return False
+        for bag in t.value.replace("$", "").split(":"):
+            m = re.fullmatch(r"([A-Z]{1,3})(\d+)", bag)
+            if not m:
+                return False  # nama range (mis. =pekerjaan) -> pakai nilai
+            c = openpyxl.utils.column_index_from_string(m.group(1))
+            r = int(m.group(2))
+            if not (b_min <= r <= b_max and k_min <= c <= k_max):
+                return False
+            ada_ref = True
+    return ada_ref
+
+
+def salin_blok(src, dst, baris, kolom, baris0, kolom0, nilai_override=None, src_rumus=None):
     """Salin sel src[baris x kolom] ke dst mulai (baris0, kolom0). baris/kolom = daftar indeks (boleh loncat).
     Nilai diambil dari src (workbook data_only -> hasil rumus). Sel gabung yang utuh di dalam blok ikut disalin."""
     peta_b = {r: baris0 + i for i, r in enumerate(baris)}
@@ -51,6 +78,11 @@ def salin_blok(src, dst, baris, kolom, baris0, kolom0, nilai_override=None):
             v = s.value
             if isinstance(v, str) and v.startswith("="):
                 v = None  # rumus tanpa hasil tersimpan
+            if src_rumus is not None:
+                f = src_rumus.cell(r, c).value
+                if isinstance(f, str) and f.startswith("=") and _rumus_lokal(f, baris, kolom):
+                    from openpyxl.formula.translate import Translator
+                    v = Translator(f, origin=s.coordinate).translate_formula(d.coordinate)
             d.value = v
             if s.has_style:
                 d.font, d.border, d.fill = copy(s.font), copy(s.border), copy(s.fill)
@@ -177,80 +209,295 @@ def _cari_label(ws, r0, c0, teks, tinggi=42, lebar=16):
     return None
 
 
-def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None):
-    """Satu sheet berisi laporan harian semua tanggal pada minggu-minggu terpilih (1 halaman per hari)."""
-    if "Harian" not in wbv.sheetnames and not any(n.strip().upper() == "HARIAN" for n in wbv.sheetnames):
+# ----------------------------------------------------------------- penjadwalan harian
+URUT_BETON = (("besi", 1), ("pembesian", 1), ("bekisting", 2), ("begesting", 2), ("beton", 3), ("cor", 3),
+              ("bongkar", 4))
+# kata kunci pekerjaan -> kata kunci nama alat di sheet Harian (dipakai bila AHSP tidak mengisi alat)
+ALAT_PEKERJAAN = (
+    (("beton", "cor", "rabat"), ("molen", "ember", "sekop", "cangkul", "bak")),
+    (("besi", "pembesian"), ("gunting baja", "gerinda", "tang")),
+    (("bekisting", "begesting", "kayu", "kuda-kuda", "usuk", "reng", "nok", "lisplank", "listplank"),
+     ("gergaji", "palu", "bor")),
+    (("galian", "urugan", "timbunan", "tanah"), ("cangkul", "sekop", "linggis")),
+    (("pasangan", "pasang batu", "bata", "plester", "acian", "rabatan", "keramik", "paving"),
+     ("cetok", "bak", "sekop", "waterpas", "ember")),
+    (("cat", "pengecatan"), ("kuas", "roll")),
+    (("baja ringan", "atap", "spandek", "bubungan", "kap ", "rangka"), ("bor", "gerinda", "gunting", "tangga")),
+    (("bongkar", "pembongkaran"), ("linggis", "palu", "gergaji")),
+)
+SELALU_ALAT = ("meteran",)
+# kata kunci pekerjaan -> jenis tukang (dipakai bila AHSP belum diisi: jumlah tukang dari data harian asli
+# dibagi ulang ke jenis tukang yang sesuai pekerjaan hari itu)
+TUKANG_PEKERJAAN = (
+    (("cat", "pengecatan", "plamir"), "tukang cat"),
+    (("besi", "pembesian", "baja ringan", "rangka atap", "kap "), "tukang besi"),
+    (("bekisting", "begesting", "kayu", "kuda-kuda", "usuk", "reng", "nok", "lisplank", "listplank", "kusen",
+      "pintu", "jendela", "plafon"), "tukang kayu"),
+    (("pasangan", "pasang batu", "bata", "plester", "acian", "keramik", "plint", "rabat", "beton", "cor",
+      "pondasi", "paving", "pasang"), "tukang batu"),
+)
+
+
+def _rank_elemen(nama):
+    """Urutan di dalam satu elemen beton: pembesian -> bekisting -> beton -> bongkar."""
+    n = nama.lower()
+    bagian = n.split(" - ", 1)[1] if " - " in n else n
+    return next((r for k, r in URUT_BETON if k in bagian), 0)
+
+
+def jadwal_minggu(pekerjaan, hari_kerja, ambang=0.2):
+    """pekerjaan: [(urut, nama, vol_minggu, satuan, bobot_minggu, kelompok)] berurutan.
+    hari_kerja: daftar tanggal kerja. Pekerjaan dikerjakan BERURUTAN: tiap item mendapat rentang hari
+    sebanding porsi bobotnya minggu ini (minimal ½ hari), item kecil boleh berbagi hari.
+    Kembalikan {tanggal: [(nama, vol_hari, satuan, kelompok)]} dan {nama: tanggal mulai}."""
+    D = len(hari_kerja)
+    if not D or not pekerjaan:
+        return {}, {}
+    # urutkan: urutan baris laporan, tetapi di dalam satu elemen beton: besi -> bekisting -> beton
+    def kunci(x):
+        urut, nama = x[0], x[1]
+        induk = nama.split(" - ", 1)[0] if " - " in nama else None
+        return (min(p[0] for p in pekerjaan if induk and p[1].startswith(induk + " - ")) if induk else urut,
+                _rank_elemen(nama) if induk else 0, urut)
+    pk = sorted(pekerjaan, key=kunci)
+    total = sum(max(p[4], 1e-9) for p in pk)
+    dur = [max(0.5, max(p[4], 1e-9) / total * D) for p in pk]
+    skala = D / sum(dur)
+    dur = [x * skala for x in dur]
+    hasil, mulai, t = {h: [] for h in hari_kerja}, {}, 0.0
+    for p, du in zip(pk, dur):
+        a, b = t, t + du
+        t = b
+        porsi = []
+        for i, h in enumerate(hari_kerja):
+            ov = max(0.0, min(b, i + 1) - max(a, i))
+            if ov > 1e-9:
+                porsi.append((h, ov))
+        kuat = [x for x in porsi if x[1] >= min(ambang, du)] or [max(porsi, key=lambda x: x[1])]
+        jml = sum(x[1] for x in kuat)
+        for h, ov in kuat:
+            hasil[h].append((p[1], p[2] * ov / jml, p[3], p[5]))
+        mulai[p[1]] = kuat[0][0]
+    return hasil, mulai
+
+
+def tgl_indo(t):
+    return f"{t.day:02d} {bl.BULAN[t.month - 1]} {t.year}"
+
+
+def hari_drop(mulai, hari_kerja_set):
+    """H-1 sebelum mulai; bila hari Minggu (atau bukan hari kerja) mundur ke hari kerja sebelumnya."""
+    h = mulai - dt.timedelta(days=1)
+    for _ in range(7):
+        if h.weekday() != 6 and (not hari_kerja_set or h.weekday() < 6):
+            return h
+        h -= dt.timedelta(days=1)
+    return h
+
+
+def gen_harian(wbv, d, wb_out, minggu, hari_kerja=6, judul_sheet=None, ahsp_data=None, catatan=None):
+    """Satu sheet berisi laporan harian semua tanggal pada minggu-minggu terpilih (1 halaman per hari).
+    Pekerjaan dijadwalkan berurutan; tenaga & bahan dari AHSP (bila ada); alat sesuai pekerjaan hari itu."""
+    import ahsp as ah
+    ahsp_data = ahsp_data or {}
+    catatan = catatan if catatan is not None else []
+    nm_h = next((n for n in wbv.sheetnames if n.strip().upper() == "HARIAN"), None)
+    if not nm_h:
         return None
-    src = wbv[next(n for n in wbv.sheetnames if n.strip().upper() == "HARIAN")]
+    src = wbv[nm_h]
+    src_rumus = None
+    if d.get("_path"):
+        try:
+            src_rumus = openpyxl.load_workbook(d["_path"], data_only=False)[nm_h]
+        except Exception:
+            src_rumus = None
     idx = indeks_harian(src)
     if not idx:
         return None
     tgl_urut = sorted(idx)
-    # progres per item per minggu dari sheet Mingguan
+    nama_kel = {g["no"]: g["nama"].strip() for g in d["ts"]}
+    # progres per item per minggu
     item_minggu = {}
     for nm, (it, _) in d["mingguan_item"].items():
         for x in it:
             for k, m in x["minggu"].items():
                 v = lf.angka(m["ini"])
                 if v and v > 0:
-                    item_minggu.setdefault(k, {})[x["baris"], nm] = (x["nama"], v, x["satuan"])
+                    vol = lf.angka(x["volume"]) or 0
+                    bobot_mg = (v / vol * x["bobot"]) if vol else 0.0
+                    item_minggu.setdefault(k, {})[x["nama"]] = (x["baris"], x["nama"], v, x["satuan"], bobot_mg,
+                                                                x["kelompok"])
     dst = wb_out.create_sheet((judul_sheet or "Harian")[:31])
     baris_tulis, pemisah, lebar_blok, n_hari = 1, [], 0, 0
+    tanpa_ahsp = set()
+    rencana_minggu, drop, semua_tgl = [], {}, set()
     for k in minggu:
         if k > len(d["minggu"]):
             continue
         w = d["minggu"][k - 1]
-        tanggal = [w["mulai"] + dt.timedelta(days=i) for i in range((w["sampai"] - w["mulai"]).days + 1)]
+        tanggal = [dt.datetime(t.year, t.month, t.day) for t in
+                   (w["mulai"] + dt.timedelta(days=i) for i in range((w["sampai"] - w["mulai"]).days + 1))]
         kerja = [t for t in tanggal if t.weekday() < hari_kerja]
-        pekerjaan = list((item_minggu.get(k) or {}).values())
+        pekerjaan = sorted((item_minggu.get(k) or {}).values())
+        per_hari, mulai = jadwal_minggu(pekerjaan, kerja)
+        rencana_minggu.append((tanggal, per_hari))
+        semua_tgl.update(tanggal)
+        # bahan didatangkan H-1 sebelum item mulai (bukan hari Minggu)
+        for nama, h_mulai in mulai.items():
+            e = ah.cocok(nama, ahsp_data)
+            if not e:
+                tanpa_ahsp.add(nama)
+                continue
+            vol = next(p[2] for p in pekerjaan if p[1] == nama)
+            hd = hari_drop(h_mulai, set())
+            for bn, sat, koef in e["bahan"]:
+                drop.setdefault(hd, {}).setdefault((bn, sat), 0.0)
+                drop[hd][(bn, sat)] += vol * koef
+            if e["bahan"]:
+                drop.setdefault(hd, {}).setdefault(("_untuk", ""), []).append((nama, h_mulai))
+    for hd, isi in sorted(drop.items()):
+        if hd not in semua_tgl:
+            for nama, h_mulai in isi.get(("_untuk", ""), []):
+                catatan.append(f"Bahan '{nama[:40]}' (mulai {HARI[h_mulai.weekday()]} {tgl_indo(h_mulai)}) harus "
+                               f"didatangkan {HARI[hd.weekday()]} {tgl_indo(hd)} — di luar periode yang dibuat.")
+    for tanggal, per_hari in rencana_minggu:
         for t in tanggal:
-            t = dt.datetime(t.year, t.month, t.day)
-            dasar = max((x for x in tgl_urut if x <= t), default=tgl_urut[0])
-            r0, c0 = idx[dasar]
-            tinggi = 42
-            akhir_r = r0 + tinggi - 1
-            kolom = list(range(c0 - 1, c0 + 16))
-            peta_b, peta_k = salin_blok(src, dst, list(range(r0, akhir_r + 1)), kolom, baris_tulis, 1)
-            lebar_blok = len(kolom)
-            # hari & tanggal
-            pos = _cari_label(src, r0, c0, "TANGGAL")
-            if pos:
-                _tulis(dst, peta_b[pos[0]], peta_k[pos[1] + 2], t)
-                dst.cell(peta_b[pos[0]], peta_k[pos[1] + 2]).number_format = "dd mmmm yyyy"
-            pos = _cari_label(src, r0, c0, "HARI")
-            if pos and txt(src.cell(*pos).value).upper() == "HARI":
-                _tulis(dst, peta_b[pos[0]], peta_k[pos[1] + 2], HARI[t.weekday()])
-            # daftar pekerjaan hari ini + volume
-            pos = _cari_label(src, r0, c0, "PEKERJAAN YANG DILAKSANA")
-            if pos:
-                r_isi, c_isi = pos[0] + 2, pos[1]
-                r_max = next((r for r in range(r_isi, r0 + tinggi)
-                              if txt(src.cell(r, c0 + 1).value).upper() == "JUMLAH"), r_isi + 10)
-                for r in range(r_isi, r_max + 1):
-                    for dc in range(0, 4):
-                        _tulis(dst, peta_b[r], peta_k[c_isi + dc], None)
-                if t.weekday() >= hari_kerja:
-                    isi = [("Libur", None, "")]
-                elif not pekerjaan:
-                    isi = [("Tidak ada pekerjaan fisik", None, "")]
+                dasar = max((x for x in tgl_urut if x <= t), default=tgl_urut[0])
+                r0, c0 = idx[dasar]
+                tinggi = 42
+                kolom = list(range(c0 - 1, c0 + 16))
+                peta_b, peta_k = salin_blok(src, dst, list(range(r0, r0 + tinggi)), kolom, baris_tulis, 1,
+                                            src_rumus=src_rumus)
+                lebar_blok = len(kolom)
+                P = lambda dr, dc: (peta_b[r0 + dr], peta_k[c0 + dc])  # noqa: E731  (posisi relatif blok)
+                libur = t.weekday() >= hari_kerja
+                hari_ini = per_hari.get(t, [])
+                # --- hari & tanggal (bahasa Indonesia, teks)
+                pos = _cari_label(src, r0, c0, "TANGGAL")
+                if pos:
+                    _tulis(dst, peta_b[pos[0]], peta_k[pos[1] + 2], tgl_indo(t))
+                pos = _cari_label(src, r0, c0, "HARI")
+                if pos and txt(src.cell(*pos).value).upper() == "HARI":
+                    _tulis(dst, peta_b[pos[0]], peta_k[pos[1] + 2], HARI[t.weekday()])
+                # --- pekerjaan hari ini (judul kelompok + item) & volume
+                for dr in range(10, 21):
+                    for dc in (12, 13, 14, 15):
+                        _tulis(dst, *P(dr, dc), None)
+                if libur:
+                    baris_pk = [("Libur", None, "", True)]
+                elif not hari_ini:
+                    baris_pk = [("Tidak ada pekerjaan fisik", None, "", False)]
                 else:
-                    isi = [(nama, round(v / len(kerja), 3), sat) for nama, v, sat in pekerjaan]
-                muat = r_max - r_isi + 1
-                if len(isi) > muat:
-                    sisa = len(isi) - muat + 1
-                    isi = isi[:muat - 1] + [(f"… dan {sisa} item lainnya (lihat laporan mingguan)", None, "")]
-                for i, (nama, vol, sat) in enumerate(isi):
-                    rr = peta_b[r_isi + i]
-                    _tulis(dst, rr, peta_k[c_isi], nama)
+                    baris_pk, kel_lalu = [], None
+                    for nama, vol, sat, kel in hari_ini:
+                        if kel and kel != kel_lalu and kel in nama_kel:
+                            baris_pk.append((nama_kel[kel], None, "", True))
+                            kel_lalu = kel
+                        baris_pk.append((nama, round(vol, 3), sat, False))
+                if len(baris_pk) > 11:
+                    baris_pk = baris_pk[:10] + [(f"… dan {len(baris_pk) - 10} baris lainnya", None, "", False)]
+                for i, (nama, vol, sat, tebal) in enumerate(baris_pk):
+                    r_, c_ = P(10 + i, 12)
+                    _tulis(dst, r_, c_, nama)
+                    if tebal:
+                        f0 = dst.cell(r_, c_).font
+                        dst.cell(r_, c_).font = Font(name=f0.name, size=f0.size, color=f0.color, italic=f0.italic, bold=True)
                     if vol is not None:
-                        _tulis(dst, rr, peta_k[c_isi + 1], vol)
-                        _tulis(dst, rr, peta_k[c_isi + 2], sat)
-            baris_tulis += tinggi
-            pemisah.append(baris_tulis - 1)
-            n_hari += 1
+                        _tulis(dst, *P(10 + i, 13), vol)
+                        _tulis(dst, *P(10 + i, 14), sat)
+                # --- tenaga kerja dari AHSP (Pelaksana & K3 tetap dari template; libur = 0)
+                tenaga = {}
+                for nama, vol, sat, kel in hari_ini:
+                    e = ah.cocok(nama, ahsp_data)
+                    if e:
+                        for tn, koef in e["tenaga"].items():
+                            tenaga[tn.lower()] = tenaga.get(tn.lower(), 0) + koef * vol
+                baris_t = [(dr, txt(src.cell(r0 + dr, c0 + 1).value).lower()) for dr in range(10, 19)]
+                baris_t = [(dr, n) for dr, n in baris_t if n]
+                jenis_hari = []
+                if not tenaga and hari_ini:
+                    for nama, *_ in hari_ini:
+                        n = nama.lower()
+                        j = next((tk for kunci_p, tk in TUKANG_PEKERJAAN if any(kk in n for kk in kunci_p)), None)
+                        if j and j not in jenis_hari:
+                            jenis_hari.append(j)
+                tukang_asli = sum(src.cell(r0 + dr, c0 + 3).value or 0 for dr, n in baris_t
+                                  if n.startswith("tukang") and isinstance(src.cell(r0 + dr, c0 + 3).value, (int, float)))
+                for i_t, (dr, nm_t) in enumerate(baris_t):
+                    if libur:
+                        _tulis(dst, *P(dr, 3), 0)
+                    elif tenaga and not nm_t.startswith(("pelaksana", "petugas")):
+                        oh = next((v for kk, v in tenaga.items() if kk in nm_t or nm_t in kk), 0)
+                        _tulis(dst, *P(dr, 3), int(-(-oh // 1)) if oh > 1e-9 else 0)
+                    elif jenis_hari and nm_t.startswith("tukang") and tukang_asli:
+                        if nm_t in jenis_hari:
+                            bagi, sisa = divmod(int(tukang_asli), len(jenis_hari))
+                            _tulis(dst, *P(dr, 3), max(bagi + (1 if jenis_hari.index(nm_t) < sisa else 0), 1))
+                        else:
+                            _tulis(dst, *P(dr, 3), 0)
+                # --- material didatangkan hari ini (dari AHSP, H-1)
+                bahan = sorted(x for x in (drop.get(t) or {}).items() if x[0][0] != "_untuk")
+                if True:  # kolom bahan selalu mengikuti jadwal baru (kosong bila AHSP belum diisi)
+                    for dr in range(10, 20):
+                        for dc in (5, 6, 7, 8):
+                            _tulis(dst, *P(dr, dc), None)
+                    for i, ((bn, sat), jml) in enumerate(bahan[:10]):
+                        _tulis(dst, *P(10 + i, 5), bn)
+                        _tulis(dst, *P(10 + i, 6), round(jml, 2))
+                        _tulis(dst, *P(10 + i, 7), sat)
+                        _tulis(dst, *P(10 + i, 8), 0)
+                # --- alat sesuai pekerjaan hari ini
+                perlu = set()
+                alat_ahsp = {}
+                for nama, vol, sat, kel in hari_ini:
+                    e = ah.cocok(nama, ahsp_data)
+                    if e and e["alat"]:
+                        for an, j in e["alat"]:
+                            alat_ahsp[an.lower()] = max(alat_ahsp.get(an.lower(), 0), j)
+                    else:
+                        n = nama.lower()
+                        for kunci_p, kunci_a in ALAT_PEKERJAAN:
+                            if any(kk in n for kk in kunci_p):
+                                perlu.update(kunci_a)
+                dipakai_ahsp = set()
+                kosong_a = []
+                for dr in range(10, 20):
+                    nm_a = txt(src.cell(r0 + dr, c0 + 9).value).lower()
+                    if not nm_a:
+                        kosong_a.append(dr)
+                        continue
+                    if libur or not hari_ini:
+                        j = 0
+                    elif any(kk in nm_a or nm_a in kk for kk in alat_ahsp):
+                        kk_ = next(kk for kk in alat_ahsp if kk in nm_a or nm_a in kk)
+                        j = alat_ahsp[kk_]
+                        dipakai_ahsp.add(kk_)
+                    elif any(kk in nm_a for kk in perlu) or any(kk in nm_a for kk in SELALU_ALAT):
+                        asli = src.cell(r0 + dr, c0 + 10).value
+                        j = asli if isinstance(asli, (int, float)) and asli > 0 else 1
+                    else:
+                        j = 0
+                    _tulis(dst, *P(dr, 10), j)
+                    if not j:
+                        kosong_a.append(dr)
+                sisa_alat = [(kk, v) for kk, v in alat_ahsp.items() if kk not in dipakai_ahsp]
+                for dr, (kk, v) in zip(sorted(kosong_a), sisa_alat):
+                    _tulis(dst, *P(dr, 9), kk.title())
+                    _tulis(dst, *P(dr, 10), v)
+                    _tulis(dst, *P(dr, 11), "Bh")
+                baris_tulis += tinggi
+                pemisah.append(baris_tulis - 1)
+                n_hari += 1
     if not n_hari:
         wb_out.remove(dst)
         return None
+    if not ahsp_data:
+        catatan.append("AHSP belum diisi: kolom bahan dikosongkan; jumlah tukang dari data harian asli dibagi ke "
+                       "jenis tukang sesuai pekerjaan hari itu. Buat & isi file AHSP agar tenaga dan bahan "
+                       "(drop H-1) dihitung.")
+    elif tanpa_ahsp:
+        catatan.append(f"{len(tanpa_ahsp)} item belum ada di AHSP (tenaga/bahan item itu tidak dihitung): "
+                       + "; ".join(sorted(tanpa_ahsp)[:5]) + (" …" if len(tanpa_ahsp) > 5 else ""))
     atur_cetak(src, dst, baris_tulis - 1, lebar_blok, pemisah[:-1])
     return dst
 
@@ -357,11 +604,15 @@ def ke_pdf(path_xlsx):
 
 # ----------------------------------------------------------------- utama
 def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakhir", gabung=True, pdf=True,
-             hari_kerja=6, out_dir="."):
+             hari_kerja=6, out_dir=".", ahsp_path=None):
     """jenis: subset dari ['harian','mingguan','bulanan','kurva']. Kembalikan daftar file hasil."""
+    import ahsp as ah
     d = lf.muat(path_xlsx)
+    d["_path"] = path_xlsx
     wbv = d["_wb"]
     n_real = len(d["real"])
+    ahsp_data = ah.baca(ahsp_path)
+    catatan = []
     tersedia_m = sorted(sheet_periode(wbv, "MINGGUAN", "MINGGU"))
     tersedia_b = sorted(sheet_periode(wbv, "BULANAN", "BULAN"))
     mg = bl.pilih_periode(minggu_spec, [k for k in tersedia_m if k <= n_real] or tersedia_m)
@@ -371,7 +622,7 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
     if "harian" in jenis:
         if mg:
             rencana.append(("harian", f"Harian {bl.teks_periode(mg)}".replace("ke-", "M "),
-                            lambda wb, j: gen_harian(wbv, d, wb, mg, hari_kerja, j)))
+                            lambda wb, j: gen_harian(wbv, d, wb, mg, hari_kerja, j, ahsp_data, catatan)))
         else:
             print(f"  * {label}: tidak ada minggu yang cocok untuk laporan harian.")
     if "mingguan" in jenis:
@@ -428,4 +679,6 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
                      "bulanan": bl.teks_periode(bg), "kurva": f"s.d. minggu {ROMAWI[max(mg) if mg else n_real]}"}[kunci]
             simpan(wb, f"{nama_jenis[kunci]} {per_j} - {label}")
     shutil.rmtree(tmp, ignore_errors=True)
+    for c in dict.fromkeys(catatan):
+        print(f"  * {label}: {c}")
     return hasil

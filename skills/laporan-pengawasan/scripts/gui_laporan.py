@@ -433,6 +433,18 @@ class JendelaGenerate(tk.Toplevel):
             row=r + 3, column=2, sticky="w")
         ttk.Label(f, text="Tulis 7 · 5-7 · 1,3,5 · terakhir · semua", style="Kecil.TLabel").grid(
             row=r + 4, column=1, columnspan=2, sticky="w", padx=8)
+        fa = ttk.Frame(f)
+        fa.grid(row=r + 11, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        ttk.Label(fa, text="File AHSP (harian)", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
+        baris = ttk.Frame(fa)
+        baris.pack(fill="x")
+        self.v_ahsp = tk.StringVar(value=c.get("ahsp", os.path.join(DATA_APP, "AHSP.xlsx")))
+        ttk.Entry(baris, textvariable=self.v_ahsp, width=48).pack(side="left", fill="x", expand=True)
+        ttk.Button(baris, text="Pilih…", command=self.pilih_ahsp).pack(side="left", padx=4)
+        ttk.Button(baris, text="Buat template", command=self.buat_ahsp).pack(side="left")
+        ttk.Label(fa, text="Koefisien tenaga & bahan per satuan + alat per pekerjaan. Bahan didatangkan H-1 "
+                           "(bukan hari Minggu). Kosong = tenaga dari data harian asli, bahan tidak diisi.",
+                  style="Kecil.TLabel", wraplength=470, justify="left").pack(anchor="w")
         ttk.Label(f, text="Output", font=("Segoe UI", 10, "bold"), foreground="#1F3864").grid(
             row=r + 5, column=0, sticky="w", pady=(10, 0))
         self.v_gabung = tk.StringVar(value=c.get("output", "gabung"))
@@ -446,7 +458,22 @@ class JendelaGenerate(tk.Toplevel):
         ttk.Label(f, text="Hasil berupa file Excel baru per paket; file laporan fisik asli tidak diubah.",
                   style="Kecil.TLabel").grid(row=r + 9, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Button(f, text="Generate", style="Aksi.TButton", command=self.mulai).grid(
-            row=r + 10, column=2, sticky="e", pady=(10, 0))
+            row=r + 12, column=2, sticky="e", pady=(10, 0))
+
+    def pilih_ahsp(self):
+        p = filedialog.askopenfilename(title="Pilih file AHSP", filetypes=[("Excel", "*.xlsx")], parent=self)
+        if p:
+            self.v_ahsp.set(os.path.normpath(p))
+
+    def buat_ahsp(self):
+        p = self.v_ahsp.get().strip() or os.path.join(DATA_APP, "AHSP.xlsx")
+        if os.path.exists(p):
+            if messagebox.askyesno("AHSP", f"File sudah ada:\n{p}\n\nBuka untuk diisi?", parent=self):
+                buka(p)
+            return
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        self.v_ahsp.set(p)
+        self.app.jalankan(self.arg + ["--buat-ahsp", p], "Buat template AHSP")
 
     def mulai(self):
         jenis = [k for k, v in self.v.items() if v.get()]
@@ -461,13 +488,15 @@ class JendelaGenerate(tk.Toplevel):
                 return
         self.app.cfg["generate"] = {"jenis": jenis, "minggu": self.v_mg.get().strip(), "bulan": self.v_bl.get().strip(),
                                     "hari_kerja": int(self.v_hk.get()), "output": self.v_gabung.get(),
-                                    "pdf": self.v_pdf.get()}
+                                    "pdf": self.v_pdf.get(), "ahsp": self.v_ahsp.get().strip()}
         a = self.arg + ["--generate", ",".join(jenis), "--minggu", self.v_mg.get().strip() or "terakhir",
                         "--bulan", self.v_bl.get().strip() or "terakhir", "--hari-kerja", self.v_hk.get()]
         if self.v_gabung.get() == "pisah":
             a.append("--pisah")
         if not self.v_pdf.get():
             a.append("--tanpa-pdf")
+        if self.v_ahsp.get().strip() and os.path.exists(self.v_ahsp.get().strip()):
+            a += ["--ahsp", self.v_ahsp.get().strip()]
         self.destroy()
         self.app.jalankan(a, "Generate laporan fisik")
 

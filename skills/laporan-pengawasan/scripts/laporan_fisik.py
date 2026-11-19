@@ -636,6 +636,9 @@ def main():
     ap.add_argument("--bulan", default="terakhir", help="untuk --generate bulanan: 2, 1-3, terakhir, semua")
     ap.add_argument("--generate", default="", help="buat laporan dari template sheet laporan fisik: "
                     "harian,mingguan,bulanan,kurva (dipisah koma)")
+    ap.add_argument("--ahsp", default="", help="--generate harian: file AHSP (.xlsx) untuk tenaga, bahan, alat")
+    ap.add_argument("--buat-ahsp", default="", metavar="FILE",
+                    help="buat template AHSP (.xlsx) berisi daftar item pekerjaan paket terpilih")
     ap.add_argument("--pisah", action="store_true", help="--generate: satu file per laporan (default digabung)")
     ap.add_argument("--tanpa-pdf", action="store_true", help="--generate: hanya Excel, tanpa PDF")
     ap.add_argument("--hari-kerja", type=int, default=6, choices=[5, 6, 7],
@@ -643,8 +646,8 @@ def main():
     ap.add_argument("--paket", action="append", default=[], help="hanya paket ini (boleh diulang)")
     ap.add_argument("--output", default="", help="folder hasil (default: <induk DATA FISIK>/LAPORAN FISIK)")
     a = ap.parse_args()
-    if not (a.cek or a.kurva_s or a.cetak or a.generate):
-        ap.error("pilih --cek, --kurva-s, --cetak dan/atau --generate")
+    if not (a.cek or a.kurva_s or a.cetak or a.generate or a.buat_ahsp):
+        ap.error("pilih --cek, --kurva-s, --cetak, --generate dan/atau --buat-ahsp")
     paket = daftar_paket(os.path.abspath(a.folder), a.paket)
     paket = [p for p in paket if os.path.exists(p["data"])]
     if not paket:
@@ -652,6 +655,21 @@ def main():
     akar = os.path.dirname(os.path.abspath(a.folder)) if os.path.isfile(a.folder) else bl.lokasi_data(a.folder)[0]
     out = a.output or os.path.join(akar, "LAPORAN FISIK")
     os.makedirs(out, exist_ok=True)
+    if a.buat_ahsp:
+        import ahsp as ah
+        nama_item = []
+        for p in paket:
+            wbv = openpyxl.load_workbook(p["data"], data_only=True)
+            for nm in wbv.sheetnames:
+                if nm.strip().upper().startswith("MINGGUAN"):
+                    nama_item += [x["nama"] for x in baca_item_mingguan(wbv[nm])[0]]
+        if os.path.exists(a.buat_ahsp):
+            sys.exit(f"File sudah ada, tidak ditimpa: {a.buat_ahsp}")
+        ah.buat_template(a.buat_ahsp, nama_item)
+        print(f"Template AHSP ({len(set(nama_item))} item) dibuat.")
+        print(f"Selesai: {a.buat_ahsp}")
+        if not (a.cek or a.kurva_s or a.cetak or a.generate):
+            return
     ada_galat = False
     for p in paket:
         label = p["label"] or os.path.splitext(os.path.basename(p["data"]))[0]
@@ -685,7 +703,8 @@ def main():
             if salah:
                 sys.exit("Jenis tidak dikenal: " + ", ".join(salah) + " (pilihan: harian, mingguan, bulanan, kurva)")
             gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
-                        gabung=not a.pisah, pdf=not a.tanpa_pdf, hari_kerja=a.hari_kerja, out_dir=out)
+                        gabung=not a.pisah, pdf=not a.tanpa_pdf, hari_kerja=a.hari_kerja, out_dir=out,
+                        ahsp_path=a.ahsp or None)
         if a.cetak:
             bagian = [x.strip().lower() for x in a.cetak.split(",") if x.strip()]
             salah = [x for x in bagian if x not in dict((k, 0) for k, _, _ in BAGIAN_CETAK)]

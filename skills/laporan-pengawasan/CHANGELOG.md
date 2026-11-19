@@ -38,8 +38,22 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
     **bulanan** dan **kurva S** dibuat dari sheet laporan fisik itu sendiri sebagai template (format, sel gabung,
     lebar kolom, tinggi baris, pengaturan cetak). Pilih minggu/bulan (7, 5-7, 1,3,5, terakhir, semua), output
     **digabung** (1 file, 1 sheet per laporan) atau **dipisah** (1 file per jenis), Excel + PDF.
-    Harian: volume minggu ini tiap item dibagi rata ke hari kerja (default Senin–Sabtu, Minggu = Libur); tenaga,
-    bahan, alat, SMKK, cuaca diambil dari blok harian yang sudah ada untuk tanggal itu.
+    Harian:
+    - Hari & tanggal bahasa Indonesia ("Senin", "13 Juli 2026").
+    - Pekerjaan dijadwalkan **berurutan** (tidak barengan tiap hari): tiap item mendapat rentang hari kerja sebanding
+      porsi bobotnya minggu itu (min. ½ hari, item kecil berbagi hari), urut baris laporan; dalam satu elemen beton
+      pembesian → bekisting → cor. Volume harian = volume minggu ini dibagi ke hari item itu dikerjakan. Judul
+      kelompok ditulis di atas item. Hari Minggu = Libur (opsi 5/6/7 hari kerja).
+    - **AHSP** (`scripts/ahsp.py`, file Excel; template dibuat dari daftar item proyek, nanti lewat form): tenaga =
+      Σ koefisien OH × volume hari itu (dibulatkan ke atas); bahan = volume item minggu itu × koefisien,
+      **didatangkan H-1** sebelum item mulai, bukan hari Minggu (dimajukan ke Sabtu); bila jatuh di luar periode,
+      dicatat di peringatan. Tidak ada koefisien bawaan.
+    - Tanpa AHSP: kolom bahan dikosongkan; jumlah tukang dari data harian asli dibagi ke jenis tukang yang sesuai
+      pekerjaan hari itu.
+    - Alat sesuai pekerjaan hari itu (AHSP, atau kata kunci: beton → molen/ember/sekop, besi → gunting baja/gerinda,
+      bekisting → gergaji/palu, …); alat lain 0.
+    - Rumus di dalam blok harian (JUMLAH tenaga, helm/rompi, nomor) disalin sebagai rumus agar ikut terhitung;
+      rumus yang merujuk luar blok diambil nilainya.
 - Build exe otomatis saat push dimatikan sementara (workflow hanya manual).
 - Sistem versi: file `VERSION`, versi tampil di judul aplikasi, rilis beta terpisah dari versi final.
 
