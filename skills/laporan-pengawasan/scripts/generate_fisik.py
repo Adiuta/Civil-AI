@@ -340,7 +340,11 @@ def baca_libur(spec):
     return hasil
 
 
-def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=None, catatan=None, ai=None):
+MAKS_TUKANG, MAKS_PEKERJA = 5, 8  # batas regu per hari (bawaan; bisa diubah di GUI / --maks-tukang, --maks-pekerja)
+
+
+def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=None, catatan=None, ai=None,
+               maks_tukang=None, maks_pekerja=None):
     """Satu sheet berisi laporan harian semua tanggal pada minggu-minggu terpilih (1 halaman per hari),
     memakai template harian bawaan (sama untuk semua paket). Aturan (aturan_harian.py):
     kop & nama Inspector/Pelaksana dari sheet Mingguan; volume minggu dibagi ke hari kerja berurutan;
@@ -404,6 +408,8 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
     dst = wb_out.create_sheet((judul_sheet or "Harian")[:31])
     baris_tulis, pemisah, lebar_blok, n_hari = 1, [], len(kolom), 0
     tanpa_koef, tanpa_bahan = set(), set()
+    mt, mp = maks_tukang or MAKS_TUKANG, maks_pekerja or MAKS_PEKERJA
+    dibatasi = {}
     rencana_minggu, drop, semua_tgl = [], {}, set()
     # --- 2. jadwal (volume minggu dibagi ke hari kerja) + bahan H-1 (bila AHSP berisi bahan)
     for k in minggu:
@@ -414,7 +420,16 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                    (w["mulai"] + dt.timedelta(days=i) for i in range((w["sampai"] - w["mulai"]).days + 1))]
         kerja = [t for t in tanggal if t not in libur]  # semua hari kerja, kecuali tanggal libur
         pekerjaan = sorted((item_minggu.get(k) or {}).values())
-        per_hari, mulai = jadwal_minggu(pekerjaan, kerja)
+        # lama tiap item sebanding BEBAN KERJA (OH tukang+pekerja dari AHSP x volume), bukan bobot biaya, supaya
+        # jumlah regu per hari rata. Item tanpa koefisien: bobot dikonversi dengan rasio OH/bobot item lain.
+        ohs = []
+        for p in pekerjaan:
+            koef, _ = ar.koefisien(p[1], p[3], ahsp_data)
+            ohs.append(sum(v for t, v in koef.items() if t not in (ar.KT, ar.M)) * p[2] if koef else None)
+        ada = [(o, p[4]) for o, p in zip(ohs, pekerjaan) if o]
+        rasio = (sum(o for o, _ in ada) / max(sum(b for _, b in ada), 1e-9)) if ada else None
+        beban = [p[:4] + ((o if o else (p[4] * rasio if rasio else p[4])),) + p[5:] for o, p in zip(ohs, pekerjaan)]
+        per_hari, mulai = jadwal_minggu(beban, kerja)
         rencana_minggu.append((tanggal, per_hari))
         semua_tgl.update(tanggal)
         for nama, h_mulai in mulai.items():
@@ -485,6 +500,20 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
             # tenaga = koefisien x volume hari itu (3)
             orang, tanpa = ar.tenaga_hari(hari_ini, ahsp_data)
             tanpa_koef |= tanpa
+            # batas regu: koefisien AHSP (untuk biaya) sering lebih boros dari produktivitas lapangan
+            for tn in list(orang):
+                batas = mt if tn.startswith("Tukang") else mp if tn == ar.P else 2 if tn == ar.KT else 1 if \
+                    tn == ar.M else None
+                if batas and orang[tn] > batas:
+                    utama = max(hari_ini, key=lambda x: ((ar.koefisien(x[0], x[2], ahsp_data)[0] or {}).get(tn, 0)
+                                                         * (x[1] or 0)))
+                    kf = (ar.koefisien(utama[0], utama[2], ahsp_data)[0] or {}).get(tn, 0)
+                    e = dibatasi.setdefault((tn, utama[0]), {"hari": 0, "maks": 0, "vol": 0, "sat": utama[2],
+                                                              "koef": kf, "batas": batas})
+                    e["hari"] += 1
+                    if orang[tn] > e["maks"]:
+                        e["maks"], e["vol"] = orang[tn], utama[1]
+                    orang[tn] = batas
             if hari_ini:
                 orang.setdefault("Pelaksana", 1)
                 orang.setdefault("Petugas K3", 1)
@@ -550,6 +579,12 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
     if not n_hari:
         wb_out.remove(dst)
         return None
+    for (tn, nama), e in sorted(dibatasi.items()):
+        prod = (f" Artinya di lapangan 1 orang ≈ {e['vol'] / e['batas']:.1f} {e['sat']}/hari, sedangkan AHSP "
+                f"{1 / e['koef']:.1f} {e['sat']}/hari.") if e["koef"] and tn != ar.KT else ""
+        catatan.append(f"{tn}: koefisien AHSP item '{nama[:45]}' ({e['koef']:g} OH/{e['sat']}) menghasilkan sampai "
+                       f"{e['maks']} orang/hari ({e['vol']:.1f} {e['sat']}/hari) → dibatasi {e['batas']} orang "
+                       f"(batas regu) pada {e['hari']} hari.{prod}")
     if tanpa_koef:
         catatan.append(f"{len(tanpa_koef)} item tanpa koefisien tenaga (dipakai minimum 1 tukang + 1 pekerja): "
                        + "; ".join(sorted(tanpa_koef)[:6]) + (" …" if len(tanpa_koef) > 6 else ""))
@@ -765,7 +800,7 @@ def ke_pdf(path_xlsx):
 
 # ----------------------------------------------------------------- utama
 def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakhir", gabung=True, pdf=True,
-             libur=None, out_dir=".", ahsp_path=None, ai=None):
+             libur=None, out_dir=".", ahsp_path=None, ai=None, maks_tukang=None, maks_pekerja=None):
     """jenis: subset dari ['harian','mingguan','bulanan','kurva']. Kembalikan daftar file hasil."""
     d = lf.muat(path_xlsx)
     d["_path"] = path_xlsx
@@ -781,7 +816,7 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
     rencana = []  # (kunci, judul sheet, fungsi pembuat)
 
     def _harian_noted(wb, j):
-        sh = gen_harian(wbv, d, wb, mg, libur, j, resolver, catatan, ai)
+        sh = gen_harian(wbv, d, wb, mg, libur, j, resolver, catatan, ai, maks_tukang, maks_pekerja)
         if sh is not None:
             buat_noted(wb, label, tel, catatan, sumber_ahsp, path_xlsx)
         return sh

@@ -220,6 +220,11 @@ KUNCI = {"bongkar", "galian", "urug", "cat", "plester", "acian", "bekisting", "t
          "kerok", "lisplank", "bubungan", "batako", "bata", "batukali", "bajaringan", "pipa", "pintu", "jendela",
          "plafon", "roster", "seng", "metal", "genteng", "usuk", "reng", "kudakuda", "rabat", "wiremesh", "papan",
          "talang", "kusen", "rollingdoor"}
+# kata varian khusus: analisa yang memuatnya hanya dipilih bila item juga menyebutnya
+VARIAN = {"artistik", "variasi", "border", "motif", "dekoratif", "ornamen", "ekspose", "expose", "khusus", "tahan",
+          "semprot", "mekanis", "jack", "hammer", "pracetak", "prategang", "glazuur", "kodok", "jurai", "limasan",
+          "rangkap", "lengkung", "miring", "bertingkat", "laboratorium", "timbal", "anti", "slip", "epoxy",
+          "interior", "ekterior", "eksterior"}
 SHEET_JAUH = {"LANSEKAP", "JARINGAN LISTRIK", "PERPIPAAN DALAM GEDUNG", "JARINGAN PIPA LUAR GEDUNG", "DRAINASE",
               "JALAN PADA PEMUKIMAN", "PERPIPAAN DAN PROTEKSI KEBAKAR", "SISTEM AIR MINUM", "SISTEM AIR LIMBAH",
               "BETON PRACETAK", "BETON PRATEGANG", "GEOTEKSTIL & GEOMEMBRAN", "STRUTUR RISHA", "SIGNAGE"}
@@ -309,6 +314,9 @@ def telusuri(nama, satuan, harga_rab, data, n=3):
             skor += 0.3  # harga RAB = harga analisa ini dan jenis pekerjaannya sama -> kemungkinan besar sumbernya
         if a["sheet"].upper() in SHEET_JAUH:
             skor -= 0.15
+        varian = (set(_kata(a["uraian"])) & VARIAN) - set(_kata(nama))
+        if varian - {"interior", "ekterior", "eksterior"}:
+            skor -= 0.2 * len(varian - {"interior", "ekterior", "eksterior"})  # mis. keramik ARTISTIK vs keramik biasa
         if a["sheet"].upper() == "PERSIAPAN" and not re.search(r"papan|pagar|direksi|gudang|kantor|bowplank|"
                                                                r"pembersihan|uitzet", nama.lower()):
             skor -= 0.2

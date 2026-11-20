@@ -38,6 +38,13 @@ cetak PDF) ditandai "segera hadir" (kodenya tetap ada). Aturan laporan harian (`
    RAB beda jauh, harga RAB sama dengan analisa lain, spesifikasi beda, kode/satuan ganjil di workbook AHSP).
    Koefisien ACUAN perkiraan versi sebelumnya dihapus. Tenaga di luar 4 baris tukang template (mis. Tukang
    Pelitur, Tukang Las) menggantikan baris tukang yang hari itu nol.
+   **Perbaikan jumlah tenaga:** (a) analisa varian khusus (keramik *artistik*, variasi/border, motif, jack hammer,
+   …) tidak dipilih bila item tidak menyebutnya — sebelumnya "Pasang Keramik 40/40" salah tertelusur ke keramik
+   artistik (0,35 OH tukang/m²) → 28 m² = 10 tukang; kini 3.9.8.3 (0,077) → 3 tukang. (b) Lama tiap item dalam
+   seminggu dibagi sebanding beban kerja (OH tukang+pekerja), bukan bobot biaya, supaya regu per hari rata.
+   (c) Batas regu per hari (bawaan 5 tukang per jenis, 8 pekerja, 2 kepala tukang, 1 mandor; bisa diubah di GUI /
+   `--maks-tukang`, `--maks-pekerja`); setiap pemotongan dicatat di sheet noted beserta produktivitas yang
+   tersirat dibanding AHSP.
 4. Cuaca pagi & siang: Cerah.
 5. Alat dari jenis pekerjaan hari itu (penalaran aturan, jumlah mengikuti jumlah tukang/pekerja); opsional
    ditalar AI lokal (`--alat-ai`), hasil AI divalidasi, aturan bawaan sebagai cadangan.

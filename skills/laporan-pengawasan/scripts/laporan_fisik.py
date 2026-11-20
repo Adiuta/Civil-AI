@@ -642,6 +642,9 @@ def main():
     ap.add_argument("--alat-ai", action="store_true", help="--generate harian: alat ditalar AI lokal (Ollama), "
                     "aturan bawaan sebagai cadangan")
     ap.add_argument("--model", default="", help="model AI lokal untuk --alat-ai (default dari ai_lokal)")
+    ap.add_argument("--maks-tukang", type=int, default=0, help="--generate harian: batas tukang per jenis per hari "
+                    "(bawaan 5)")
+    ap.add_argument("--maks-pekerja", type=int, default=0, help="--generate harian: batas pekerja per hari (bawaan 8)")
     ap.add_argument("--pisah", action="store_true", help="--generate: satu file per laporan (default digabung)")
     ap.add_argument("--tanpa-pdf", action="store_true", help="--generate: hanya Excel, tanpa PDF")
     ap.add_argument("--libur", default="", help="--generate harian: tanggal libur dipisah ';', boleh dengan "
@@ -716,7 +719,8 @@ def main():
                     ai = None
             gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
                         gabung=not a.pisah, pdf=not a.tanpa_pdf, libur=gf.baca_libur(a.libur), out_dir=out,
-                        ahsp_path=a.ahsp or None, ai=ai)
+                        ahsp_path=a.ahsp or None, ai=ai, maks_tukang=a.maks_tukang or None,
+                        maks_pekerja=a.maks_pekerja or None)
         if a.cetak:
             bagian = [x.strip().lower() for x in a.cetak.split(",") if x.strip()]
             salah = [x for x in bagian if x not in dict((k, 0) for k, _, _ in BAGIAN_CETAK)]
