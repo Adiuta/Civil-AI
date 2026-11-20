@@ -660,15 +660,16 @@ def main():
     os.makedirs(out, exist_ok=True)
     if a.buat_ahsp:
         import ahsp as ah
-        nama_item = []
+        import generate_fisik as gf
+        nama_item, telusur = [], {}
         for p in paket:
-            wbv = openpyxl.load_workbook(p["data"], data_only=True)
-            for nm in wbv.sheetnames:
-                if nm.strip().upper().startswith("MINGGUAN"):
-                    nama_item += [(x["nama"], x["satuan"]) for x in baca_item_mingguan(wbv[nm])[0]]
+            d = muat(p["data"])
+            _, tel, _ = gf.siapkan_ahsp(d["_wb"], d, None)
+            telusur.update(tel)
+            nama_item += [(n, t["satuan"]) for n, t in tel.items()]
         if os.path.exists(a.buat_ahsp):
             sys.exit(f"File sudah ada, tidak ditimpa: {a.buat_ahsp}")
-        ah.buat_template(a.buat_ahsp, nama_item)
+        ah.buat_template(a.buat_ahsp, nama_item, telusur)
         print(f"Template AHSP ({len(set(nama_item))} item) dibuat.")
         print(f"Selesai: {a.buat_ahsp}")
         if not (a.cek or a.kurva_s or a.cetak or a.generate):

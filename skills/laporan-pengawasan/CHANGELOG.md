@@ -28,6 +28,16 @@ cetak PDF) ditandai "segera hadir" (kodenya tetap ada). Aturan laporan harian (`
 3. Jumlah tenaga = koefisien OH/satuan × volume hari itu (dibulatkan ke atas; mandor & kepala tukang min. 1).
    Koefisien: file AHSP pengguna → koefisien ACUAN bawaan (perkiraan AHSP PUPR, wajib dicek) → minimum
    1 tukang + 1 pekerja. "Buat template" AHSP kini terisi koefisien acuan untuk dikoreksi.
+   **Diperbarui:** default koefisien kini dari **AHSP Cipta Karya SE Bina Konstruksi No. 30/2025** (2.263 analisa,
+   dibundel sebagai `template/ahsp_ck_2025.json`, parser `scripts/ahsp_ck.py`). Tiap item laporan fisik ditelusuri
+   ke analisanya dari nama (kata kunci, satuan, spesifikasi mutu/campuran/ukuran) dan harga satuan sheet RAB
+   (harga = HSP analisa → bukti kuat; harga sama dengan item lain → ikut analisanya). Tenaga, bahan (drop H-1) dan
+   peralatan analisa dipakai bila satuan cocok. File AHSP pengguna (template aplikasi atau workbook format Cipta
+   Karya) menimpa bawaan. Output harian mendapat sheet **noted**: kode & uraian analisa per item, status (Cocok /
+   Cocok (harga) / Perlu dicek / Ikut item lain / Tidak ditemukan / Non-fisik), dan keanehan (satuan beda, harga
+   RAB beda jauh, harga RAB sama dengan analisa lain, spesifikasi beda, kode/satuan ganjil di workbook AHSP).
+   Koefisien ACUAN perkiraan versi sebelumnya dihapus. Tenaga di luar 4 baris tukang template (mis. Tukang
+   Pelitur, Tukang Las) menggantikan baris tukang yang hari itu nol.
 4. Cuaca pagi & siang: Cerah.
 5. Alat dari jenis pekerjaan hari itu (penalaran aturan, jumlah mengikuti jumlah tukang/pekerja); opsional
    ditalar AI lokal (`--alat-ai`), hasil AI divalidasi, aturan bawaan sebagai cadangan.

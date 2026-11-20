@@ -11,8 +11,8 @@ File Excel (dibuat dengan buat_template(), nanti diisi lewat form GUI), sheet "A
     E Koefisien         — per 1 satuan item (Tenaga: OH; Bahan: jumlah). Alat: jumlah unit per hari kerja.
 Satu item boleh banyak baris (satu baris per komponen). Pencocokan: kata kunci terpanjang yang
 terkandung di uraian item (tidak peka huruf besar).
-Template diisi koefisien TENAGA acuan (aturan_harian.KOEF_ACUAN, perkiraan AHSP PUPR) untuk dikoreksi;
-bahan & alat dikosongkan. File ini menimpa koefisien acuan.
+Template diisi koefisien dari analisa AHSP Cipta Karya SE 30/2025 yang ditelusuri untuk tiap item (kolom F =
+kode analisa, G = catatan) supaya tinggal dikoreksi. File ini menimpa analisa bawaan.
 """
 import os
 
@@ -55,50 +55,61 @@ def cocok(nama_item, data):
     return data[max(pilih, key=len)] if pilih else None
 
 
-def buat_template(path, item):
-    """Template AHSP berisi daftar item pekerjaan proyek (kolom A terisi, B..E dikosongkan untuk diisi)."""
+def buat_template(path, item, telusur=None):
+    """Template AHSP: satu blok baris per item pekerjaan proyek. Bila `telusur` ({nama: hasil ahsp_ck.telusur_paket})
+    diberikan, koefisien tenaga/bahan/alat diisi dari analisa yang ditelusuri (kolom F kode, G catatan)."""
+    telusur = telusur or {}
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "AHSP"
-    kepala = ["Kata kunci item", "Jenis", "Nama komponen", "Satuan", "Koefisien"]
+    kepala = ["Kata kunci item", "Jenis", "Nama komponen", "Satuan", "Koefisien", "Kode analisa", "Catatan"]
     ws.append(kepala)
     for c in ws[1]:
         c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F3864")
         c.alignment = Alignment(horizontal="center")
     dv = DataValidation(type="list", formula1='"Tenaga,Bahan,Alat"', allow_blank=True)
     ws.add_data_validation(dv)
+    kuning = PatternFill("solid", fgColor="FFF2CC")
     sudah = set()
-    import aturan_harian as ar
     for x in item:
-        nama, sat = (x if isinstance(x, (tuple, list)) else (x, ""))
+        nama, _ = (x if isinstance(x, (tuple, list)) else (x, ""))
+        nama_asli = nama
         nama = " ".join(str(nama).split())
         if nama.lower() in sudah:
             continue
         sudah.add(nama.lower())
-        koef, _ = ar.koefisien(nama, sat)
-        for tn, k in (koef or {"": None}).items():
-            ws.append([nama, "Tenaga", tn or None, "OH" if tn else None, k])
+        t = telusur.get(nama_asli) or telusur.get(nama) or {}
+        kode = t.get("kode", "")
+        ket = (t.get("status", "") + (": " + t["uraian"][:80] if t.get("uraian") else "")) if t else ""
+        baris = []
+        if t.get("dipakai"):
+            baris += [("Tenaga", n, "OH", k) for n, k in t["tenaga"].items()]
+            baris += [("Bahan", n, sat, k) for n, sat, k in t["bahan"]]
+            baris += [("Alat", n, sat, k) for n, sat, k in t["alat"]]
+        for jenis in ("Tenaga", "Bahan", "Alat"):
+            if not any(b[0] == jenis for b in baris):
+                baris.append((jenis, None, None, None))
+        for i, (jenis, n, sat, k) in enumerate(baris):
+            ws.append([nama, jenis, n, sat, k, kode if i == 0 else None, ket if i == 0 else None])
             dv.add(f"B{ws.max_row}")
-        for jenis in ("Bahan", "Alat"):
-            ws.append([nama, jenis, None, None, None])
-            dv.add(f"B{ws.max_row}")
-    for kol, lb in zip("ABCDE", (60, 10, 28, 10, 12)):
+            if t and t.get("status") != "Cocok":
+                for c in ws[ws.max_row]:
+                    c.fill = kuning
+    for kol, lb in zip("ABCDEFG", (60, 10, 34, 10, 12, 14, 70)):
         ws.column_dimensions[kol].width = lb
     ws.freeze_panes = "A2"
     pj = wb.create_sheet("Petunjuk")
     for b in (
-        "Koefisien Tenaga sudah diisi angka ACUAN (perkiraan AHSP PUPR, satuan sesuai item). Koreksi sesuai AHSP",
-        "kontrak / HSPK daerah. Item tanpa angka = belum ada acuan, isi sendiri (aplikasi memakai 1 tukang + 1 pekerja).",
-        "Kolom A: kata kunci yang ada di uraian pekerjaan. Boleh dipersingkat (mis. 'Beton Cor Mutu 15 Mpa') agar",
-        "        berlaku untuk beberapa item sekaligus. Kata kunci terpanjang yang cocok yang dipakai.",
+        "Koefisien terisi dari analisa AHSP Cipta Karya SE Bina Konstruksi No. 30/2025 yang ditelusuri dari nama &",
+        "harga satuan RAB tiap item (kolom F = kode analisa). Baris KUNING = penelusuran belum pasti / tidak ditemukan:",
+        "periksa & isi sesuai AHSP kontrak.",
+        "Kolom A: kata kunci yang ada di uraian pekerjaan. Boleh dipersingkat agar berlaku untuk beberapa item.",
         "Kolom B: Tenaga / Bahan / Alat. Tambahkan baris sebanyak komponen yang perlu (salin kolom A).",
-        "Tenaga: koefisien OH per 1 satuan item (mis. Pekerja 1,65 OH/m3). Nama: Pekerja, Tukang Batu, Tukang Besi,",
-        "        Tukang Kayu, Tukang Cat, Kepala Tukang, Mandor (sesuai baris di sheet Harian).",
-        "Bahan : jumlah bahan per 1 satuan item (mis. Semen Portland 326 kg/m3). Bahan didatangkan H-1 sebelum",
-        "        pekerjaan dimulai (bila H-1 hari Minggu, dimajukan ke Sabtu).",
-        "Alat  : jumlah unit per hari pekerjaan berlangsung (mis. Molen 1). Bila kosong, alat dipilih otomatis",
-        "        dari jenis pekerjaan.",
-        "Baris dengan koefisien kosong diabaikan.",
+        "Tenaga: koefisien OH per 1 satuan item. Nama: Pekerja, Tukang Batu, Tukang Besi, Tukang Kayu, Tukang Cat,",
+        "        Kepala Tukang, Mandor (tukang lain boleh, mis. Tukang Las — barisnya ditambahkan di laporan harian).",
+        "Bahan : jumlah bahan per 1 satuan item. Bahan didatangkan H-1 sebelum pekerjaan dimulai (bukan Minggu/libur).",
+        "Alat  : nama alat yang dipakai (koefisien diabaikan untuk jumlah unit).",
+        "Baris dengan koefisien kosong diabaikan. Item yang ada di file ini menimpa analisa bawaan.",
     ):
         pj.append([b])
     pj.column_dimensions["A"].width = 110

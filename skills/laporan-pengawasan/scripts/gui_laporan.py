@@ -457,13 +457,14 @@ class JendelaGenerate(tk.Toplevel):
         ttk.Label(fa, text="File AHSP (harian)", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
         baris = ttk.Frame(fa)
         baris.pack(fill="x")
-        self.v_ahsp = tk.StringVar(value=c.get("ahsp", os.path.join(DATA_APP, "AHSP.xlsx")))
+        self.v_ahsp = tk.StringVar(value=c.get("ahsp", ""))
         ttk.Entry(baris, textvariable=self.v_ahsp, width=48).pack(side="left", fill="x", expand=True)
         ttk.Button(baris, text="Pilih…", command=self.pilih_ahsp).pack(side="left", padx=4)
         ttk.Button(baris, text="Buat template", command=self.buat_ahsp).pack(side="left")
-        ttk.Label(fa, text="Opsional. Tanpa file: jumlah tenaga dihitung dari koefisien ACUAN bawaan x volume hari "
-                           "itu. 'Buat template' menulis semua item paket + koefisien acuan untuk dikoreksi. Bila bahan "
-                           "diisi, bahan didatangkan H-1 (bukan hari Minggu / libur).",
+        ttk.Label(fa, text="Opsional. Tanpa file: dipakai AHSP Cipta Karya SE 30/2025 bawaan — tiap item ditelusuri "
+                           "ke analisanya dari nama & harga RAB (hasil + keanehan di sheet 'noted'). Boleh pilih file "
+                           "AHSP Cipta Karya lain, atau 'Buat template' (terisi analisa hasil telusur) lalu koreksi. "
+                           "Bahan didatangkan H-1 (bukan hari Minggu / libur).",
                   style="Kecil.TLabel", wraplength=470, justify="left").pack(anchor="w")
         self.v_alat_ai = tk.BooleanVar(value=c.get("alat_ai", False))
         model = app.v_model.get().strip() if hasattr(app, "v_model") else ""
@@ -508,16 +509,22 @@ class JendelaGenerate(tk.Toplevel):
         self._isi_libur()
 
     def pilih_ahsp(self):
-        p = filedialog.askopenfilename(title="Pilih file AHSP", filetypes=[("Excel", "*.xlsx")], parent=self)
+        p = filedialog.askopenfilename(title="Pilih file AHSP (template aplikasi atau workbook AHSP Cipta Karya)",
+                                       filetypes=[("Excel", "*.xlsx")], parent=self)
         if p:
             self.v_ahsp.set(os.path.normpath(p))
 
     def buat_ahsp(self):
         p = self.v_ahsp.get().strip() or os.path.join(DATA_APP, "AHSP.xlsx")
-        if os.path.exists(p):
-            if messagebox.askyesno("AHSP", f"File sudah ada:\n{p}\n\nBuka untuk diisi?", parent=self):
-                buka(p)
+        if os.path.exists(p) and not messagebox.askyesno("AHSP", f"File sudah ada:\n{p}\n\nBuat file baru dengan nama "
+                                                                  "lain? (Tidak = buka file yang ada)", parent=self):
+            buka(p)
             return
+        if os.path.exists(p):
+            p = filedialog.asksaveasfilename(title="Simpan template AHSP", defaultextension=".xlsx",
+                                             initialfile="AHSP baru.xlsx", parent=self)
+            if not p:
+                return
         os.makedirs(os.path.dirname(p), exist_ok=True)
         self.v_ahsp.set(p)
         self.app.jalankan(self.arg + ["--buat-ahsp", p], "Buat template AHSP")

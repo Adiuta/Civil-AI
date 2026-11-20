@@ -5,65 +5,19 @@ Aturan laporan harian:
   1. Kop (data kontrak) + nama Inspector & Pelaksana diambil dari sheet MINGGUAN laporan fisik.
   2. Volume harian = volume minggu ini dibagi ke hari kerja (generate_fisik.jadwal_minggu).
   3. Jumlah tenaga = koefisien (OH per satuan) x volume hari itu, dibulatkan ke atas per jenis tenaga.
-     Koefisien: file AHSP pengguna (bila ada) -> koefisien acuan bawaan di bawah -> perkiraan minimum.
+     Koefisien per item: file AHSP pengguna (bila ada) -> analisa AHSP Cipta Karya SE 30/2025 bawaan yang
+     ditelusuri dari nama & harga satuan RAB (ahsp_ck.py) -> minimum 1 tukang + 1 pekerja (dicatat di "noted").
   4. Cuaca pagi & siang statis: Cerah.
-  5. Alat dipilih dari jenis pekerjaan hari itu (penalaran aturan), jumlahnya mengikuti jumlah tukang/pekerja;
-     opsional diperiksa/ditentukan AI lokal (Ollama) — hasil AI hanya dipakai bila lolos validasi.
-
-KOEFISIEN ACUAN di bawah adalah perkiraan dari AHSP bidang Cipta Karya (SNI/Permen PUPR) untuk pekerjaan
-manual umum. Angka ini BUKAN pengganti AHSP kontrak: periksa & timpa lewat file AHSP (tombol "Buat template"
-di GUI menulis semua item paket beserta koefisien acuan ini supaya tinggal dikoreksi).
+  5. Alat dipilih dari jenis pekerjaan hari itu (penalaran aturan) + peralatan di analisa AHSP, jumlahnya
+     mengikuti jumlah tukang/pekerja; opsional ditalar AI lokal (Ollama) — hasil AI hanya dipakai bila lolos
+     validasi.
 """
 import json
 import math
 import re
 
-# ----------------------------------------------------------------- 3. koefisien tenaga acuan (OH / satuan)
+# ----------------------------------------------------------------- 3. tenaga dari koefisien AHSP
 P, TB, TBS, TK, TC, KT, M = "Pekerja", "Tukang Batu", "Tukang Besi", "Tukang Kayu", "Tukang Cat", "Kepala Tukang", "Mandor"
-
-
-def _k(p=0, tb=0, tbs=0, tk=0, tc=0, kt=0, m=0):
-    return {n: v for n, v in ((P, p), (TB, tb), (TBS, tbs), (TK, tk), (TC, tc), (KT, kt), (M, m)) if v}
-
-
-# (kata kunci (semua harus ada, salah satu dari tuple boleh), satuan acuan, koefisien, nama acuan)
-# urutan penting: yang lebih spesifik di atas.
-KOEF_ACUAN = (
-    (("bongkar", "pembongkaran"), "m2", _k(p=0.1, m=0.005), "Pembongkaran"),
-    (("kerok", "pengerokan", "pengerekon"), "m2", _k(p=0.04, tc=0.02, kt=0.002, m=0.002), "Mengerok cat lama"),
-    (("cat", "pengecatan", "plamir"), "m2", _k(p=0.02, tc=0.063, kt=0.0063, m=0.0025), "Pengecatan bidang baru"),
-    (("plint",), "m1", _k(p=0.09, tb=0.09, kt=0.009, m=0.0045), "Plint keramik"),
-    (("keramik", "granit"), "m2", _k(p=0.7, tb=0.35, kt=0.035, m=0.035), "Pasangan lantai keramik"),
-    (("plester", "plesteran"), "m2", _k(p=0.3, tb=0.15, kt=0.015, m=0.015), "Plesteran tebal 15 mm"),
-    (("acian",), "m2", _k(p=0.2, tb=0.1, kt=0.01, m=0.01), "Acian"),
-    (("wiremesh", "weremesh", "wire mesh"), "kg", _k(p=0.007, tbs=0.007, kt=0.0007, m=0.0004), "Pembesian wiremesh"),
-    (("pembesian", "besi beton", "besi polos", "besi ulir"), "kg", _k(p=0.007, tbs=0.007, kt=0.0007, m=0.0004),
-     "Pembesian dengan besi polos/ulir"),
-    (("bekisting", "begesting"), "m2", _k(p=0.33, tk=0.33, kt=0.033, m=0.033), "Bekisting (kolom/balok/sloof)"),
-    (("beton", "cor ", "rabat"), "m3", _k(p=1.65, tb=0.275, kt=0.028, m=0.083), "Beton mutu fc' (manual)"),
-    (("galian",), "m3", _k(p=0.75, m=0.025), "Galian tanah biasa sedalam ≤ 1 m"),
-    (("urugan pasir", "urug pasir", "pasir urug"), "m3", _k(p=0.3, m=0.01), "Urugan pasir"),
-    (("urugan", "timbunan", "urug "), "m3", _k(p=0.5, m=0.017), "Urugan tanah kembali / timbunan"),
-    (("pondasi batu", "pasangan batu kali", "pas. batu kali", "pasang batu kali", "batu kali"), "m3",
-     _k(p=1.5, tb=0.6, kt=0.06, m=0.075), "Pasangan pondasi batu kali"),
-    (("batako", "bata ringan", "hebel"), "m2", _k(p=0.3, tb=0.1, kt=0.01, m=0.015), "Pasangan dinding batako"),
-    (("bata", "tembok"), "m2", _k(p=0.3, tb=0.1, kt=0.01, m=0.015), "Pasangan dinding bata merah"),
-    (("baja ringan", "kap baru", "kap baja"), "m2", _k(p=0.05, tbs=0.1, kt=0.01, m=0.003),
-     "Rangka atap baja ringan"),
-    (("kuda-kuda", "kuda kuda", "balok kayu", "ring balk", "nok kayu", "gording"), "m3",
-     _k(p=4.0, tk=12.0, kt=1.2, m=0.2), "Konstruksi kuda-kuda / balok kayu"),
-    (("usuk", "reng"), "m2", _k(p=0.1, tk=0.1, kt=0.01, m=0.005), "Pasang usuk & reng"),
-    (("listplank", "lisplank"), "m1", _k(p=0.1, tk=0.2, kt=0.02, m=0.005), "Pasang listplank"),
-    (("genteng",), "m2", _k(p=0.15, tk=0.075, kt=0.0075, m=0.0075), "Penutup atap genteng"),
-    (("bubungan", "nok "), "m1", _k(p=0.15, tb=0.1, kt=0.01, m=0.008), "Bubungan"),
-    (("seng", "spandek", "spandex", "atap metal"), "m2", _k(p=0.06, tk=0.06, kt=0.006, m=0.003),
-     "Penutup atap seng / spandek"),
-    (("pipa",), "m1", _k(p=0.081, tb=0.135, kt=0.0135, m=0.004), "Pasang pipa PVC"),
-    (("rolling door", "pintu besi", "teralis"), "m2", _k(p=0.3, tbs=0.3, kt=0.03, m=0.015),
-     "Pasang pintu / rolling door besi"),
-    (("kusen", "pintu", "jendela"), "m2", _k(p=0.3, tk=0.3, kt=0.03, m=0.015), "Pasang kusen / daun pintu"),
-    (("plafon", "plafond", "gypsum"), "m2", _k(p=0.1, tk=0.15, kt=0.015, m=0.005), "Pasang plafon"),
-)
 
 # jenis tukang utama per kata kunci (untuk item tanpa koefisien: minimal 1 tukang + 1 pekerja)
 TUKANG_UTAMA = (
@@ -75,18 +29,15 @@ TUKANG_UTAMA = (
 )
 
 
-def koefisien(nama, satuan, ahsp_data=None):
-    """(koefisien {tenaga: OH/satuan}, sumber) — sumber: 'ahsp', 'acuan', atau None."""
+def koefisien(nama, satuan, sumber=None):
+    """(koefisien {tenaga: OH/satuan}, asal) untuk item `nama`.
+    sumber: {nama item: entri} hasil generate_fisik (AHSP pengguna / analisa AHSP CK yang ditelusuri),
+    atau data AHSP format sederhana (kata kunci -> entri, dicocokkan dengan ahsp.cocok)."""
     import ahsp as ah
-    e = ah.cocok(nama, ahsp_data or {})
-    if e and e["tenaga"]:
-        return {_baku(k): v for k, v in e["tenaga"].items()}, "ahsp"
-    n = " " + " ".join((nama or "").lower().replace("-", " - ").split()) + " "
-    sat = (satuan or "").strip().lower().replace("'", "").replace("m¹", "m1").replace("m²", "m2").replace("m³", "m3")
-    sat = {"m": "m1", "ml": "m1", "m'": "m1"}.get(sat, sat)
-    for kunci, sat_acuan, koef, _ in KOEF_ACUAN:
-        if any(k in n for k in kunci) and (not sat or sat == sat_acuan):
-            return dict(koef), "acuan"
+    sumber = sumber or {}
+    e = sumber.get(nama) if nama in sumber else ah.cocok(nama, sumber)
+    if e and e.get("tenaga"):
+        return {_baku(k): v for k, v in e["tenaga"].items()}, e.get("asal", "ahsp")
     return None, None
 
 
