@@ -20,6 +20,18 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+**Fokus saat ini: laporan harian.** Menu Laporan Fisik lain (cek, kurva S, input progres, mingguan/bulanan,
+cetak PDF) ditandai "segera hadir" (kodenya tetap ada). Aturan laporan harian (`scripts/aturan_harian.py`):
+1. Kop (pekerjaan, lokasi, no/tgl/nilai SPK, kontraktor, konsultan) + nama Inspector & Pelaksana dari sheet
+   **Mingguan**; Petugas K3 dari Database. Semua paket memakai `template/TEMPLATE HARIAN.xlsx`.
+2. Volume minggu ini dibagi ke hari kerja berurutan (logika lama).
+3. Jumlah tenaga = koefisien OH/satuan × volume hari itu (dibulatkan ke atas; mandor & kepala tukang min. 1).
+   Koefisien: file AHSP pengguna → koefisien ACUAN bawaan (perkiraan AHSP PUPR, wajib dicek) → minimum
+   1 tukang + 1 pekerja. "Buat template" AHSP kini terisi koefisien acuan untuk dikoreksi.
+4. Cuaca pagi & siang: Cerah.
+5. Alat dari jenis pekerjaan hari itu (penalaran aturan, jumlah mengikuti jumlah tukang/pekerja); opsional
+   ditalar AI lokal (`--alat-ai`), hasil AI divalidasi, aturan bawaan sebagai cadangan.
+
 - **Dashboard** di awal aplikasi (Civil AI Workspace): Laporan Pengawasan, Laporan Fisik; Quantity & RAB dan
   Rekap CAD menyusul. Tombol "◀ Dashboard" di setiap halaman.
 - **Laporan Fisik** (`scripts/laporan_fisik.py`), untuk pembuat maupun pemeriksa laporan fisik:

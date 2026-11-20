@@ -73,8 +73,25 @@ class AI:
         with urllib.request.urlopen(req, timeout=self.timeout) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def tanya(self, prompt):
-        pesan = [{"role": "system", "content": SISTEM}, {"role": "user", "content": prompt}]
+    def siap(self, timeout=5):
+        """Cek cepat: server AI hidup dan model ada. Kembalikan (bool, pesan)."""
+        try:
+            if self.mesin == "ollama":
+                with urllib.request.urlopen(self.url + "/api/tags", timeout=timeout) as r:
+                    ada = [m["name"] for m in json.loads(r.read())["models"]]
+            else:
+                with urllib.request.urlopen(self.url + "/v1/models", timeout=timeout) as r:
+                    ada = [m["id"] for m in json.loads(r.read())["data"]]
+        except Exception as e:
+            self._mati = True
+            return False, f"AI lokal tidak bisa dihubungi ({self.url}): {e}"
+        if self.model and self.model not in ada and f"{self.model}:latest" not in ada:
+            self._mati = True
+            return False, f"Model '{self.model}' belum diunduh (ollama pull {self.model})"
+        return True, "ok"
+
+    def tanya(self, prompt, sistem=None):
+        pesan = [{"role": "system", "content": sistem or SISTEM}, {"role": "user", "content": prompt}]
         if self.mesin == "ollama":
             j = self._post("/api/chat", {"model": self.model, "messages": pesan, "stream": False,
                                          "think": False, "options": {"temperature": 0.3}})

@@ -396,10 +396,11 @@ class JendelaInput(tk.Toplevel):
 
 class JendelaGenerate(tk.Toplevel):
     """Generate laporan harian / mingguan / bulanan / kurva S dari template sheet laporan fisik."""
-    JENIS = (("harian", "Laporan harian", "dari sheet Harian; volume minggu ini dibagi ke hari kerja"),
-             ("mingguan", "Laporan mingguan", "dari sheet Mingguan (blok minggu terpilih)"),
-             ("bulanan", "Laporan bulanan", "dari sheet Bulanan (blok bulan terpilih)"),
-             ("kurva", "Kurva S", "dari sheet jadwal (TS/SC) + grafik realisasi s/d minggu terpilih"))
+    JENIS = (("harian", "Laporan harian", "template harian bawaan; volume minggu ini dibagi ke hari kerja"),
+             ("mingguan", "Laporan mingguan", "segera hadir"),
+             ("bulanan", "Laporan bulanan", "segera hadir"),
+             ("kurva", "Kurva S", "segera hadir"))
+    AKTIF = ("harian",)
 
     def __init__(self, app, arg):
         super().__init__(app)
@@ -413,16 +414,16 @@ class JendelaGenerate(tk.Toplevel):
             row=0, column=0, columnspan=3, sticky="w")
         self.v = {}
         for i, (k, judul, ket) in enumerate(self.JENIS, 1):
-            self.v[k] = tk.BooleanVar(value=k in c.get("jenis", ["harian", "mingguan", "bulanan", "kurva"]))
-            ttk.Checkbutton(f, text=judul, variable=self.v[k]).grid(row=i, column=0, sticky="w")
+            self.v[k] = tk.BooleanVar(value=k in self.AKTIF)
+            ttk.Checkbutton(f, text=judul, variable=self.v[k],
+                            state="normal" if k in self.AKTIF else "disabled").grid(row=i, column=0, sticky="w")
             ttk.Label(f, text=ket, style="Kecil.TLabel").grid(row=i, column=1, columnspan=2, sticky="w", padx=8)
         r = len(self.JENIS) + 1
         ttk.Label(f, text="Periode", font=("Segoe UI", 10, "bold"), foreground="#1F3864").grid(
             row=r, column=0, sticky="w", pady=(10, 0))
         self.v_mg = tk.StringVar(value=c.get("minggu", "terakhir"))
         self.v_bl = tk.StringVar(value=c.get("bulan", "terakhir"))
-        for j, (lbl, var, ket) in enumerate((("Minggu ke-", self.v_mg, "harian, mingguan, kurva S (s/d minggu terakhir)"),
-                                             ("Bulan ke-", self.v_bl, "bulanan"))):
+        for j, (lbl, var, ket) in enumerate((("Minggu ke-", self.v_mg, "minggu laporan fisik yang dibuat hariannya"),)):
             ttk.Label(f, text=lbl).grid(row=r + 1 + j, column=0, sticky="w", pady=2)
             ttk.Combobox(f, textvariable=var, values=["terakhir", "semua"], width=12).grid(
                 row=r + 1 + j, column=1, sticky="w", padx=8)
@@ -460,16 +461,21 @@ class JendelaGenerate(tk.Toplevel):
         ttk.Entry(baris, textvariable=self.v_ahsp, width=48).pack(side="left", fill="x", expand=True)
         ttk.Button(baris, text="Pilih…", command=self.pilih_ahsp).pack(side="left", padx=4)
         ttk.Button(baris, text="Buat template", command=self.buat_ahsp).pack(side="left")
-        ttk.Label(fa, text="Koefisien tenaga & bahan per satuan + alat per pekerjaan. Bahan didatangkan H-1 "
-                           "(bukan hari Minggu / libur). Kosong = tenaga dari data harian asli, bahan tidak diisi.",
+        ttk.Label(fa, text="Opsional. Tanpa file: jumlah tenaga dihitung dari koefisien ACUAN bawaan x volume hari "
+                           "itu. 'Buat template' menulis semua item paket + koefisien acuan untuk dikoreksi. Bila bahan "
+                           "diisi, bahan didatangkan H-1 (bukan hari Minggu / libur).",
                   style="Kecil.TLabel", wraplength=470, justify="left").pack(anchor="w")
+        self.v_alat_ai = tk.BooleanVar(value=c.get("alat_ai", False))
+        model = app.v_model.get().strip() if hasattr(app, "v_model") else ""
+        self.model_ai = model if model and model != TANPA_AI else "qwen3:4b-instruct"
+        ttk.Checkbutton(fa, text=f"Alat ditalar AI lokal ({self.model_ai}); aturan bawaan bila AI mati",
+                        variable=self.v_alat_ai).pack(anchor="w", pady=(6, 0))
         ttk.Label(f, text="Output", font=("Segoe UI", 10, "bold"), foreground="#1F3864").grid(
             row=r + 5, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(f, text="1 file Excel laporan harian per paket (1 halaman per hari)").grid(
+            row=r + 6, column=0, columnspan=3, sticky="w")
         self.v_gabung = tk.StringVar(value=c.get("output", "gabung"))
-        ttk.Radiobutton(f, text="Digabung (1 file, 1 sheet per laporan)", value="gabung",
-                        variable=self.v_gabung).grid(row=r + 6, column=0, columnspan=3, sticky="w")
-        ttk.Radiobutton(f, text="Dipisah (1 file per jenis laporan)", value="pisah",
-                        variable=self.v_gabung).grid(row=r + 7, column=0, columnspan=3, sticky="w")
+        # pilihan digabung/dipisah aktif lagi saat laporan mingguan/bulanan/kurva S dibuka (sekarang hanya harian)
         self.v_pdf = tk.BooleanVar(value=c.get("pdf", True))
         ttk.Checkbutton(f, text="Buat juga PDF (Excel di Windows / LibreOffice)", variable=self.v_pdf).grid(
             row=r + 8, column=0, columnspan=3, sticky="w", pady=(4, 0))
@@ -529,7 +535,8 @@ class JendelaGenerate(tk.Toplevel):
                 return
         self.app.cfg["generate"] = {"jenis": jenis, "minggu": self.v_mg.get().strip(), "bulan": self.v_bl.get().strip(),
                                     "output": self.v_gabung.get(),
-                                    "pdf": self.v_pdf.get(), "ahsp": self.v_ahsp.get().strip()}
+                                    "pdf": self.v_pdf.get(), "ahsp": self.v_ahsp.get().strip(),
+                                    "alat_ai": self.v_alat_ai.get()}
         a = self.arg + ["--generate", ",".join(jenis), "--minggu", self.v_mg.get().strip() or "terakhir",
                         "--bulan", self.v_bl.get().strip() or "terakhir"]
         self.app.cfg["libur"] = self.libur
@@ -541,6 +548,8 @@ class JendelaGenerate(tk.Toplevel):
             a.append("--tanpa-pdf")
         if self.v_ahsp.get().strip() and os.path.exists(self.v_ahsp.get().strip()):
             a += ["--ahsp", self.v_ahsp.get().strip()]
+        if self.v_alat_ai.get():
+            a += ["--alat-ai", "--model", self.model_ai]
         self.destroy()
         self.app.jalankan(a, "Generate laporan fisik")
 
@@ -783,24 +792,24 @@ class App(tk.Tk):
 
         fa = ttk.LabelFrame(f, text="Aksi", padding=8)
         fa.pack(fill="x", padx=10, pady=4)
-        aksi = (("Cek kesalahan", "Bobot, rencana, progres item, realisasi, deviasi, tanggal, sel #REF!", self.fisik_cek),
-                ("Kurva S", "Rencana vs realisasi: PNG + PDF + Excel (grafik bisa diedit)", self.fisik_kurva),
-                ("Input progres mingguan", "Isi volume minggu ini per item ke sheet Mingguan (file dicadangkan dulu)",
-                 self.fisik_input),
-                ("Generate laporan", "Harian, mingguan, bulanan, kurva S dari template sheet laporan fisik; "
-                 "pilih periode, digabung / dipisah", self.fisik_generate),
-                ("Cetak PDF", "Pilih bagian: Cover, RAB, MC-0/100, kurva S, bulanan, mingguan (per minggu), harian",
-                 self.fisik_cetak))
+        # fokus v2: laporan harian; fitur lain menyusul (fungsinya tetap ada, tombol dinonaktifkan)
+        aksi = (("Generate laporan harian", "Volume minggu dibagi ke hari kerja; tenaga dari volume harian; "
+                 "alat sesuai pekerjaan; kop dari sheet Mingguan; cuaca cerah", self.fisik_generate),
+                ("Cek kesalahan", "Bobot, rencana, progres item, realisasi, deviasi, tanggal, sel #REF!", None),
+                ("Kurva S", "Rencana vs realisasi: PNG + PDF + Excel", None),
+                ("Input progres mingguan", "Isi volume minggu ini per item ke sheet Mingguan", None),
+                ("Laporan mingguan / bulanan", "Dari template sheet laporan fisik", None),
+                ("Cetak PDF", "Pilih bagian laporan fisik", None))
         for i, (judul, ket, cmd) in enumerate(aksi):
             b = ttk.Button(fa, text=judul, style="Aksi.TButton", command=cmd or (lambda: None),
                            state="normal" if cmd else "disabled")
             b.grid(row=i // 2, column=(i % 2) * 2, sticky="nsew", padx=4, pady=3)
-            ttk.Label(fa, text=ket + ("" if cmd else "  (tahap berikutnya)"), style="Kecil.TLabel",
+            ttk.Label(fa, text=ket + ("" if cmd else "  (segera hadir)"), style="Kecil.TLabel",
                       wraplength=260, justify="left").grid(row=i // 2, column=(i % 2) * 2 + 1, sticky="w", padx=(2, 12))
             if cmd:
                 self.tombol_fisik.append(b)
         ttk.Button(fa, text="Buka folder output", command=lambda: buka(self.output_fisik())).grid(
-            row=3, column=0, sticky="w", padx=4, pady=(8, 0))
+            row=4, column=0, sticky="w", padx=4, pady=(8, 0))
         for c in (1, 3):
             fa.columnconfigure(c, weight=1)
 

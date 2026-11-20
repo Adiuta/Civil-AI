@@ -21,12 +21,13 @@ import buat_ppt  # noqa: E402,F401
 import laporan_fisik  # noqa: E402,F401
 import generate_fisik  # noqa: E402,F401
 import ahsp  # noqa: E402,F401
+import aturan_harian  # noqa: E402,F401
 
 
 def cek():
     """Uji kelengkapan bundel: semua library penting bisa diimpor & file bawaan ada. Kode keluar 0 = OK."""
     hasil, gagal = [], False
-    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp",
+    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian",
              "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom"]

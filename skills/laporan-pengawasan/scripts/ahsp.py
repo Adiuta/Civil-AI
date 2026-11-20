@@ -11,7 +11,8 @@ File Excel (dibuat dengan buat_template(), nanti diisi lewat form GUI), sheet "A
     E Koefisien         — per 1 satuan item (Tenaga: OH; Bahan: jumlah). Alat: jumlah unit per hari kerja.
 Satu item boleh banyak baris (satu baris per komponen). Pencocokan: kata kunci terpanjang yang
 terkandung di uraian item (tidak peka huruf besar).
-TIDAK ADA koefisien bawaan: angka harus berasal dari AHSP yang berlaku (Permen PUPR / HSPK daerah).
+Template diisi koefisien TENAGA acuan (aturan_harian.KOEF_ACUAN, perkiraan AHSP PUPR) untuk dikoreksi;
+bahan & alat dikosongkan. File ini menimpa koefisien acuan.
 """
 import os
 
@@ -67,12 +68,18 @@ def buat_template(path, item):
     dv = DataValidation(type="list", formula1='"Tenaga,Bahan,Alat"', allow_blank=True)
     ws.add_data_validation(dv)
     sudah = set()
+    import aturan_harian as ar
     for x in item:
-        nama = " ".join(str(x).split())
+        nama, sat = (x if isinstance(x, (tuple, list)) else (x, ""))
+        nama = " ".join(str(nama).split())
         if nama.lower() in sudah:
             continue
         sudah.add(nama.lower())
-        for jenis in ("Tenaga", "Bahan", "Alat"):
+        koef, _ = ar.koefisien(nama, sat)
+        for tn, k in (koef or {"": None}).items():
+            ws.append([nama, "Tenaga", tn or None, "OH" if tn else None, k])
+            dv.add(f"B{ws.max_row}")
+        for jenis in ("Bahan", "Alat"):
             ws.append([nama, jenis, None, None, None])
             dv.add(f"B{ws.max_row}")
     for kol, lb in zip("ABCDE", (60, 10, 28, 10, 12)):
@@ -80,7 +87,8 @@ def buat_template(path, item):
     ws.freeze_panes = "A2"
     pj = wb.create_sheet("Petunjuk")
     for b in (
-        "Isi koefisien dari AHSP yang berlaku (Permen PUPR / HSPK daerah). Aplikasi tidak memakai angka bawaan.",
+        "Koefisien Tenaga sudah diisi angka ACUAN (perkiraan AHSP PUPR, satuan sesuai item). Koreksi sesuai AHSP",
+        "kontrak / HSPK daerah. Item tanpa angka = belum ada acuan, isi sendiri (aplikasi memakai 1 tukang + 1 pekerja).",
         "Kolom A: kata kunci yang ada di uraian pekerjaan. Boleh dipersingkat (mis. 'Beton Cor Mutu 15 Mpa') agar",
         "        berlaku untuk beberapa item sekaligus. Kata kunci terpanjang yang cocok yang dipakai.",
         "Kolom B: Tenaga / Bahan / Alat. Tambahkan baris sebanyak komponen yang perlu (salin kolom A).",

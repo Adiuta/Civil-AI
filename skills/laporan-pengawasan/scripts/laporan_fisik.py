@@ -639,6 +639,9 @@ def main():
     ap.add_argument("--ahsp", default="", help="--generate harian: file AHSP (.xlsx) untuk tenaga, bahan, alat")
     ap.add_argument("--buat-ahsp", default="", metavar="FILE",
                     help="buat template AHSP (.xlsx) berisi daftar item pekerjaan paket terpilih")
+    ap.add_argument("--alat-ai", action="store_true", help="--generate harian: alat ditalar AI lokal (Ollama), "
+                    "aturan bawaan sebagai cadangan")
+    ap.add_argument("--model", default="", help="model AI lokal untuk --alat-ai (default dari ai_lokal)")
     ap.add_argument("--pisah", action="store_true", help="--generate: satu file per laporan (default digabung)")
     ap.add_argument("--tanpa-pdf", action="store_true", help="--generate: hanya Excel, tanpa PDF")
     ap.add_argument("--libur", default="", help="--generate harian: tanggal libur dipisah ';', boleh dengan "
@@ -662,7 +665,7 @@ def main():
             wbv = openpyxl.load_workbook(p["data"], data_only=True)
             for nm in wbv.sheetnames:
                 if nm.strip().upper().startswith("MINGGUAN"):
-                    nama_item += [x["nama"] for x in baca_item_mingguan(wbv[nm])[0]]
+                    nama_item += [(x["nama"], x["satuan"]) for x in baca_item_mingguan(wbv[nm])[0]]
         if os.path.exists(a.buat_ahsp):
             sys.exit(f"File sudah ada, tidak ditimpa: {a.buat_ahsp}")
         ah.buat_template(a.buat_ahsp, nama_item)
@@ -702,9 +705,17 @@ def main():
             salah = [x for x in jenis if x not in ("harian", "mingguan", "bulanan", "kurva")]
             if salah:
                 sys.exit("Jenis tidak dikenal: " + ", ".join(salah) + " (pilihan: harian, mingguan, bulanan, kurva)")
+            ai = None
+            if a.alat_ai and "harian" in jenis:
+                import ai_lokal
+                ai = ai_lokal.AI("ollama", a.model or "qwen3:4b-instruct", timeout=90)
+                ok, pesan = ai.siap()
+                if not ok:
+                    print(f"  * {pesan} — alat memakai aturan bawaan.")
+                    ai = None
             gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
                         gabung=not a.pisah, pdf=not a.tanpa_pdf, libur=gf.baca_libur(a.libur), out_dir=out,
-                        ahsp_path=a.ahsp or None)
+                        ahsp_path=a.ahsp or None, ai=ai)
         if a.cetak:
             bagian = [x.strip().lower() for x in a.cetak.split(",") if x.strip()]
             salah = [x for x in bagian if x not in dict((k, 0) for k, _, _ in BAGIAN_CETAK)]
