@@ -466,17 +466,6 @@ class JendelaGenerate(tk.Toplevel):
                            "AHSP Cipta Karya lain, atau 'Buat template' (terisi analisa hasil telusur) lalu koreksi. "
                            "Bahan didatangkan H-1 (bukan hari Minggu / libur).",
                   style="Kecil.TLabel", wraplength=470, justify="left").pack(anchor="w")
-        br = ttk.Frame(fa)
-        br.pack(fill="x", pady=(6, 0))
-        ttk.Label(br, text="Batas regu per hari:  tukang per jenis").pack(side="left")
-        self.v_mt = tk.IntVar(value=c.get("maks_tukang", 5))
-        ttk.Spinbox(br, from_=1, to=30, textvariable=self.v_mt, width=4).pack(side="left", padx=4)
-        ttk.Label(br, text="pekerja").pack(side="left", padx=(8, 0))
-        self.v_mp = tk.IntVar(value=c.get("maks_pekerja", 8))
-        ttk.Spinbox(br, from_=1, to=60, textvariable=self.v_mp, width=4).pack(side="left", padx=4)
-        ttk.Label(fa, text="Koefisien AHSP dibuat untuk biaya dan sering lebih boros dari produktivitas lapangan; "
-                           "jumlah yang melebihi batas dipotong & dicatat di sheet 'noted'.",
-                  style="Kecil.TLabel", wraplength=470, justify="left").pack(anchor="w")
         self.v_alat_ai = tk.BooleanVar(value=c.get("alat_ai", False))
         model = app.v_model.get().strip() if hasattr(app, "v_model") else ""
         self.model_ai = model if model and model != TANPA_AI else "qwen3:4b-instruct"
@@ -484,7 +473,7 @@ class JendelaGenerate(tk.Toplevel):
                         variable=self.v_alat_ai).pack(anchor="w", pady=(6, 0))
         ttk.Label(f, text="Output", font=("Segoe UI", 10, "bold"), foreground="#1F3864").grid(
             row=r + 5, column=0, sticky="w", pady=(10, 0))
-        ttk.Label(f, text="1 file Excel laporan harian per paket (1 halaman per hari)").grid(
+        ttk.Label(f, text="1 file Excel per paket: 1 sheet per minggu (1 halaman per hari) + sheet noted").grid(
             row=r + 6, column=0, columnspan=3, sticky="w")
         self.v_gabung = tk.StringVar(value=c.get("output", "gabung"))
         # pilihan digabung/dipisah aktif lagi saat laporan mingguan/bulanan/kurva S dibuka (sekarang hanya harian)
@@ -495,13 +484,6 @@ class JendelaGenerate(tk.Toplevel):
                   style="Kecil.TLabel").grid(row=r + 9, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Button(f, text="Generate", style="Aksi.TButton", command=self.mulai).grid(
             row=r + 12, column=2, sticky="e", pady=(10, 0))
-
-    @staticmethod
-    def _angka(var, bawaan):
-        try:
-            return max(1, int(var.get()))
-        except (tk.TclError, ValueError):
-            return bawaan
 
     def _isi_libur(self):
         self.lb_libur.delete(0, "end")
@@ -561,8 +543,7 @@ class JendelaGenerate(tk.Toplevel):
         self.app.cfg["generate"] = {"jenis": jenis, "minggu": self.v_mg.get().strip(), "bulan": self.v_bl.get().strip(),
                                     "output": self.v_gabung.get(),
                                     "pdf": self.v_pdf.get(), "ahsp": self.v_ahsp.get().strip(),
-                                    "alat_ai": self.v_alat_ai.get(), "maks_tukang": self._angka(self.v_mt, 5),
-                                    "maks_pekerja": self._angka(self.v_mp, 8)}
+                                    "alat_ai": self.v_alat_ai.get()}
         a = self.arg + ["--generate", ",".join(jenis), "--minggu", self.v_mg.get().strip() or "terakhir",
                         "--bulan", self.v_bl.get().strip() or "terakhir"]
         self.app.cfg["libur"] = self.libur
@@ -574,7 +555,6 @@ class JendelaGenerate(tk.Toplevel):
             a.append("--tanpa-pdf")
         if self.v_ahsp.get().strip() and os.path.exists(self.v_ahsp.get().strip()):
             a += ["--ahsp", self.v_ahsp.get().strip()]
-        a += ["--maks-tukang", str(self._angka(self.v_mt, 5)), "--maks-pekerja", str(self._angka(self.v_mp, 8))]
         if self.v_alat_ai.get():
             a += ["--alat-ai", "--model", self.model_ai]
         self.destroy()
