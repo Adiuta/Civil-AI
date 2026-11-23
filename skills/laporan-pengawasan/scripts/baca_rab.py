@@ -1,0 +1,349 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Baca file RAB (RAB kontraktor yang berisi sheet analisa sendiri, RAB biasa, atau sheet RAB laporan fisik) dan
+SCAN apakah tiap item sudah punya analisa harga satuan.
+
+Status analisa per item:
+  "analisa"      harga satuan merujuk sheet REKAP ANALISA / sheet analisa di file yang sama (atau mengikuti sel
+                 harga item lain yang merujuk analisa)  -> kode & uraian analisa diambil dari sheet rekap
+  "ahsp"         tidak ada sheet analisa di file, tetapi item tertelusur ke AHSP Cipta Karya bawaan (nama+harga)
+  "tanpa"        harga diketik langsung / tidak tertelusur  -> PERINGATAN KUNING
+  "rusak"        rujukan analisa #REF! / sheet tidak ada     -> PERINGATAN KUNING
+
+Pemakaian CLI:  python baca_rab.py RAB.xlsx [--laporan CEK_RAB.xlsx]
+"""
+import os
+import re
+import sys
+
+import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+RE_REF = re.compile(r"^=\s*\+?\s*(?:'([^']+)'|([A-Za-z0-9_\. ]+))?!?\$?([A-Z]{1,3})\$?(\d+)\s*$")
+RE_SELREF = re.compile(r"^=\s*\+?\s*(?:(?:'([^']+)'|([A-Za-z0-9_\.]+))!)?\$?([A-Z]{1,3})\$?(\d+)\s*$")
+KUNING = "FFF2CC"
+
+
+def _t(v):
+    return " ".join(str(v).split()) if v is not None else ""
+
+
+def _num(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def cari_sheet_rab(wb):
+    """Sheet RAB utama: nama diawali 'RAB' (bukan REKAP/BACKUP), terlihat, punya kepala VOLUME/SAT/HARGA."""
+    calon = []
+    for ws in wb.worksheets:
+        nm = ws.title.strip().upper()
+        if not nm.startswith("RAB") or ws.sheet_state != "visible":
+            continue
+        kepala = _kepala(ws)
+        if kepala:
+            calon.append((ws, kepala))
+    return calon[0] if calon else (None, None)
+
+
+def _kepala(ws):
+    """{'baris', 'no', 'uraian', 'vol', 'sat', 'harga', 'jumlah'} dari baris kepala tabel RAB."""
+    for r in range(1, min(ws.max_row, 40) + 1):
+        teks = {c: _t(ws.cell(r, c).value).upper() for c in range(1, min(ws.max_column, 30) + 1)}
+        if not any("VOLUME" in t for t in teks.values()):
+            continue
+        k = {"baris": r}
+        for c, t in teks.items():
+            if t.startswith("NO") and "no" not in k:
+                k["no"] = c
+            elif ("JENIS PEKERJAAN" in t or "URAIAN" in t or "ITEM PEKERJAAN" in t) and "uraian" not in k:
+                k["uraian"] = c
+            elif "VOLUME" in t and "vol" not in k:
+                k["vol"] = c
+            elif t.startswith("SAT") and "SAT. HARGA" not in t and "SATUAN" != t and "sat" not in k:
+                k["sat"] = c
+            elif ("SAT. HARGA" in t or "HARGA SATUAN" in t or (t == "SATUAN" and "harga" not in k)) \
+                    and "harga" not in k:
+                k["harga"] = c
+            elif ("JML" in t or "JUMLAH" in t) and "jumlah" not in k:
+                k["jumlah"] = c
+        # kepala 2 baris (HARGA / SATUAN di bawahnya)
+        if "harga" not in k:
+            for c in range(1, min(ws.max_column, 30) + 1):
+                t2 = _t(ws.cell(r + 1, c).value).upper()
+                if t2 in ("SATUAN", "SAT. HARGA") or "HARGA" in _t(ws.cell(r - 1, c).value).upper() and \
+                        t2.startswith("SATUAN"):
+                    k["harga"] = c
+                    break
+        if "sat" not in k:
+            for c, t in teks.items():
+                if t.startswith("SAT"):
+                    k["sat"] = c
+                    break
+        if {"uraian", "vol", "harga"} <= set(k):
+            return k
+    return None
+
+
+def _rekap_analisa(wbv, wbf):
+    """{(sheet, baris): (kode, uraian)} untuk sheet rekap analisa (mis. 'REKAP ANA')."""
+    hasil = {}
+    for ws in wbv.worksheets:
+        nm = ws.title.strip().upper()
+        if not (nm.startswith("REKAP ANA") or "REKAP ANALISA" in nm or nm == "DHSP"):
+            continue
+        for r in range(1, ws.max_row + 1):
+            kode, uraian = _t(ws.cell(r, 1).value), _t(ws.cell(r, 2).value)
+            if kode and uraian:
+                hasil[(ws.title, r)] = (kode, uraian)
+    return hasil
+
+
+def baca(path, data_ahsp=None):
+    """Kembalikan dict: {'sheet', 'kepala', 'info': {pekerjaan, lokasi, kegiatan, subkegiatan, program},
+    'baris': [ {jenis, no, uraian, sat, vol, harga, jumlah, status, kode, analisa, ket, vol_ref, r} ],
+    'ada_sheet_analisa', 'ppn', 'backup': nama sheet backup volume}"""
+    wbf = openpyxl.load_workbook(path)
+    wbv = openpyxl.load_workbook(path, data_only=True)
+    wsv, k = cari_sheet_rab(wbv)
+    if wsv is None:
+        raise SystemExit("Sheet RAB (kepala VOLUME / SAT / HARGA) tidak ditemukan di file itu.")
+    wsf = wbf[wsv.title]
+    rekap = _rekap_analisa(wbv, wbf)
+    nama_sheet = {ws.title for ws in wbv.worksheets}
+    sheet_analisa = [n for n in nama_sheet if re.match(r"^\s*\d+(\.\d+)*\.?\s+\S", n) or n.strip().upper().startswith(
+        ("ANALISA", "AHSP"))]
+    ada_analisa = bool(rekap or sheet_analisa)
+    # info kop
+    info = {}
+    for r in range(1, k["baris"]):
+        for c in range(1, 8):
+            lb = _t(wsv.cell(r, c).value).upper().rstrip(":").strip()
+            if not lb:
+                continue
+            val = next((_t(wsv.cell(r, cc).value) for cc in range(c + 1, c + 6)
+                        if _t(wsv.cell(r, cc).value) not in ("", ":")), "")
+            for kunci, awal in (("program", "PROGRAM"), ("kegiatan", "KEGIATAN"), ("subkegiatan", "SUB"),
+                                ("pekerjaan", "PEKERJAAN"), ("lokasi", "LOKASI"), ("tahun", "TAHUN")):
+                if lb.startswith(awal) and kunci not in info and val:
+                    if kunci == "kegiatan" and lb.startswith("SUB"):
+                        continue
+                    info[kunci] = val
+    baris, induk, cache = [], None, {}
+
+    def status_harga(r, dalam=0):
+        """('analisa'|'tanpa'|'rusak', kode, uraian, keterangan) dengan mengikuti rujukan sel."""
+        if (wsf.title, r) in cache:
+            return cache[(wsf.title, r)]
+        f = wsf.cell(r, k["harga"]).value
+        hasil = ("tanpa", "", "", "harga diketik langsung (tanpa analisa)")
+        if isinstance(f, str) and f.startswith("="):
+            if "#REF" in f.upper():
+                hasil = ("rusak", "", "", f"rujukan analisa rusak ({f})")
+            else:
+                m = RE_SELREF.match(f.strip())
+                if m:
+                    sh = m.group(1) or m.group(2)
+                    rr = int(m.group(4))
+                    if not sh or sh == wsf.title:
+                        if dalam < 20 and rr != r:
+                            sub = status_harga(rr, dalam + 1)
+                            hasil = (sub[0], sub[1], sub[2], sub[3] if sub[0] != "analisa" else f"ikut harga baris {rr}")
+                    elif sh not in nama_sheet:
+                        hasil = ("rusak", "", "", f"sheet '{sh}' tidak ada")
+                    elif (sh, rr) in rekap:
+                        kode, ur = rekap[(sh, rr)]
+                        hasil = ("analisa", kode, ur, f"{sh}!{m.group(3)}{rr}")
+                    else:
+                        kode = _t(wbv[sh].cell(rr, 1).value) if sh in wbv.sheetnames else ""
+                        hasil = ("analisa", kode, "", f"{sh}!{m.group(3)}{rr}")
+                elif re.search(r"(REKAP|ANA|'?\d+(\.\d+)*\.? )", f.upper()):
+                    hasil = ("analisa", "", "", f"rumus: {f[:40]}")
+                else:
+                    hasil = ("tanpa", "", "", f"rumus tanpa rujukan analisa ({f[:40]})")
+        cache[(wsf.title, r)] = hasil
+        return hasil
+
+    kol_no = k.get("no", 1)
+    batas = min(x for x in (k.get("sat"), k["vol"]) if x)
+    for r in range(k["baris"] + 1, wsv.max_row + 1):
+        # uraian = teks pertama di antara kolom NO dan kolom SAT/VOLUME; tanda '-' sebelumnya = sub-item
+        ur, strip = "", False
+        for c in range(kol_no + 1, batas):
+            t = _t(wsv.cell(r, c).value)
+            if t == "-":
+                strip = True
+                continue
+            if t and not _num(wsv.cell(r, c).value):
+                ur = t
+                break
+        if strip and ur:
+            ur = "- " + ur
+        no = _t(wsv.cell(r, kol_no).value) or _t(wsv.cell(r, max(1, kol_no - 1)).value)
+        sat = _t(wsv.cell(r, k["sat"]).value) if "sat" in k else ""
+        vol = _num(wsv.cell(r, k["vol"]).value)
+        harga = _num(wsv.cell(r, k["harga"]).value)
+        up = ur.upper()
+        teks_baris = " | ".join(_t(wsv.cell(r, c).value).upper() for c in range(kol_no, min(wsv.max_column, 14) + 1))
+        if re.search(r"(^| \| )(REALISASI|PAJAK|PPN\b|PAGU|SELISIH|TERBILANG|DIBULATKAN|PEMBULATAN|REAL COST)", teks_baris) \
+                and harga is None or re.search(r"(^| \| )(REALISASI|PAJAK \d|PPN \d|PAGU|TERBILANG)", teks_baris):
+            break  # akhir tabel RAB (rekap total di bawahnya bukan item)
+        if not ur:
+            continue
+        if re.match(r"^(TOTAL|JUMLAH|SUB ?TOTAL|REAL COST|PPN|DIBULATKAN|TERBILANG)", up) or \
+                re.match(r"^(TOTAL|JUMLAH)", _t(wsv.cell(r, k["harga"]).value).upper()):
+            continue
+        if re.match(r"^\d+(\.\d+)?$", ur) and r <= k["baris"] + 2:
+            continue  # baris nomor kolom (1 2 3 ...)
+        if not sat and harga is None:
+            kode_no = no.upper()
+            if re.match(r"^[A-Z]{1,4}\.?$", kode_no) or re.match(r"^[IVX]+\.?$", kode_no) or up.startswith(
+                    "PEKERJAAN") and kode_no.count(".") <= 1 and not kode_no[:1].isdigit():
+                jenis = "grup"
+            elif re.match(r"^[A-Z]\.[IVX]+\.[A-Z]\.?$", kode_no) or re.match(r"^[IVX]+\.\d+\.?$", kode_no):
+                jenis = "subgrup"
+            else:
+                jenis = "induk"
+            if jenis == "induk":
+                induk = ur
+            elif jenis in ("grup", "subgrup"):
+                induk = None
+            baris.append({"r": r, "jenis": jenis, "no": no, "uraian": ur, "sat": "", "vol": None, "harga": None,
+                          "status": "", "kode": "", "analisa": "", "ket": ""})
+            continue
+        sub = up.startswith("-") or (induk and not _t(wsv.cell(r, kol_no).value))
+        st, kode, an, ket = status_harga(r)
+        fv = wsf.cell(r, k["vol"]).value
+        vol_ref = None
+        if isinstance(fv, str) and fv.startswith("="):
+            m = RE_SELREF.match(fv.strip())
+            if m and (m.group(1) or m.group(2)):
+                vol_ref = (m.group(1) or m.group(2), f"{m.group(3)}{m.group(4)}")
+        item = {"r": r, "jenis": "subitem" if sub else "item", "no": no, "uraian": ur.lstrip("- ").strip(),
+                "induk": induk if sub else None, "sat": sat, "vol": vol, "harga": harga,
+                "jumlah": _num(wsv.cell(r, k.get("jumlah", k["harga"] + 1)).value), "status": st, "kode": kode,
+                "analisa": an, "ket": ket, "vol_ref": vol_ref}
+        if not sub:
+            induk = None
+        if not ada_analisa and data_ahsp:
+            import ahsp_ck as ck
+            c = ck.telusuri(item["uraian"], sat, harga, data_ahsp)
+            stt = ck.status(c[0] if c else None)
+            if stt != "Tidak ditemukan":
+                a = c[0]["analisa"]
+                item.update(status="ahsp", kode=c[0]["kode"], analisa=a["uraian"], ket=f"AHSP CK 2025 ({stt})")
+            else:
+                item.update(status="tanpa", ket="tidak ada analisa di file & tidak tertelusur ke AHSP")
+        if vol in (None, 0):
+            item["ket"] = (item["ket"] + "; " if item["ket"] else "") + "volume kosong / 0"
+        jml = item["jumlah"]
+        if vol and harga and (jml is None or abs(jml - vol * harga) > max(1.0, 0.001 * vol * harga)):
+            item["jumlah_beda"] = True
+            item["ket"] = (item["ket"] + "; " if item["ket"] else "") + (
+                "jumlah harga KOSONG di RAB asli (tidak ikut total)" if not jml else
+                f"jumlah harga di RAB asli ({jml:,.0f}) ≠ volume × harga ({vol * harga:,.0f})")
+        baris.append(item)
+    # PPN dari sheet rekap
+    ppn = None
+    for ws in wbv.worksheets:
+        if ws.title.strip().upper().startswith("REKAP") and "ANA" not in ws.title.upper():
+            for row in ws.iter_rows(values_only=True):
+                for v in row:
+                    m = re.search(r"PPN\s*(\d+(?:[.,]\d+)?)\s*%", _t(v).upper())
+                    if m:
+                        ppn = float(m.group(1).replace(",", ".")) / 100
+                        break
+                if ppn:
+                    break
+    backup = next((ws.title for ws in wbv.worksheets if ws.title.strip().upper().startswith(("BACKUP", "BACK UP"))),
+                  None)
+    return {"path": path, "sheet": wsv.title, "kepala": k, "info": info, "baris": baris,
+            "ada_sheet_analisa": ada_analisa, "ppn": ppn, "backup": backup}
+
+
+def item_saja(rab):
+    return [b for b in rab["baris"] if b["jenis"] in ("item", "subitem")]
+
+
+def perlu_peringatan(b):
+    return b["jenis"] in ("item", "subitem") and (b["status"] in ("tanpa", "rusak") or b.get("jumlah_beda"))
+
+
+def ringkas(rab):
+    it = item_saja(rab)
+    hit = {}
+    for b in it:
+        hit[b["status"]] = hit.get(b["status"], 0) + 1
+    return len(it), hit, [b for b in it if perlu_peringatan(b)]
+
+
+def tulis_laporan(rab, path):
+    """Excel hasil scan: semua baris RAB, item tanpa analisa / rujukan rusak diberi warna KUNING."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Cek RAB"
+    n, hit, kuning = ringkas(rab)
+    ws["A1"] = f"CEK ANALISA RAB — {os.path.basename(rab['path'])} (sheet '{rab['sheet']}')"
+    ws["A1"].font = Font(bold=True, size=13)
+    it = item_saja(rab)
+    tot_file = sum(b["jumlah"] or 0 for b in it)
+    tot_hit = sum((b["vol"] or 0) * (b["harga"] or 0) for b in it)
+    ws["A2"] = (f"{n} item: " + ", ".join(f"{k} {v}" for k, v in sorted(hit.items())) +
+                f".  Baris KUNING = belum ada analisa, rujukan analisa rusak, atau jumlah harga tidak sesuai "
+                f"({len(kuning)} item).")
+    ws["A3"] = (f"Total jumlah harga di RAB asli: {tot_file:,.2f}   |   total volume × harga: {tot_hit:,.2f}" +
+                ("   ← BEDA, cek baris kuning" if abs(tot_file - tot_hit) > 1 else ""))
+    kepala = ["Baris", "No", "Uraian pekerjaan", "Sat", "Volume", "Harga satuan", "Status analisa", "Kode analisa",
+              "Uraian analisa", "Keterangan"]
+    for c, h in enumerate(kepala, 1):
+        x = ws.cell(4, c, h)
+        x.font, x.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F3864")
+        x.alignment = Alignment(horizontal="center", wrap_text=True)
+    garis = Side(style="thin", color="BFBFBF")
+    label = {"analisa": "Ada analisa", "ahsp": "AHSP bawaan", "tanpa": "BELUM ADA", "rusak": "RUJUKAN RUSAK"}
+    r = 4
+    for b in rab["baris"]:
+        r += 1
+        isi = [b["r"], b["no"], b["uraian"] if b["jenis"] != "subitem" else "   - " + b["uraian"], b["sat"],
+               b["vol"], b["harga"], label.get(b["status"], ""), b["kode"], b["analisa"], b["ket"]]
+        for c, v in enumerate(isi, 1):
+            x = ws.cell(r, c, v)
+            x.border = Border(left=garis, right=garis, top=garis, bottom=garis)
+            x.alignment = Alignment(vertical="top", wrap_text=c in (3, 9, 10))
+            if c in (5, 6):
+                x.number_format = "#,##0.00"
+            if b["jenis"] in ("grup", "subgrup", "induk"):
+                x.font = Font(bold=True)
+        if perlu_peringatan(b):
+            for c in range(1, len(kepala) + 1):
+                ws.cell(r, c).fill = PatternFill("solid", fgColor=KUNING)
+    for kol, lb in zip("ABCDEFGHIJ", (6, 9, 55, 6, 10, 14, 15, 14, 50, 45)):
+        ws.column_dimensions[kol].width = lb
+    ws.freeze_panes = "C5"
+    ws.cell(4, 1).value = "Baris"
+    wb.save(path)
+    return path
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="Baca & scan analisa RAB")
+    ap.add_argument("rab")
+    ap.add_argument("--laporan", default="")
+    a = ap.parse_args()
+    data = None
+    rab = baca(a.rab)
+    if not rab["ada_sheet_analisa"]:
+        import ahsp_ck as ck
+        here = os.path.dirname(os.path.abspath(__file__))
+        data = ck.muat(os.path.join(here, "..", "template", "ahsp_ck_2025.json"))
+        rab = baca(a.rab, data)
+    n, hit, kuning = ringkas(rab)
+    print(f"Sheet RAB: {rab['sheet']}  | info: {rab['info']}  | PPN: {rab['ppn']}  | backup: {rab['backup']}")
+    print(f"{n} item: {hit}")
+    for b in kuning:
+        print(f"  KUNING baris {b['r']}: {b['uraian'][:60]} ({b['sat']}) — {b['ket']}")
+    if a.laporan:
+        tulis_laporan(rab, a.laporan)
+        print(f"Selesai: {a.laporan}")
+    sys.exit(0)

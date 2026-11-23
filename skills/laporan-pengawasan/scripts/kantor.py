@@ -1,0 +1,504 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Penghubung ke program spreadsheet untuk mengisi template laporan fisik TANPA merusak rumus, grafik, gambar:
+  - Windows + Microsoft Excel  : COM (pywin32)            -> KantorExcel
+  - LibreOffice (Linux/Windows): UNO (soffice --headless) -> KantorLibre
+Semua alamat 1-based (baris, kolom) seperti Excel. Rumus ditulis dalam sintaks Excel (koma, 'Sheet'!A1);
+KantorLibre mengubahnya ke sintaks UNO.
+
+    with buka("template.xlsx") as k:      # memilih Excel bila ada, kalau tidak LibreOffice
+        k.sisip_baris("RAB ", 17, 5)
+        k.tulis("RAB ", 16, 3, "Pasang papan nama")
+        k.simpan("hasil.xlsx")
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+IS_WIN = sys.platform.startswith("win")
+
+
+class GagalKantor(Exception):
+    pass
+
+
+def buka(path, mesin=None):
+    """mesin: 'excel', 'libre', atau None (otomatis: Excel di Windows bila tersedia, lalu LibreOffice)."""
+    urutan = [mesin] if mesin else (["excel", "libre"] if IS_WIN else ["libre"])
+    galat = []
+    for m in urutan:
+        try:
+            return (KantorExcel if m == "excel" else KantorLibre)(path)
+        except Exception as e:  # noqa: BLE001
+            galat.append(f"{m}: {e}")
+    raise GagalKantor("Tidak bisa membuka Excel maupun LibreOffice untuk mengisi template.\n" + "\n".join(galat))
+
+
+# ======================================================================= Excel (COM)
+class KantorExcel:
+    nama = "Microsoft Excel"
+
+    def __init__(self, path):
+        import win32com.client as wc
+        self.xl = wc.DispatchEx("Excel.Application")
+        self.xl.Visible = False
+        self.xl.DisplayAlerts = False
+        self.xl.ScreenUpdating = False
+        try:
+            self.xl.Calculation = -4135  # manual selama mengisi (lebih cepat)
+        except Exception:
+            pass
+        self.wb = self.xl.Workbooks.Open(os.path.abspath(path), UpdateLinks=0)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.tutup()
+
+    def _sh(self, nama):
+        return self.wb.Worksheets(nama)
+
+    def sheets(self):
+        return [self.wb.Worksheets(i).Name for i in range(1, self.wb.Worksheets.Count + 1)]
+
+    def sisip_baris(self, sh, r, n):
+        if n > 0:
+            self._sh(sh).Rows(f"{r}:{r + n - 1}").Insert()
+
+    def hapus_baris(self, sh, r, n):
+        if n > 0:
+            self._sh(sh).Rows(f"{r}:{r + n - 1}").Delete()
+
+    def salin_baris(self, sh_src, r_src, sh_dst, r_dst, n=1):
+        self._sh(sh_src).Rows(f"{r_src}:{r_src + n - 1}").Copy(self._sh(sh_dst).Rows(f"{r_dst}:{r_dst + n - 1}"))
+
+    def tulis(self, sh, r, c, v):
+        cell = self._sh(sh).Cells(r, c)
+        if v is None:
+            cell.ClearContents()
+        elif isinstance(v, str) and v.startswith("="):
+            cell.Formula = v
+        else:
+            cell.Value = v
+
+    def baca(self, sh, r, c):
+        return self._sh(sh).Cells(r, c).Value
+
+    def baca_blok(self, sh, r1, c1, r2, c2):
+        v = self._sh(sh).Range(self._sh(sh).Cells(r1, c1), self._sh(sh).Cells(r2, c2)).Value
+        if not isinstance(v, tuple):
+            v = ((v,),)
+        return [list(x) for x in v]
+
+    def tulis_baris(self, sh, r, c1, nilai):
+        """Tulis nilai/rumus berurutan mulai kolom c1 (None = kosongkan)."""
+        rng = self._sh(sh).Range(self._sh(sh).Cells(r, c1), self._sh(sh).Cells(r, c1 + len(nilai) - 1))
+        rng.Formula = [["" if v is None else (v if isinstance(v, str) else v) for v in nilai]]
+
+    def kosongkan(self, sh, r1, c1, r2, c2):
+        self._sh(sh).Range(self._sh(sh).Cells(r1, c1), self._sh(sh).Cells(r2, c2)).ClearContents()
+
+    def rumus(self, sh, r, c):
+        return self._sh(sh).Cells(r, c).Formula
+
+    def warnai(self, sh, r, c1, c2, rgb_hex):
+        rgb = int(rgb_hex[4:6] + rgb_hex[2:4] + rgb_hex[0:2], 16)  # BGR
+        self._sh(sh).Range(self._sh(sh).Cells(r, c1), self._sh(sh).Cells(r, c2)).Interior.Color = rgb
+
+    def muat_lebar(self, sh):
+        """Cetak: muat 1 halaman selebar kertas (tinggi bebas)."""
+        ps = self._sh(sh).PageSetup
+        ps.Zoom = False
+        ps.FitToPagesWide = 1
+        ps.FitToPagesTall = False
+
+    def tambah_sheet(self, nama, sebelum=None):
+        ws = self.wb.Worksheets.Add(Before=self._sh(sebelum)) if sebelum else \
+            self.wb.Worksheets.Add(After=self.wb.Worksheets(self.wb.Worksheets.Count))
+        ws.Name = nama
+
+    def hapus_sheet(self, nama):
+        self._sh(nama).Delete()
+
+    def impor_sheet(self, path, nama_src, nama_dst, sebelum=None):
+        wb2 = self.xl.Workbooks.Open(os.path.abspath(path), UpdateLinks=0, ReadOnly=True)
+        try:
+            src = wb2.Worksheets(nama_src)
+            if sebelum:
+                src.Copy(Before=self._sh(sebelum))
+            else:
+                src.Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
+            ws = self.xl.ActiveSheet
+            ws.Name = nama_dst
+            ws.Visible = -1
+        finally:
+            wb2.Close(False)
+        links = self.wb.LinkSources(1) or ()
+        for ln in links:  # rujukan ke file RAB asli -> nilai
+            try:
+                self.wb.BreakLink(ln, 1)
+            except Exception:
+                pass
+
+    def gambar(self, sh):
+        """[(indeks, kiri, atas, lebar, tinggi)] dalam point."""
+        hasil = []
+        shp = self._sh(sh).Shapes
+        for i in range(1, shp.Count + 1):
+            s = shp.Item(i)
+            if s.Type in (13, 11):  # msoPicture / msoLinkedPicture
+                hasil.append((i, s.Left, s.Top, s.Width, s.Height))
+        return hasil
+
+    def ganti_gambar(self, sh, cocok, path_baru):
+        """cocok(lebar, tinggi) -> bool (point). path_baru None = hapus gambar."""
+        shp = self._sh(sh).Shapes
+        target = []
+        for i in range(1, shp.Count + 1):
+            s = shp.Item(i)
+            if s.Type in (13, 11) and cocok(s.Width, s.Height):
+                target.append(s.Name)
+        for nm in target:
+            s = shp.Item(nm)
+            kiri, atas, lebar, tinggi = s.Left, s.Top, s.Width, s.Height
+            s.Delete()
+            if path_baru:
+                shp.AddPicture(os.path.abspath(path_baru), False, True, kiri, atas, lebar, tinggi)
+        return len(target)
+
+    def hitung(self):
+        try:
+            self.xl.Calculation = -4105
+        except Exception:
+            pass
+        self.xl.CalculateFull()
+
+    def simpan(self, path):
+        self.hitung()
+        path = os.path.abspath(path)
+        if os.path.normcase(path) == os.path.normcase(os.path.abspath(self.wb.FullName)):
+            self.wb.Save()
+            return
+        if os.path.exists(path):
+            os.remove(path)
+        self.wb.SaveAs(path, FileFormat=51)
+
+    def tutup(self):
+        try:
+            self.wb.Close(False)
+        except Exception:
+            pass
+        try:
+            self.xl.Quit()
+        except Exception:
+            pass
+
+
+# ======================================================================= LibreOffice (UNO)
+def _cari_soffice():
+    for p in ("soffice", "libreoffice"):
+        if shutil.which(p):
+            return shutil.which(p)
+    for p in (r"C:\Program Files\LibreOffice\program\soffice.exe",
+              r"C:\Program Files (x86)\LibreOffice\program\soffice.exe"):
+        if os.path.exists(p):
+            return p
+    return None
+
+
+RE_SHEETREF = re.compile(r"(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_\.]*))!(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)")
+
+
+def ke_uno(f):
+    """Rumus sintaks Excel -> sintaks API LibreOffice ('S'!A1 -> $'S'.A1, koma -> titik koma di luar teks)."""
+    teks = []
+    # pisahkan teks dalam kutip ganda agar tidak diubah
+    potong = re.split(r'("(?:[^"]|"")*")', f)
+    for k, bag in enumerate(potong):
+        if k % 2 == 1:
+            teks.append(bag)
+            continue
+
+        def ganti(m):
+            nama = m.group(1) if m.group(1) is not None else m.group(2)
+            ref = m.group(3)
+            if ":" in ref:
+                a, b = ref.split(":")
+                return f"$'{nama}'.{a}:{b}"
+            return f"$'{nama}'.{ref}"
+        bag = RE_SHEETREF.sub(ganti, bag)
+        bag = bag.replace(",", ";")
+        teks.append(bag)
+    return "".join(teks)
+
+
+class KantorLibre:
+    nama = "LibreOffice"
+
+    def __init__(self, path):
+        exe = _cari_soffice()
+        if not exe:
+            raise GagalKantor("LibreOffice (soffice) tidak ditemukan")
+        self._profil = tempfile.mkdtemp(prefix="lo_kantor_")
+        port = 2100 + (os.getpid() % 500)
+        self.proc = subprocess.Popen(
+            [exe, "--headless", "--invisible", "--nologo", "--norestore", "--nodefault",
+             f"--accept=socket,host=127.0.0.1,port={port};urp;",
+             "-env:UserInstallation=" + _url(self._profil)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        import uno as _uno
+        ctx = _uno.getComponentContext()
+        res = ctx.ServiceManager.createInstanceWithContext("com.sun.star.bridge.UnoUrlResolver", ctx)
+        rc = None
+        for _ in range(120):
+            try:
+                rc = res.resolve(f"uno:socket,host=127.0.0.1,port={port};urp;StarOffice.ComponentContext")
+                break
+            except Exception:
+                time.sleep(0.5)
+        if rc is None:
+            self.proc.kill()
+            raise GagalKantor("LibreOffice tidak merespons")
+        self.ctx = rc
+        self.desk = rc.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", rc)
+        self.doc = self._load(path)
+        if self.doc is None:
+            self.tutup()
+            raise GagalKantor(f"Gagal membuka {path}")
+        try:  # jangan hitung ulang setiap sel diubah (sangat lambat untuk workbook besar)
+            self.doc.enableAutomaticCalculation(False)
+            self.doc.lockControllers()
+            self.doc.addActionLock()
+        except Exception:
+            pass
+        self._lain = []
+
+    def _pv(self, n, v):
+        from com.sun.star.beans import PropertyValue
+        p = PropertyValue()
+        p.Name, p.Value = n, v
+        return p
+
+    def _load(self, path):
+        kunci = os.path.join(os.path.dirname(os.path.abspath(path)), ".~lock." + os.path.basename(path) + "#")
+        if os.path.exists(kunci):  # sisa proses yang terhenti
+            try:
+                os.remove(kunci)
+            except OSError:
+                pass
+        return self.desk.loadComponentFromURL(_url(os.path.abspath(path)), "_blank", 0,
+                                              (self._pv("Hidden", True), self._pv("UpdateDocMode", 0),
+                                               self._pv("MacroExecutionMode", 0)))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.tutup()
+
+    def _sh(self, nama):
+        return self.doc.Sheets.getByName(nama)
+
+    def sheets(self):
+        return list(self.doc.Sheets.ElementNames)
+
+    def sisip_baris(self, sh, r, n):
+        if n > 0:
+            self._sh(sh).Rows.insertByIndex(r - 1, n)
+
+    def hapus_baris(self, sh, r, n):
+        if n > 0:
+            self._sh(sh).Rows.removeByIndex(r - 1, n)
+
+    def salin_baris(self, sh_src, r_src, sh_dst, r_dst, n=1):
+        src = self._sh(sh_src).getCellRangeByName(f"A{r_src}:AMJ{r_src + n - 1}").getRangeAddress()
+        dst = self._sh(sh_dst).getCellByPosition(0, r_dst - 1).getCellAddress()
+        self._sh(sh_dst).copyRange(dst, src)
+        # tinggi baris ikut
+        for i in range(n):
+            self._sh(sh_dst).Rows.getByIndex(r_dst - 1 + i).Height = \
+                self._sh(sh_src).Rows.getByIndex(r_src - 1 + i).Height
+
+    def tulis(self, sh, r, c, v):
+        cell = self._sh(sh).getCellByPosition(c - 1, r - 1)
+        if v is None:
+            cell.clearContents(1 | 2 | 4 | 16)  # VALUE, DATETIME, STRING, FORMULA
+        elif isinstance(v, str) and v.startswith("="):
+            cell.setFormula(ke_uno(v))
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            cell.setValue(v)
+        elif hasattr(v, "year"):
+            import datetime as dt
+            serial = (dt.datetime(v.year, v.month, v.day) - dt.datetime(1899, 12, 30)).days
+            cell.setValue(serial)
+        else:
+            cell.setString(str(v))
+
+    def baca(self, sh, r, c):
+        cell = self._sh(sh).getCellByPosition(c - 1, r - 1)
+        from com.sun.star.table.CellContentType import TEXT, EMPTY
+        t = cell.getType()
+        if t == EMPTY:
+            return None
+        if t == TEXT:
+            return cell.getString()
+        return cell.getValue() if not cell.getFormula().startswith("=") or cell.getError() == 0 else None
+
+    def rumus(self, sh, r, c):
+        return self._sh(sh).getCellByPosition(c - 1, r - 1).getFormula()
+
+    def baca_blok(self, sh, r1, c1, r2, c2):
+        data = self._sh(sh).getCellRangeByPosition(c1 - 1, r1 - 1, c2 - 1, r2 - 1).getDataArray()
+        return [[(None if v == "" else v) for v in baris] for baris in data]
+
+    def tulis_baris(self, sh, r, c1, nilai):
+        """Tulis nilai/rumus berurutan mulai kolom c1 (None = kosongkan) dalam satu panggilan."""
+        isi = []
+        for v in nilai:
+            if v is None:
+                isi.append("")
+            elif isinstance(v, str) and v.startswith("="):
+                isi.append(ke_uno(v))
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                isi.append(repr(float(v)) if not float(v).is_integer() else str(int(v)))
+            elif hasattr(v, "year"):
+                import datetime as dt
+                isi.append(str((dt.datetime(v.year, v.month, v.day) - dt.datetime(1899, 12, 30)).days))
+            else:
+                t = str(v)
+                isi.append("'" + t if _angka(t) or t.startswith("=") else t)
+        rng = self._sh(sh).getCellRangeByPosition(c1 - 1, r - 1, c1 - 1 + len(isi) - 1, r - 1)
+        rng.setFormulaArray((tuple(isi),))
+
+    def kosongkan(self, sh, r1, c1, r2, c2):
+        self._sh(sh).getCellRangeByPosition(c1 - 1, r1 - 1, c2 - 1, r2 - 1).clearContents(1 | 2 | 4 | 16)
+
+    def warnai(self, sh, r, c1, c2, rgb_hex):
+        rng = self._sh(sh).getCellRangeByPosition(c1 - 1, r - 1, c2 - 1, r - 1)
+        rng.CellBackColor = int(rgb_hex, 16)
+
+    def muat_lebar(self, sh):
+        gaya = self.doc.StyleFamilies.getByName("PageStyles").getByName(self._sh(sh).PageStyle)
+        gaya.ScaleToPagesX = 1
+        gaya.ScaleToPagesY = 0
+
+    def tambah_sheet(self, nama, sebelum=None):
+        idx = self.sheets().index(sebelum) if sebelum else len(self.sheets())
+        self.doc.Sheets.insertNewByName(nama, idx)
+
+    def hapus_sheet(self, nama):
+        self.doc.Sheets.removeByName(nama)
+
+    def impor_sheet(self, path, nama_src, nama_dst, sebelum=None):
+        src = self._load(path)
+        if src is None:
+            raise GagalKantor(f"Gagal membuka {path}")
+        try:
+            idx = self.sheets().index(sebelum) if sebelum else len(self.sheets())
+            self.doc.Sheets.importSheet(src, nama_src, idx)
+            nm = self.sheets()[idx]
+            if nm != nama_dst:
+                self._sh(nm).Name = nama_dst
+            self._sh(nama_dst).IsVisible = True
+        finally:
+            src.close(True)
+        # rumus yang merujuk file lain / sheet yang tidak ikut -> nilai
+        sh = self._sh(nama_dst)
+        cur = sh.createCursor()
+        cur.gotoEndOfUsedArea(False)
+        nr, nc = cur.RangeAddress.EndRow + 1, cur.RangeAddress.EndColumn + 1
+        data = sh.getCellRangeByPosition(0, 0, nc - 1, nr - 1).getFormulaArray()
+        for r, baris in enumerate(data):
+            for c, f in enumerate(baris):
+                if isinstance(f, str) and f.startswith("=") and ("'file:" in f or "#REF" in f.upper()
+                                                                  or re.search(r"\$'[^']+'\.", f)):
+                    cell = sh.getCellByPosition(c, r)
+                    if cell.getType().value == "TEXT" or (cell.getError() == 0 and cell.getString()
+                                                          and not _angka(cell.getString())):
+                        cell.setString(cell.getString())
+                    else:
+                        cell.setValue(cell.getValue() if cell.getError() == 0 else 0)
+        try:
+            for nm in list(self.doc.SheetLinks.ElementNames):
+                self.doc.SheetLinks.removeByName(nm)
+        except Exception:
+            pass
+
+    def gambar(self, sh):
+        dp = self._sh(sh).DrawPage
+        hasil = []
+        for i in range(dp.Count):
+            s = dp.getByIndex(i)
+            if s.ShapeType == "com.sun.star.drawing.GraphicObjectShape":
+                p, z = s.Position, s.Size
+                hasil.append((i, p.X / 35.278, p.Y / 35.278, z.Width / 35.278, z.Height / 35.278))
+        return hasil
+
+    def ganti_gambar(self, sh, cocok, path_baru):
+        dp = self._sh(sh).DrawPage
+        target = []
+        for i in range(dp.Count):
+            s = dp.getByIndex(i)
+            if s.ShapeType == "com.sun.star.drawing.GraphicObjectShape":
+                z = s.Size
+                if cocok(z.Width / 35.278, z.Height / 35.278):
+                    target.append(s)
+        if path_baru:
+            gp = self.ctx.ServiceManager.createInstanceWithContext("com.sun.star.graphic.GraphicProvider", self.ctx)
+            g = gp.queryGraphic((self._pv("URL", _url(os.path.abspath(path_baru))),))
+            for s in target:
+                s.Graphic = g
+        else:
+            for s in target:
+                dp.remove(s)
+        return len(target)
+
+    def hitung(self):
+        self.doc.calculateAll()
+
+    def simpan(self, path):
+        try:
+            self.doc.removeActionLock()
+            self.doc.unlockControllers()
+            self.doc.enableAutomaticCalculation(True)
+        except Exception:
+            pass
+        self.hitung()
+        self.doc.storeToURL(_url(os.path.abspath(path)), (self._pv("FilterName", "Calc MS Excel 2007 XML"),))
+
+    def tutup(self):
+        try:
+            self.doc.close(True)
+        except Exception:
+            pass
+        try:
+            self.desk.terminate()
+        except Exception:
+            pass
+        try:
+            self.proc.wait(timeout=20)
+        except Exception:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+        shutil.rmtree(getattr(self, "_profil", ""), ignore_errors=True)
+
+
+def _angka(s):
+    try:
+        float(str(s).replace(",", "."))
+        return True
+    except ValueError:
+        return False
+
+
+def _url(path):
+    import uno
+    return uno.systemPathToFileUrl(path)

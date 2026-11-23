@@ -23,12 +23,16 @@ import generate_fisik  # noqa: E402,F401
 import ahsp  # noqa: E402,F401
 import aturan_harian  # noqa: E402,F401
 import ahsp_ck  # noqa: E402,F401
+import baca_rab  # noqa: E402,F401
+import kantor  # noqa: E402,F401
+import bersihkan_xlsx  # noqa: E402,F401
+import laporan_lengkap  # noqa: E402,F401
 
 
 def cek():
     """Uji kelengkapan bundel: semua library penting bisa diimpor & file bawaan ada. Kode keluar 0 = OK."""
     hasil, gagal = [], False
-    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck",
+    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap",
              "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom"]
@@ -41,6 +45,7 @@ def cek():
             gagal = True
     for f in ("template/TEMPLATE COVER.docx", "template/TEMPLATE LAPORAN AKHIR.docx", "template/Laporan Pengawasan.xlsm",
               "template/TEMPLATE HARIAN.xlsx", "template/ahsp_ck_2025.json",
+              "template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx",
               "src/logo_perusahaan.png", "konfigurasi_laporan.json"):
         ada = os.path.exists(os.path.join(buat_laporan.SKILL_DIR, f))
         hasil.append(f"{'OK   ' if ada else 'GAGAL'} {f}")

@@ -1,0 +1,470 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Laporan fisik LENGKAP dari template (salinan laporan fisik Bebandem: Checklist, Database, COVER, RAB, BACKUP MC-0,
+MC-0, BACKUP MC-100, MC-100, TS, Real Pel, Bulanan, Mingguan, Harian).
+
+Tahap 1 (sekarang): proyek baru dari file RAB ->
+  Database (data kontrak dari form), COVER (kop OPD, logo, nama kegiatan), RAB (struktur & harga dari file RAB,
+  item tanpa analisa ditandai kuning), BACKUP MC-0 (sheet backup volume dari file RAB bila ada), MC-0.
+  Baris disisipkan di template (rumus ikut bergeser) lewat Excel (Windows) atau LibreOffice (kantor.py).
+Tahap 2-4 (menyusul): TS & jadwal, MC-100, Real Pel, Mingguan, Bulanan, Harian; addendum (CCO); perbarui laporan
+lama.
+
+CLI:
+  python laporan_lengkap.py --rab RAB.xlsx --output HASIL.xlsx [--data data.json] [--bagian rab,mc0,...]
+"""
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import sys
+
+import openpyxl
+from openpyxl.formula.translate import Translator
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILL_DIR = (getattr(sys, "_MEIPASS", "") if getattr(sys, "frozen", False) else os.path.dirname(HERE))
+TEMPLATE = os.path.join(SKILL_DIR, "template", "TEMPLATE LAPORAN FISIK LENGKAP.xlsx")
+
+ROMAWI = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI",
+          "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV"]
+
+# bagian laporan -> sheet template. aktif = sudah bisa dibuat di tahap ini
+BAGIAN = (
+    ("cover", "Cover", ["COVER"], True),
+    ("checklist", "Checklist kelengkapan", ["Checklist Kelengkapan"], True),
+    ("database", "Database (data kontrak)", ["Database"], True),
+    ("rab", "RAB", ["RAB "], True),
+    ("backup0", "Backup MC-0", ["BACKUP MC-0"], True),
+    ("mc0", "MC-0", ["MC O"], True),
+    ("backup100", "Backup MC-100", ["BACKUP MC-100"], False),
+    ("mc100", "MC-100", ["MC 100"], False),
+    ("ts", "Time schedule (kurva S rencana)", ["TS"], False),
+    ("realpel", "Realisasi pelaksanaan", ["Real Pel"], False),
+    ("bulanan", "Laporan bulanan", ["Bulanan ppk lama", " ppk new"], False),
+    ("mingguan", "Laporan mingguan", ["Mingguan"], False),
+    ("harian", "Laporan harian", ["Harian"], False),
+)
+WAJIB = {"database"}  # sheet lain merujuk Database (nama range), selalu ikut
+
+# label baris sheet Database (kolom B) -> kunci data form
+DB_LABEL = (("KEGIATAN", "kegiatan"), ("SUB KEGIATAN", "subkegiatan"), ("PEKERJAAN", "pekerjaan"),
+            ("LOKASI", "lokasi"), ("NO. SPK", "nospk"), ("TANGGAL SPK", "tglspk"), ("NILAI SPK", "nilaispk"),
+            ("NO. SPMK", "nospmk"), ("TANGGAL SPMK", "tglspmk"), ("WAKTU PELAKSANAAN", "waktu"),
+            ("TAHUN ANGGARAN", "tahun"), ("PENYEDIA/ KONTRAKTOR", "kontraktor"), ("PELAKSANA", "pelaksana"),
+            ("K3", "k3"), ("KONSULTAN PENGAWAS", "konsultan"), ("TEAM LEADER", "teamleader"),
+            ("INSPECTOR", "inspector"), ("PPK", "ppk"), ("NIP PPK", "nipppk"), ("PPTK", "pptk"),
+            ("NIP PPTK", "nippptk"))
+DATA_KOSONG = {k: "" for _, k in DB_LABEL}
+DATA_KOSONG.update({"dirkontraktor": "", "dirkonsultan": "", "opd1": "", "opd2": "", "opd3": "",
+                    "pemda": "", "dinas1": "", "dinas2": "", "alamat": "", "pagu": None})
+
+
+def _t(v):
+    return " ".join(str(v).split()) if v is not None else ""
+
+
+# ----------------------------------------------------------------- pola template (dibaca dengan openpyxl)
+def pola_template(path=TEMPLATE):
+    wf = openpyxl.load_workbook(path)
+    wv = openpyxl.load_workbook(path, data_only=True)
+    rab, mc = wv["RAB "], wv["MC O"]
+    # blok RAB: dari baris sesudah nomor kolom (1 2 3 ...) sampai sebelum REAL COST
+    awal = next(r for r in range(1, 40) if _t(rab.cell(r, 2).value) == "1" and _t(rab.cell(r, 4).value) == "2") + 1
+    akhir = next(r for r in range(awal, rab.max_row + 1) if _t(rab.cell(r, 6).value).upper().startswith("REAL COST")) - 1
+    pola = {}
+    for r in range(awal, akhir + 1):
+        b, c, d, f, g = (_t(rab.cell(r, k).value) for k in (2, 3, 4, 6, 7))
+        if f.upper().startswith("JUMLAH"):
+            pola.setdefault("jumlah", r)
+        elif re.fullmatch(r"[IVX]+", b) and c and not g:
+            pola.setdefault("grup", r)
+        elif re.fullmatch(r"[IVX]+\.\d+", b) and c and not g:
+            pola.setdefault("subgrup", r)
+        elif c == "-" and d and g:
+            pola.setdefault("subitem", r)
+        elif b and c and g:
+            pola.setdefault("item", r)
+        elif b and c and not g:
+            pola.setdefault("induk", r)
+        elif not any((b, c, d, f, g)):
+            pola.setdefault("kosong", r)
+    # MC-0: baris yang merujuk 'RAB '!B<awal>
+    mc_f = wf["MC O"]
+    off = None
+    for r in range(1, 60):
+        f = mc_f.cell(r, 2).value
+        if isinstance(f, str) and re.fullmatch(rf"='RAB '!B{awal}", f.replace("$", "")):
+            off = r - awal
+            break
+    mc_akhir = next(r for r in range(awal + off, mc.max_row + 1)
+                    if _t(mc.cell(r, 6).value).upper().startswith("REAL COST")) - 1
+    tot_rab = akhir + 1
+    db = {}
+    ws = wv["Database"]
+    sebelum = None
+    for r in range(1, 45):
+        lb = _t(ws.cell(r, 2).value).upper()
+        if not lb:
+            continue
+        key = next((k for l_, k in DB_LABEL if lb == l_), None)
+        if lb == "DIREKTUR":
+            key = "dirkontraktor" if sebelum == "kontraktor" else "dirkonsultan"
+        if key and key not in db:
+            db[key] = r
+        if key in ("kontraktor", "konsultan"):
+            sebelum = key
+    # baris OPD (kepala dinas ...) di bawah konsultan: 3 baris teks tanpa nilai di kolom C
+    opd = [r for r in range(26, 34) if _t(ws.cell(r, 2).value) and not _t(ws.cell(r, 3).value)]
+    return {"rab_awal": awal, "rab_akhir": akhir, "rab_total": tot_rab, "pola": pola, "mc_off": off,
+            "mc_akhir": mc_akhir, "db": db, "db_opd": opd[:3], "_wf": wf, "_wv": wv}
+
+
+# ----------------------------------------------------------------- susun baris RAB baru
+def susun_baris(rab):
+    """Baris blok RAB baru: [{jenis, no, uraian, sat, vol, harga, status, vol_ref, kuning}] termasuk baris
+    kosong & 'Jumlah' per grup (struktur template)."""
+    import baca_rab as br
+    hasil, g, sg, n_item = [], 0, 0, 0
+    grup_terbuka = False
+
+    def tutup_grup():
+        nonlocal grup_terbuka
+        if grup_terbuka:
+            hasil.append({"jenis": "kosong"})
+            hasil.append({"jenis": "jumlah"})
+        grup_terbuka = False
+
+    for b in rab["baris"]:
+        j = b["jenis"]
+        if j == "grup":
+            tutup_grup()
+            g += 1
+            sg, n_item = 0, 0
+            hasil.append({"jenis": "grup", "no": ROMAWI[g] if g < len(ROMAWI) else str(g), "uraian": b["uraian"]})
+            grup_terbuka = True
+            continue
+        if not grup_terbuka:
+            g += 1
+            hasil.append({"jenis": "grup", "no": ROMAWI[g], "uraian": "PEKERJAAN"})
+            grup_terbuka = True
+        if j == "subgrup":
+            sg += 1
+            n_item = 0
+            hasil.append({"jenis": "subgrup", "no": f"{ROMAWI[g]}.{sg}", "uraian": b["uraian"]})
+        elif j == "induk":
+            n_item += 1
+            hasil.append({"jenis": "induk", "no": str(n_item), "uraian": b["uraian"]})
+        elif j == "item":
+            n_item += 1
+            hasil.append(dict(b, jenis="item", no=str(n_item), kuning=br.perlu_peringatan(b)))
+        elif j == "subitem":
+            hasil.append(dict(b, jenis="subitem", no="-", kuning=br.perlu_peringatan(b)))
+    tutup_grup()
+    return hasil
+
+
+def _geser(f, dari, ke):
+    """Terjemahkan rumus pola dari baris `dari` ke baris `ke` (rujukan relatif ikut bergeser)."""
+    if not (isinstance(f, str) and f.startswith("=")):
+        return f
+    try:
+        return Translator(f, origin=f"A{dari}").translate_formula(f"A{ke}")
+    except Exception:
+        return f
+
+
+# ----------------------------------------------------------------- isi template
+def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, logo_konsultan=None,
+         kop_kontraktor=None, tandai_kuning=True, mesin=None, log=print):
+    """rab: hasil baca_rab.baca(); data: dict DATA_KOSONG; bagian: daftar kunci BAGIAN yang dibuat."""
+    import kantor
+    aktif = {k for k, _, _, a in BAGIAN if a}
+    bagian = set(bagian or aktif) | WAJIB
+    tidak_bisa = sorted(bagian - aktif)
+    if tidak_bisa:
+        log("  * belum tersedia di tahap ini (dilewati): " + ", ".join(tidak_bisa))
+    bagian &= aktif
+    P = pola_template(template)
+    wf = P["_wf"]
+    baris = susun_baris(rab)
+    n_baru = len(baris)
+    a0, a1 = P["rab_awal"], P["rab_akhir"]
+    n_lama = a1 - a0 + 1
+    d = n_baru - n_lama
+    off = P["mc_off"]
+    os.makedirs(os.path.dirname(os.path.abspath(path_out)) or ".", exist_ok=True)
+    shutil.copy(template, path_out)
+    import time
+    t0 = time.time()
+    k = kantor.buka(path_out, mesin)
+    log(f"  mengisi template dengan {k.nama} ... ({time.time() - t0:.0f} dtk)")
+
+    def tahap(nm):
+        log(f"  - {nm} ({time.time() - t0:.0f} dtk)")
+    try:
+        sh_rab, sh_mc = "RAB ", "MC O"
+        # 6. BACKUP MC-0
+        if "backup0" in bagian:
+            if rab.get("backup"):
+                import tempfile
+                import bersihkan_xlsx
+                idx = k.sheets().index("BACKUP MC-0")
+                nxt = k.sheets()[idx + 1]
+                k.hapus_sheet("BACKUP MC-0")
+                tmpd = tempfile.mkdtemp(prefix="rab_bersih_")
+                salinan = os.path.join(tmpd, "rab.xlsx")
+                bersihkan_xlsx.bersihkan(rab["path"], salinan)  # buang ribuan nama rusak & link file luar
+                try:
+                    k.impor_sheet(salinan, rab["backup"], "BACKUP MC-0", sebelum=nxt)
+                finally:
+                    shutil.rmtree(tmpd, ignore_errors=True)
+            tahap("Backup MC-0 diimpor")
+        # 1. salin pola baris ke sheet bantu
+        k.tambah_sheet("_pola")
+        urut = ["grup", "subgrup", "induk", "item", "subitem", "kosong", "jumlah"]
+        pola_rab = {j: P["pola"].get(j, P["pola"]["item"]) for j in urut}
+        for i, j in enumerate(urut):
+            k.salin_baris(sh_rab, pola_rab[j], "_pola", i + 1)
+            k.salin_baris(sh_mc, pola_rab[j] + off, "_pola", i + 21)
+        tahap("pola baris disalin")
+        # 2. ubah ukuran blok (sisip/hapus di DALAM blok supaya SUM total ikut melebar/menyempit)
+        if d > 0:
+            k.sisip_baris(sh_rab, a0 + 2, d)
+            k.sisip_baris(sh_mc, a0 + off + 2, d)
+        elif d < 0:
+            k.hapus_baris(sh_rab, a0 + 2, -d)
+            k.hapus_baris(sh_mc, a0 + off + 2, -d)
+        tot_rab = P["rab_total"] + d
+        tot_mc = P["mc_akhir"] + 1 + d
+        tahap(f"ukuran blok diubah ({d:+d} baris)")
+        # 3. tulis baris RAB & MC-0
+        mc_f = wf["MC O"]
+        grup_mulai = None
+        for i, b in enumerate(baris):
+            r = a0 + i
+            j = b["jenis"]
+            k.salin_baris("_pola", urut.index(j) + 1, sh_rab, r)
+            isi = [None] * 11  # kolom B..L
+            if j == "grup":
+                grup_mulai = r + 1
+                isi[0], isi[1] = b["no"], b["uraian"]
+            elif j in ("subgrup", "induk"):
+                isi[0], isi[1] = b["no"], b["uraian"]
+            elif j in ("item", "subitem"):
+                if j == "item":
+                    isi[0], isi[1] = int(b["no"]), b["uraian"]
+                else:
+                    isi[1], isi[2] = "-", b["uraian"]
+                isi[5] = b["sat"]
+                if b.get("vol_ref") and b["vol_ref"][0] == rab.get("backup") and "backup0" in bagian:
+                    isi[10] = f"='BACKUP MC-0'!{b['vol_ref'][1]}"
+                else:
+                    isi[10] = b["vol"] if b["vol"] is not None else 0
+                isi[6] = f"=+ROUND(L{r},2)"
+                isi[7] = b["harga"] if b["harga"] is not None else 0
+                isi[8] = f"=H{r}*I{r}"
+            elif j == "jumlah":
+                isi[4] = "Jumlah "
+                isi[8] = f"=SUM(J{grup_mulai}:J{r - 1})"
+            k.tulis_baris(sh_rab, r, 2, isi)
+            if tandai_kuning and b.get("kuning"):
+                k.warnai(sh_rab, r, 2, 10, "FFF2CC")
+            # MC-0 (cermin baris RAB; baris 'Jumlah' terakhir tidak punya pasangan)
+            if i < n_baru - 1:
+                rm = r + off
+                k.salin_baris("_pola", urut.index(j) + 21, sh_mc, rm)
+                pr = pola_rab[j] + off
+                isi = []
+                for c in range(2, 27):
+                    f = mc_f.cell(pr, c).value
+                    if isinstance(f, str) and f.startswith("="):
+                        f = re.sub(r"\$M\$\d+", f"$M${tot_mc}", _geser(f, pr, rm))
+                    isi.append(None if j == "jumlah" else f)
+                k.tulis_baris(sh_mc, rm, 2, isi)
+        tahap("RAB & MC-0 ditulis")
+        # 4. total RAB: PPN & pagu
+        ppn = rab.get("ppn") or 0.11
+        k.tulis(sh_rab, tot_rab + 1, 6, f"PPN {round(ppn * 100):g}%")
+        k.tulis(sh_rab, tot_rab + 1, 10, f"={ppn:g}*J{tot_rab}")
+        k.tulis(sh_mc, tot_mc + 1, 6, f"PPN {round(ppn * 100):g}%")
+        for col in ("J", "M", "O", "Q"):
+            ci = openpyxl.utils.column_index_from_string(col)
+            k.tulis(sh_mc, tot_mc + 1, ci, f"={ppn:g}*{col}{tot_mc}")
+        if data.get("pagu"):
+            kol_i = k.baca_blok(sh_rab, tot_rab, 9, tot_rab + 40, 9)
+            for i_, (v,) in enumerate(kol_i):
+                if _t(v).upper() == "PAGU":
+                    k.tulis(sh_rab, tot_rab + i_, 10, float(data["pagu"]))
+                    break
+        # kop RAB
+        kop = {"KEGIATAN": data.get("kegiatan"), "SUB KEGIATAN": data.get("subkegiatan"),
+               "PEKERJAAN": data.get("pekerjaan"), "LOKASI": data.get("lokasi"), "TAHUN ANGGARAN": data.get("tahun")}
+        kop_blok = k.baca_blok(sh_rab, 1, 2, a0 - 1, 2)
+        for rr in range(1, a0):
+            lb = _t(kop_blok[rr - 1][0]).upper()
+            if lb in kop and kop[lb]:
+                k.tulis(sh_rab, rr, 6, str(kop[lb]).upper())
+                if lb == "PEKERJAAN":
+                    k.tulis(sh_rab, rr + 1, 6, None)
+        # 5. Database
+        for key, rr in P["db"].items():
+            v = data.get(key)
+            if key == "tglspmk" and not v:
+                continue  # tetap rumus =+C7
+            if key in ("tglspk", "tglspmk") and isinstance(v, str) and v:
+                v = _tgl(v) or v
+            if key in ("nilaispk", "waktu") and isinstance(v, str) and v.strip():
+                try:
+                    v = float(v.replace(".", "").replace(",", ".")) if key == "nilaispk" else v.strip()
+                except ValueError:
+                    pass
+            k.tulis("Database", rr, 3, v if v not in (None, "") else None)
+        for rr, key in zip(P["db_opd"], ("opd1", "opd2", "opd3")):
+            if data.get(key):
+                k.tulis("Database", rr, 2, data[key])
+        tahap("Database")
+        if "backup0" in bagian and not rab.get("backup"):
+            _backup_sederhana(k, baris, a0)
+        tahap("Backup MC-0")
+        # 7. COVER
+        if "cover" in bagian:
+            _cover(k, data, logo_opd, logo_konsultan, kop_kontraktor, log)
+        tahap("COVER")
+        for s_ in ("RAB ", "MC O"):
+            if s_ in k.sheets():
+                k.muat_lebar(s_)
+        # 8. buang sheet yang tidak dibuat
+        k.hapus_sheet("_pola")
+        buang = [s for kk, _, ss, _ in BAGIAN if kk not in bagian for s in ss]
+        for s in buang:
+            if s in k.sheets():
+                k.hapus_sheet(s)
+        tahap("menyimpan")
+        k.simpan(path_out)
+    finally:
+        k.tutup()
+    log(f"Selesai: {path_out}")
+    return path_out
+
+
+def _tgl(s):
+    import buat_laporan as bl
+    t = bl.parse_tgl(s)
+    return dt.datetime(t.year, t.month, t.day) if t else None
+
+
+def _backup_sederhana(k, baris, a0):
+    """Tanpa sheet backup di file RAB: BACKUP MC-0 berisi daftar volume (uraian, volume, satuan)."""
+    sh = "BACKUP MC-0"
+    k.kosongkan(sh, 9, 2, 480, 32)
+    r = 9
+    for i, b in enumerate(baris):
+        if b["jenis"] in ("grup", "subgrup", "induk"):
+            k.tulis(sh, r, 2, b["no"])
+            k.tulis(sh, r, 3, b["uraian"])
+        elif b["jenis"] in ("item", "subitem"):
+            k.tulis(sh, r, 2, b["no"] if b["jenis"] == "item" else "-")
+            k.tulis(sh, r, 3, b["uraian"])
+            k.tulis(sh, r, 28, b["vol"] or 0)
+            k.tulis(sh, r, 29, b["sat"])
+            k.tulis("RAB ", a0 + i, 12, f"='BACKUP MC-0'!AB{r}")
+        else:
+            continue
+        r += 1
+
+
+def _rasio(path):
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            return im.width / max(im.height, 1)
+    except Exception:
+        return None
+
+
+def _cover(k, data, logo_opd, logo_konsultan, kop_kontraktor, log):
+    sh = "COVER"
+    ganti = {}
+    for lama, key in (("PEMERINTAH KABUPATEN KARANGASEM", "pemda"),
+                      ("DINAS KOPERASI, USAHA KECIL DAN MENENGAH,", "dinas1"),
+                      ("PERINDUSTRIAN DAN PERDAGANGAN", "dinas2"),
+                      ("Jalan Ngurah Rai No. 52, Telp/Fax ( 0363 ) 21474", "alamat")):
+        if data.get(key) or (key != "pemda" and data.get("dinas1") and key in data):
+            ganti[lama] = data.get(key) or ""
+    berubah = bool(ganti)
+    blok = k.baca_blok(sh, 1, 1, 380, 62)
+    for r, baris in enumerate(blok, 1):
+        for c, v in enumerate(baris, 1):
+            if not isinstance(v, str):
+                continue
+            vt = v.strip()
+            if vt in ganti:
+                k.tulis(sh, r, c, ganti[vt] or None)
+            elif berubah and re.search(r"[¾ÿÓ£°]", v):
+                k.tulis(sh, r, c, None)  # baris aksara Bali OPD lama
+    # gambar (point): logo pemda ± 90x120, logo konsultan ± 306x66, kop kontraktor ± 370x72 (rasio 5-6,5)
+    if logo_opd and os.path.exists(logo_opd):
+        rasio = _rasio(logo_opd)
+        if rasio and 0.5 < rasio < 1.4:
+            n = k.ganti_gambar(sh, lambda w, h: 0.6 < w / max(h, 1) < 1.0 and 90 < h < 200, logo_opd)
+            log(f"  COVER: {n} logo OPD diganti")
+        else:
+            log("  * COVER: 'logo OPD' di app berupa kop memanjang (bukan logo), logo pemda template dibiarkan")
+    if logo_konsultan and os.path.exists(logo_konsultan):
+        n = k.ganti_gambar(sh, lambda w, h: 4.0 < w / max(h, 1) < 4.9 and 250 < w < 340, logo_konsultan)
+        log(f"  COVER: {n} logo konsultan diganti")
+    n = k.ganti_gambar(sh, lambda w, h: 4.9 <= w / max(h, 1) < 6.6 and w > 340,
+                       kop_kontraktor if kop_kontraktor and os.path.exists(kop_kontraktor) else None)
+    if n:
+        log(f"  COVER: {n} kop kontraktor " + ("diganti" if kop_kontraktor else "dihapus (file kop belum dipilih)"))
+
+
+# ----------------------------------------------------------------- CLI
+def main():
+    import argparse
+    import baca_rab as br
+    ap = argparse.ArgumentParser(description="Laporan fisik lengkap dari template (tahap 1: dari RAB)")
+    ap.add_argument("--rab", required=True)
+    ap.add_argument("--output", required=True)
+    ap.add_argument("--data", default="", help="JSON data kontrak (kunci seperti DATA_KOSONG)")
+    ap.add_argument("--bagian", default="", help="kunci dipisah koma: " + ",".join(k for k, *_ in BAGIAN))
+    ap.add_argument("--analisa", default="", help="workbook AHSP Cipta Karya bila RAB tanpa sheet analisa")
+    ap.add_argument("--logo-opd", default="")
+    ap.add_argument("--logo-konsultan", default="")
+    ap.add_argument("--kop-kontraktor", default="")
+    ap.add_argument("--tanpa-kuning", action="store_true")
+    ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
+    ap.add_argument("--cek-saja", action="store_true", help="hanya scan RAB (laporan CEK RAB)")
+    a = ap.parse_args()
+    data_ahsp = None
+    rab = br.baca(a.rab)
+    if not rab["ada_sheet_analisa"]:
+        import ahsp_ck as ck
+        data_ahsp = ck.muat(a.analisa) if a.analisa and os.path.exists(a.analisa) else \
+            ck.muat(os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
+        rab = br.baca(a.rab, data_ahsp)
+    n, hit, kuning = br.ringkas(rab)
+    print(f"RAB '{rab['sheet']}': {n} item; " + ", ".join(f"{k} {v}" for k, v in sorted(hit.items())))
+    for b in kuning:
+        print(f"  ! KUNING baris {b['r']}: {b['uraian'][:60]} — {b['ket']}")
+    cek = os.path.splitext(a.output)[0] + " - CEK RAB.xlsx"
+    br.tulis_laporan(rab, cek)
+    print(f"Selesai: {cek}")
+    if a.cek_saja:
+        return
+    data = dict(DATA_KOSONG)
+    for kk, v in rab["info"].items():
+        data[kk] = v
+    if a.data:
+        with open(a.data, encoding="utf-8") as f:
+            data.update({kk: v for kk, v in json.load(f).items() if v not in (None, "")})
+    bagian = [x.strip() for x in a.bagian.split(",") if x.strip()] or None
+    buat(rab, data, a.output, bagian, logo_opd=a.logo_opd or None, logo_konsultan=a.logo_konsultan or None,
+         kop_kontraktor=a.kop_kontraktor or None, tandai_kuning=not a.tanpa_kuning, mesin=a.mesin or None)
+
+
+if __name__ == "__main__":
+    main()

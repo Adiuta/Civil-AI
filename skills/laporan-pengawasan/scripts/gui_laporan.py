@@ -561,6 +561,238 @@ class JendelaGenerate(tk.Toplevel):
         self.app.jalankan(a, "Generate laporan fisik")
 
 
+class JendelaLengkap(tk.Toplevel):
+    """Laporan fisik lengkap dari template: proyek baru dari file RAB (tahap 1)."""
+    FORM = (("Data kontrak", (("kegiatan", "Kegiatan"), ("subkegiatan", "Sub kegiatan"), ("pekerjaan", "Pekerjaan"),
+                              ("lokasi", "Lokasi"), ("nospk", "No. SPK"), ("tglspk", "Tanggal SPK"),
+                              ("nilaispk", "Nilai SPK (Rp)"), ("nospmk", "No. SPMK"), ("tglspmk", "Tanggal SPMK"),
+                              ("waktu", "Waktu pelaksanaan (hari)"), ("tahun", "Tahun anggaran"),
+                              ("pagu", "Pagu (Rp)"))),
+            ("Penyedia & pengawas", (("kontraktor", "Kontraktor"), ("dirkontraktor", "Direktur kontraktor"),
+                                     ("pelaksana", "Pelaksana"), ("k3", "Petugas K3"),
+                                     ("konsultan", "Konsultan pengawas"), ("dirkonsultan", "Direktur konsultan"),
+                                     ("teamleader", "Team leader"), ("inspector", "Inspector"))),
+            ("Pejabat & kop OPD", (("ppk", "PPK"), ("nipppk", "NIP PPK"), ("pptk", "PPTK"), ("nippptk", "NIP PPTK"),
+                                   ("opd1", "Jabatan OPD baris 1"), ("opd2", "Jabatan OPD baris 2"),
+                                   ("opd3", "Jabatan OPD baris 3"), ("pemda", "Kop: pemerintah"),
+                                   ("dinas1", "Kop: dinas baris 1"), ("dinas2", "Kop: dinas baris 2"),
+                                   ("alamat", "Kop: alamat"))))
+
+    def __init__(self, app, folder_awal=""):
+        super().__init__(app)
+        import laporan_lengkap as ll
+        self.app, self.ll = app, ll
+        self.rab = None
+        c = app.cfg.get("lengkap", {})
+        self.title("Laporan fisik lengkap")
+        self.transient(app)
+        self.geometry("1000x760")
+        nb = ttk.Notebook(self)
+        nb.pack(fill="both", expand=True, padx=8, pady=8)
+        t1, t2, t3 = ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10)
+        nb.add(t1, text="1. File & scan RAB")
+        nb.add(t2, text="2. Data kontrak")
+        nb.add(t3, text="3. Bagian & generate")
+        # ---------- tab 1
+        self.v_mode = tk.StringVar(value="baru")
+        fm = ttk.Frame(t1)
+        fm.pack(fill="x")
+        ttk.Radiobutton(fm, text="Proyek baru dari RAB", value="baru", variable=self.v_mode).pack(side="left")
+        ttk.Radiobutton(fm, text="Perbarui laporan fisik lama (tahap 4, segera hadir)", value="lama",
+                        variable=self.v_mode, state="disabled").pack(side="left", padx=12)
+        self.v_rab = tk.StringVar(value=c.get("rab", ""))
+        self.v_ana = tk.StringVar(value=c.get("analisa", ""))
+        self.v_jadwal = tk.StringVar()
+        self.v_add = tk.BooleanVar(value=False)
+        self.v_rab_add = tk.StringVar()
+        ff = ttk.Frame(t1)
+        ff.pack(fill="x", pady=(8, 4))
+        baris = (("File RAB", self.v_rab, "RAB kontraktor (boleh berisi sheet REKAP ANALISA & analisa)", True),
+                 ("File analisa (opsional)", self.v_ana, "bila RAB tanpa sheet analisa: workbook AHSP Cipta Karya "
+                  "lain; kosong = AHSP SE 30/2025 bawaan", True),
+                 ("File jadwal (opsional)", self.v_jadwal, "time schedule kontraktor — tahap 2", False))
+        for i, (lb, var, ket, aktif) in enumerate(baris):
+            ttk.Label(ff, text=lb, width=22).grid(row=i * 2, column=0, sticky="w")
+            ttk.Entry(ff, textvariable=var, state="normal" if aktif else "disabled").grid(row=i * 2, column=1,
+                                                                                         sticky="ew", padx=6)
+            ttk.Button(ff, text="Pilih…", state="normal" if aktif else "disabled",
+                       command=lambda v=var: self._pilih(v)).grid(row=i * 2, column=2)
+            ttk.Label(ff, text=ket, style="Kecil.TLabel").grid(row=i * 2 + 1, column=1, sticky="w", padx=6)
+        ttk.Checkbutton(ff, text="Ada addendum (minta RAB addendum / CCO) — tahap 3", variable=self.v_add,
+                        state="disabled").grid(row=6, column=1, sticky="w", padx=6, pady=(4, 0))
+        ff.columnconfigure(1, weight=1)
+        bb = ttk.Frame(t1)
+        bb.pack(fill="x", pady=(6, 4))
+        self.b_scan = ttk.Button(bb, text="Scan RAB", style="Aksi.TButton", command=self.scan)
+        self.b_scan.pack(side="left")
+        self.l_scan = ttk.Label(bb, text="Pilih file RAB lalu Scan: item tanpa analisa ditandai KUNING.")
+        self.l_scan.pack(side="left", padx=10)
+        kol = ("no", "uraian", "sat", "vol", "harga", "status", "ket")
+        self.tv = ttk.Treeview(t1, columns=kol, show="headings", height=18)
+        for k_, lb, w in (("no", "No", 60), ("uraian", "Uraian pekerjaan", 330), ("sat", "Sat", 45),
+                          ("vol", "Volume", 70), ("harga", "Harga satuan", 95), ("status", "Analisa", 95),
+                          ("ket", "Keterangan", 260)):
+            self.tv.heading(k_, text=lb)
+            self.tv.column(k_, width=w, anchor="e" if k_ in ("vol", "harga") else "w")
+        self.tv.tag_configure("kuning", background="#FFF2CC")
+        self.tv.tag_configure("judul", font=("Segoe UI", 9, "bold"))
+        sb = ttk.Scrollbar(t1, orient="vertical", command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        self.tv.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        # ---------- tab 2
+        self.v = {}
+        simpan = c.get("data", {})
+        kanvas = ttk.Frame(t2)
+        kanvas.pack(fill="both", expand=True)
+        for j, (judul, isian) in enumerate(self.FORM):
+            lf = ttk.LabelFrame(kanvas, text=judul, padding=6)
+            lf.grid(row=0, column=j, sticky="nsew", padx=4)
+            for i, (key, lb) in enumerate(isian):
+                ttk.Label(lf, text=lb).grid(row=i * 2, column=0, sticky="w")
+                self.v[key] = tk.StringVar(value=str(simpan.get(key, "") or ""))
+                ttk.Entry(lf, textvariable=self.v[key], width=34).grid(row=i * 2 + 1, column=0, sticky="ew",
+                                                                      pady=(0, 3))
+            kanvas.columnconfigure(j, weight=1)
+        fk = ttk.Frame(t2)
+        fk.pack(fill="x", pady=(8, 0))
+        ttk.Label(fk, text="Kop kontraktor (gambar, untuk COVER)").pack(side="left")
+        self.v_kop = tk.StringVar(value=c.get("kop_kontraktor", ""))
+        ttk.Entry(fk, textvariable=self.v_kop, width=60).pack(side="left", padx=6)
+        ttk.Button(fk, text="Pilih…", command=lambda: self._pilih(self.v_kop, gambar=True)).pack(side="left")
+        ttk.Label(t2, text="Logo OPD & logo konsultan diambil dari tab Data kontrak & logo (Laporan Pengawasan). "
+                           "Kegiatan/pekerjaan/lokasi terisi otomatis dari kop RAB saat Scan.",
+                  style="Kecil.TLabel").pack(anchor="w", pady=(6, 0))
+        # ---------- tab 3
+        ttk.Label(t3, text="Bagian yang dibuat", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
+        fb = ttk.Frame(t3)
+        fb.pack(fill="x", pady=4)
+        self.vb = {}
+        pilih_lama = set(c.get("bagian", [k_ for k_, _, _, a in ll.BAGIAN if a]))
+        for i, (key, lb, _, aktif) in enumerate(ll.BAGIAN):
+            self.vb[key] = tk.BooleanVar(value=aktif and (key in pilih_lama or key in ll.WAJIB))
+            ttk.Checkbutton(fb, text=lb + ("" if aktif else "  (tahap 2)"), variable=self.vb[key],
+                            state="normal" if aktif and key not in ll.WAJIB else "disabled").grid(
+                row=i // 2, column=i % 2, sticky="w", padx=(0, 30), pady=1)
+        self.v_kuning = tk.BooleanVar(value=c.get("kuning", True))
+        ttk.Checkbutton(t3, text="Tandai KUNING item tanpa analisa di sheet RAB hasil", variable=self.v_kuning).pack(
+            anchor="w", pady=(8, 0))
+        fo = ttk.Frame(t3)
+        fo.pack(fill="x", pady=(10, 0))
+        ttk.Label(fo, text="Simpan ke folder").pack(side="left")
+        self.v_out = tk.StringVar(value=c.get("output", folder_awal))
+        ttk.Entry(fo, textvariable=self.v_out, width=60).pack(side="left", padx=6)
+        ttk.Button(fo, text="Pilih…", command=self._pilih_out).pack(side="left")
+        ttk.Label(t3, text="Hasil: 'LAPORAN FISIK LENGKAP - <pekerjaan>.xlsx' + 'CEK RAB' (daftar item kuning). "
+                           "Template diisi lewat Microsoft Excel (Windows) atau LibreOffice; rumus, grafik dan gambar "
+                           "template tetap utuh. Proses ± 1 menit.", style="Kecil.TLabel", wraplength=900,
+                  justify="left").pack(anchor="w", pady=(8, 0))
+        ttk.Button(t3, text="Generate", style="Aksi.TButton", command=self.generate).pack(anchor="e", pady=(16, 0))
+        if self.v_rab.get() and os.path.exists(self.v_rab.get()):
+            self.after(300, self.scan)
+
+    def _pilih(self, var, gambar=False):
+        ft = [("Gambar", "*.png *.jpg *.jpeg")] if gambar else [("Excel", "*.xlsx *.xlsm")]
+        p = filedialog.askopenfilename(parent=self, filetypes=ft)
+        if p:
+            var.set(os.path.normpath(p))
+
+    def _pilih_out(self):
+        p = filedialog.askdirectory(parent=self)
+        if p:
+            self.v_out.set(os.path.normpath(p))
+
+    def scan(self):
+        path = self.v_rab.get().strip()
+        if not os.path.exists(path):
+            messagebox.showerror("RAB", "Pilih file RAB dulu.", parent=self)
+            return
+        self.b_scan.configure(state="disabled")
+        self.l_scan.configure(text="Membaca RAB …")
+        hasil = {}
+
+        def kerja():
+            try:
+                import baca_rab as br
+                import ahsp_ck as ck
+                rab = br.baca(path)
+                if not rab["ada_sheet_analisa"]:
+                    ana = self.v_ana.get().strip()
+                    data = ck.muat(ana) if ana and os.path.exists(ana) else ck.muat(
+                        os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
+                    rab = br.baca(path, data)
+                hasil["rab"] = rab
+            except BaseException as e:  # noqa: BLE001
+                hasil["err"] = str(e)
+        th = threading.Thread(target=kerja, daemon=True)
+        th.start()
+
+        def tunggu():
+            if th.is_alive():
+                self.after(300, tunggu)
+                return
+            self.b_scan.configure(state="normal")
+            if "err" in hasil:
+                self.l_scan.configure(text="Gagal: " + hasil["err"][:120])
+                return
+            self._tampil(hasil["rab"])
+        tunggu()
+
+    def _tampil(self, rab):
+        import baca_rab as br
+        self.rab = rab
+        self.tv.delete(*self.tv.get_children())
+        label = {"analisa": "ada", "ahsp": "AHSP bawaan", "tanpa": "BELUM ADA", "rusak": "RUSAK"}
+        for b in rab["baris"]:
+            tag = ("kuning",) if br.perlu_peringatan(b) else (("judul",) if b["jenis"] in ("grup", "subgrup") else ())
+            self.tv.insert("", "end", tags=tag, values=(
+                b["no"], ("    - " if b["jenis"] == "subitem" else "") + b["uraian"], b["sat"],
+                "" if b["vol"] is None else f"{b['vol']:,.2f}", "" if b["harga"] is None else f"{b['harga']:,.0f}",
+                label.get(b["status"], ""), b["ket"]))
+        n, hit, kuning = br.ringkas(rab)
+        self.l_scan.configure(text=f"Sheet '{rab['sheet']}': {n} item — " + ", ".join(
+            f"{label.get(k, k)} {v}" for k, v in sorted(hit.items())) + f"; KUNING {len(kuning)} item")
+        for key in ("kegiatan", "subkegiatan", "pekerjaan", "lokasi", "tahun"):
+            if rab["info"].get(key) and not self.v[key].get().strip():
+                self.v[key].set(rab["info"][key])
+        if kuning:
+            messagebox.showwarning("Scan RAB", f"{len(kuning)} item belum punya analisa / rujukan analisa rusak / "
+                                   "jumlah harga tidak sesuai (baris KUNING). Generate tetap bisa dilanjutkan.",
+                                   parent=self)
+
+    def generate(self):
+        if not self.rab:
+            messagebox.showerror("Laporan lengkap", "Scan RAB dulu (tab 1).", parent=self)
+            return
+        out = self.v_out.get().strip() or os.path.dirname(self.v_rab.get().strip())
+        data = {k: v.get().strip() for k, v in self.v.items()}
+        nama = re.sub(r'[\\/:*?"<>|]+', " ", data.get("pekerjaan") or "PROYEK")[:80].strip()
+        hasil = os.path.join(out, f"LAPORAN FISIK LENGKAP - {nama}.xlsx")
+        os.makedirs(DATA_APP, exist_ok=True)
+        pj = os.path.join(DATA_APP, "data_lengkap.json")
+        with open(pj, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        bagian = [k for k, v in self.vb.items() if v.get()]
+        self.app.cfg["lengkap"] = {"rab": self.v_rab.get().strip(), "analisa": self.v_ana.get().strip(),
+                                   "data": data, "bagian": bagian, "kuning": self.v_kuning.get(), "output": out,
+                                   "kop_kontraktor": self.v_kop.get().strip()}
+        self.app._simpan()
+        a = [os.path.join(HERE, "laporan_lengkap.py"), "--rab", self.v_rab.get().strip(), "--output", hasil,
+             "--data", pj, "--bagian", ",".join(bagian)]
+        if self.v_ana.get().strip():
+            a += ["--analisa", self.v_ana.get().strip()]
+        for key, opsi in (("logo_opd", "--logo-opd"), ("logo_perusahaan", "--logo-konsultan")):
+            p = self.app.v_logo.get(key).get().strip() if key in getattr(self.app, "v_logo", {}) else ""
+            if p and os.path.exists(p):
+                a += [opsi, p]
+        if self.v_kop.get().strip():
+            a += ["--kop-kontraktor", self.v_kop.get().strip()]
+        if not self.v_kuning.get():
+            a.append("--tanpa-kuning")
+        self.destroy()
+        self.app.jalankan(a, "Laporan fisik lengkap", hasil=hasil)
+
+
 class JendelaCetak(tk.Toplevel):
     def __init__(self, app, arg):
         import laporan_fisik as lf
@@ -802,6 +1034,8 @@ class App(tk.Tk):
         # fokus v2: laporan harian; fitur lain menyusul (fungsinya tetap ada, tombol dinonaktifkan)
         aksi = (("Generate laporan harian", "Volume minggu dibagi ke hari kerja; tenaga dari volume harian; "
                  "alat sesuai pekerjaan; kop dari sheet Mingguan; cuaca cerah", self.fisik_generate),
+                ("Laporan fisik lengkap", "Dari file RAB + template lengkap: scan analisa (kuning), Database, "
+                 "Cover, RAB, Backup MC-0, MC-0 (tahap 1)", self.fisik_lengkap),
                 ("Cek kesalahan", "Bobot, rencana, progres item, realisasi, deviasi, tanggal, sel #REF!", None),
                 ("Kurva S", "Rencana vs realisasi: PNG + PDF + Excel", None),
                 ("Input progres mingguan", "Isi volume minggu ini per item ke sheet Mingguan", None),
@@ -897,6 +1131,9 @@ class App(tk.Tk):
         a = self._arg_fisik()
         if a:
             JendelaGenerate(self, a)
+
+    def fisik_lengkap(self):
+        JendelaLengkap(self, self.output_fisik())
 
     def fisik_cetak(self):
         a = self._arg_fisik()

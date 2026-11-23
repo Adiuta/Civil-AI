@@ -20,6 +20,17 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+**Laporan fisik lengkap — tahap 1** (`scripts/laporan_lengkap.py`, `baca_rab.py`, `kantor.py`,
+`template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx`): template = salinan laporan fisik Bebandem (dibersihkan dari
+5.751 nama range rusak & 221 link file luar sehingga terbuka dalam detik; kop kontraktor & data kontrak dikosongkan).
+Dialog GUI "Laporan fisik lengkap": file RAB (+ analisa opsional), **Scan RAB** — item yang harganya tidak merujuk
+sheet REKAP ANALISA/analisa, rujukannya #REF!, atau jumlah harganya tidak sama dengan volume × harga ditandai
+**KUNING** (tabel GUI, laporan "CEK RAB", dan sheet RAB hasil); form data kontrak; pilih bagian. Tahap 1 membuat
+Database, COVER (kop OPD, logo, nama kegiatan), RAB (struktur grup/sub-grup/induk/sub-item dari RAB kontraktor),
+BACKUP MC-0 (sheet backup volume kontraktor diimpor, volume RAB merujuknya) dan MC-0 — baris disisipkan di template
+lewat Excel (Windows) atau LibreOffice sehingga rumus, grafik, gambar tetap utuh. Tahap 2 (TS/jadwal, MC-100, Real
+Pel, Mingguan, Bulanan, Harian), 3 (addendum CCO), 4 (perbarui laporan lama) menyusul.
+
 **Fokus saat ini: laporan harian.** Menu Laporan Fisik lain (cek, kurva S, input progres, mingguan/bulanan,
 cetak PDF) ditandai "segera hadir" (kodenya tetap ada). Aturan laporan harian (`scripts/aturan_harian.py`):
 1. Kop (pekerjaan, lokasi, no/tgl/nilai SPK, kontraktor, konsultan) + nama Inspector & Pelaksana dari sheet
