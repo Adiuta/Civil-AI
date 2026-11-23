@@ -392,20 +392,38 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 pos_cuaca.append((r, c + 1))
     # --- progres per item per minggu (dari sheet Mingguan)
     nama_kel = {g["no"]: g["nama"].strip() for g in d["ts"]}
+    # pekerjaan yang sama di beberapa lokasi (kelompok) -> nama diberi lokasi, mis. "... Tempat Ikat Sapi 1"
+    kel_per_nama = {}
+    for nm, (it, _) in d["mingguan_item"].items():
+        for x in it:
+            kel_per_nama.setdefault(x["nama"], set()).add(x["kelompok"])
+
+    def tampil(x):
+        if len(kel_per_nama.get(x["nama"], ())) < 2 or not nama_kel.get(x["kelompok"]):
+            return x["nama"]
+        lok = re.sub(r"^\s*PEKERJAAN\s+", "", nama_kel[x["kelompok"]], flags=re.I).strip().title()
+        return f"{x['nama']} {lok}"
+    basis = {}  # nama tampil -> nama item di laporan fisik (kunci AHSP / telusur)
     item_minggu = {}
     for nm, (it, _) in d["mingguan_item"].items():
         for x in it:
+            nt = tampil(x)
+            basis[nt] = x["nama"]
             for k, m in x["minggu"].items():
                 v = lf.angka(m["ini"])
                 if v and v > 0:
                     vol = lf.angka(x["volume"]) or 0
                     bobot_mg = (v / vol * x["bobot"]) if vol else 0.0
-                    item_minggu.setdefault(k, {})[x["nama"]] = (x["baris"], x["nama"], v, x["satuan"], bobot_mg,
-                                                                x["kelompok"])
+                    item_minggu.setdefault(k, {})[nt] = (x["baris"], nt, v, x["satuan"], bobot_mg, x["kelompok"])
+    ahsp_data = dict(ahsp_data)
+    for nt, nb in basis.items():
+        if nt != nb and nb in ahsp_data:
+            ahsp_data[nt] = ahsp_data[nb]
     lebar_blok, n_hari, lembar = len(kolom), 0, []
     lokasi = lokasi if lokasi is not None else {}  # {nama item: [(sheet, sel, tanggal)]} untuk link di sheet noted
     tanpa_koef, tanpa_bahan = set(), set()
     rencana_minggu, drop, semua_tgl = [], {}, set()
+    mulai_item, vol_item = {}, {}  # bahan: total per item dalam periode, datang sekaligus H-1 sebelum item mulai
     # --- 2. jadwal (volume minggu dibagi ke hari kerja) + bahan H-1 (bila AHSP berisi bahan)
     for k in minggu:
         if k > len(d["minggu"]):
@@ -428,17 +446,19 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
         rencana_minggu.append((k, tanggal, per_hari))
         semua_tgl.update(tanggal)
         for nama, h_mulai in mulai.items():
-            e = ahsp_data.get(nama)
-            if not e or not e["bahan"]:
-                tanpa_bahan.add(nama)
-                continue
-            vol = next(p[2] for p in pekerjaan if p[1] == nama)
-            hd = hari_drop(h_mulai, libur)
-            for bn, sat, koef in e["bahan"]:
-                bn = " ".join(str(bn).split())
-                drop.setdefault(hd, {}).setdefault((bn, sat), 0.0)
-                drop[hd][(bn, sat)] += vol * koef
-            drop.setdefault(hd, {}).setdefault(("_untuk", ""), []).append((nama, h_mulai))
+            mulai_item[nama] = min(mulai_item.get(nama, h_mulai), h_mulai)
+            vol_item[nama] = vol_item.get(nama, 0.0) + next(p[2] for p in pekerjaan if p[1] == nama)
+    for nama, h_mulai in mulai_item.items():
+        e = ahsp_data.get(nama)
+        if not e or not e["bahan"]:
+            tanpa_bahan.add(nama)
+            continue
+        hd = hari_drop(h_mulai, libur)
+        for bn, sat, koef in e["bahan"]:
+            bn = " ".join(str(bn).split())
+            drop.setdefault(hd, {}).setdefault((bn, sat), 0.0)
+            drop[hd][(bn, sat)] += vol_item[nama] * koef
+        drop.setdefault(hd, {}).setdefault(("_untuk", ""), []).append((nama, h_mulai))
     for hd, isi in sorted(drop.items()):
         if hd not in semua_tgl:
             for nama, h_mulai in isi.get(("_untuk", ""), []):
@@ -479,13 +499,8 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 baris_pk = [("Libur" + (f" – {libur[t]}" if libur[t] else ""), None, "", True)]
             elif not hari_ini:
                 baris_pk = [("Tidak ada pekerjaan fisik", None, "", False)]
-            else:
-                baris_pk, kel_lalu = [], None
-                for nama, vol, sat, kel in hari_ini:
-                    if kel and kel != kel_lalu and kel in nama_kel:
-                        baris_pk.append((nama_kel[kel], None, "", True))
-                        kel_lalu = kel
-                    baris_pk.append((nama, round(vol, 3), sat, False))
+            else:  # nama item (+ lokasi bila pekerjaan yang sama ada di beberapa lokasi), tanpa judul kelompok
+                baris_pk = [(nama, round(vol, 3), sat, False) for nama, vol, sat, kel in hari_ini]
             if len(baris_pk) > 11:
                 baris_pk = baris_pk[:10] + [(f"… dan {len(baris_pk) - 10} baris lainnya", None, "", False)]
             for i, (nama, vol, sat, tebal) in enumerate(baris_pk):
@@ -497,7 +512,7 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 if vol is not None:
                     _tulis(dst, *P(10 + i, 13), vol)
                     _tulis(dst, *P(10 + i, 14), sat)
-                    lokasi.setdefault(nama, []).append((dst.title, dst.cell(r_, c_).coordinate, t))
+                    lokasi.setdefault(basis.get(nama, nama), []).append((dst.title, dst.cell(r_, c_).coordinate, t))
             # tenaga = koefisien x volume hari itu (3)
             orang, tanpa = ar.tenaga_hari(hari_ini, ahsp_data)
             tanpa_koef |= tanpa
@@ -529,7 +544,8 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
             for dr in range(10, 20):
                 for dc in (5, 6, 7, 8):
                     _tulis(dst, *P(dr, dc), None)
-            bahan = sorted(x for x in (drop.get(t) or {}).items() if x[0][0] != "_untuk")
+            bahan = [ar.satuan_beli(bn, sat, jml) for (bn, sat), jml in (drop.get(t) or {}).items() if bn != "_untuk"]
+            bahan = sorted(((b[0], b[1]), b[2]) for b in bahan if b and b[2])
             if len(bahan) > 10:
                 catatan.append((f"{tgl_indo(t)}: {len(bahan)} jenis bahan didatangkan, hanya 10 muat di laporan: "
                                 + ", ".join(b[0][0] for b in bahan[10:]),) + sel_hari)
@@ -540,13 +556,6 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 _tulis(dst, *P(10 + i, 8), 0)
             # alat sesuai pekerjaan hari ini (5)
             alat = ar.alat_hari(hari_ini, orang)
-            alat_ahsp = []  # peralatan yang tercantum di analisa AHSP item hari ini
-            for nama, *_ in hari_ini:
-                for an, sat_a, _k in (ahsp_data.get(nama) or {}).get("alat", []):
-                    an = " ".join(str(an).split())
-                    if an and not any(an.split()[0].lower().strip("/") in x[0].lower() for x in alat + alat_ahsp):
-                        alat_ahsp.append((an, 1, "Unit" if str(sat_a).lower() in ("hari", "jam", "unit") else "Bh"))
-            alat = (alat[:1] + alat_ahsp + alat[1:])[:10]
             if alat and ai is not None:
                 kunci_ai = (tuple(sorted(n for n, *_ in hari_ini)), tuple(sorted(orang.items())))
                 if kunci_ai not in cache_ai:
@@ -569,6 +578,9 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
         for sh in lembar:
             wb_out.remove(sh)
         return None
+    if drop:
+        catatan.append("Material: total per item (AHSP x volume item dalam periode), datang sekaligus H-1 sebelum "
+                       "item mulai, ditulis dalam satuan beli. Konversi: " + ar.KONVERSI_DIPAKAI)
     if tanpa_koef:
         catatan.append(f"{len(tanpa_koef)} item tanpa koefisien tenaga (dipakai minimum 1 tukang + 1 pekerja): "
                        + "; ".join(sorted(tanpa_koef)[:6]) + (" …" if len(tanpa_koef) > 6 else ""))

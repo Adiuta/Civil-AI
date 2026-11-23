@@ -86,46 +86,48 @@ def tenaga_hari(pekerjaan, ahsp_data=None):
 # ----------------------------------------------------------------- 5. alat sesuai pekerjaan (penalaran aturan)
 # (kata kunci pekerjaan, [(nama alat, satuan, dasar jumlah)])  dasar: angka tetap, atau nama tenaga
 # ("Tukang Batu" = 1 per tukang batu, "Pekerja/2" = 1 per 2 pekerja)
+# Pola alat dipelajari dari laporan harian Bebandem yang diisi manual (AI_LAPORAN/LAPORAN FISIK.xlsx, sheet Harian):
+# nama alat & jumlah mengikuti isian itu. Jenis pekerjaan yang tidak ada di isian (keramik, galian, pipa, …)
+# memakai gaya yang sama. Urutan penting: yang lebih spesifik di atas (satu kelompok alat per item).
 ALAT_ATURAN = (
-    (("bongkar", "pembongkaran"), [("Linggis", "Bh", 2), ("Palu godam", "Bh", 1), ("Tangga", "Bh", 2),
-                                   ("Gerobak dorong", "Bh", 1)]),
-    (("kerok", "pengerokan", "pengerekon"), [("Kape / scraper", "Bh", "Pekerja"), ("Amplas & sikat kawat", "Set", 1),
-                                             ("Tangga", "Bh", 1)]),
-    (("cat", "pengecatan", "plamir"), [("Kuas & roller cat", "Set", "Tukang Cat"), ("Bak cat", "Bh", "Tukang Cat"),
-                                       ("Tangga", "Bh", "Tukang Cat/2"), ("Scaffolding", "Set", 1)]),
-    (("keramik", "granit", "plint"), [("Mesin potong keramik", "Unit", 1), ("Cetok / sendok spesi", "Bh", "Tukang Batu"),
-                                      ("Palu karet", "Bh", "Tukang Batu"), ("Waterpass", "Bh", 1),
-                                      ("Bak adukan", "Bh", 1), ("Ember", "Bh", "Pekerja/2")]),
-    (("pondasi batu", "batu kali", "batako", "bata", "tembok", "plester", "acian"),
-     [("Cetok / sendok spesi", "Bh", "Tukang Batu"), ("Bak adukan", "Bh", "Tukang Batu/2"),
-      ("Sekop", "Bh", "Pekerja/2"), ("Cangkul", "Bh", "Pekerja/2"), ("Ember", "Bh", "Pekerja/2"),
-      ("Waterpass", "Bh", 1), ("Jidar / roskam", "Bh", "Tukang Batu"), ("Benang & unting-unting", "Set", 1)]),
+    (("bongkar", "pembongkaran"), [("Gergaji", "Bh", 1), ("Linggis", "Bh", 1), ("Palu", "Bh", 2)]),
+    (("kerok", "pengerokan", "pengerekon"), [("Kavi", "Bh", "Pekerja"), ("Sikat Kawat", "Bh", 1)]),
+    (("cat", "pengecatan", "plamir"), [("Bak Cat", "Bh", "Tukang Cat"), ("Kuas", "Bh", "Tukang Cat"),
+                                       ("Kuas Roll", "Bh", "Tukang Cat")]),
+    (("acian",), [("Cetok", "Bh", "Tukang Batu"), ("Kavi", "Bh", 1), ("Kuas", "Bh", 1), ("Roskam", "Bh", 1)]),
+    (("keramik", "granit", "plint"), [("Cetok", "Bh", "Tukang Batu"), ("Palu Karet", "Bh", "Tukang Batu"),
+                                      ("Waterpass", "Bh", 1), ("Gerinda", "Bh", 1), ("Sekop", "Bh", 1),
+                                      ("Bak Adukan", "Bh", 1)]),
+    (("paras", "murda", "celedu", "ornamen"), [("Sekop", "Bh", 1), ("Cangkul", "Bh", 1), ("Palu", "Bh", 1),
+                                               ("Cetok", "Bh", "Tukang Batu")]),
     (("pembesian", "besi beton", "wiremesh", "weremesh", "wire mesh"),
-     [("Bar cutter / gunting besi", "Bh", 1), ("Bar bender", "Bh", 1), ("Gerinda potong", "Unit", 1),
-      ("Tang / kakatua", "Bh", "Tukang Besi")]),
-    (("bekisting", "begesting"), [("Gergaji kayu", "Bh", "Tukang Kayu"), ("Palu", "Bh", "Tukang Kayu"),
-                                  ("Waterpass", "Bh", 1)]),
-    (("beton", "cor ", "rabat"), [("Molen (concrete mixer)", "Unit", 1), ("Vibrator beton", "Unit", 1),
-                                 ("Sekop", "Bh", "Pekerja/2"), ("Ember cor", "Bh", "Pekerja/2"),
-                                 ("Gerobak dorong", "Bh", "Pekerja/3"), ("Jidar / roskam", "Bh", "Tukang Batu")]),
-    (("galian", "urugan", "timbunan", "urug "), [("Cangkul", "Bh", "Pekerja"), ("Sekop", "Bh", "Pekerja/2"),
-                                                 ("Linggis", "Bh", 1), ("Gerobak dorong", "Bh", "Pekerja/3"),
-                                                 ("Stamper / timbris", "Bh", 1)]),
-    (("baja ringan", "kap baru", "kap baja"), [("Bor listrik + mata screw", "Unit", "Tukang Besi"),
-                                               ("Gerinda potong", "Unit", 1), ("Gunting baja", "Bh", 1),
-                                               ("Tangga", "Bh", 2), ("Waterpass", "Bh", 1)]),
+     [("Gergaji", "Bh", 1), ("Linggis", "Bh", 1), ("Palu", "Bh", 1), ("Gerinda", "Bh", 1),
+      ("Gunting Besi", "Bh", 1), ("Tang Kakatua", "Bh", "Tukang Besi")]),
+    (("bekisting", "begesting"), [("Gergaji", "Bh", 1), ("Linggis", "Bh", 1), ("Palu", "Bh", "Tukang Kayu")]),
+    (("rabat",), [("Bor", "Bh", 1), ("Sekop", "Bh", "Pekerja"), ("Cangkul", "Bh", 1), ("Palu", "Bh", 1),
+                  ("Roskam", "Bh", 1), ("Cetok", "Bh", 2), ("Molen", "Bh", 1), ("Bak Adukan", "Bh", 1)]),
+    (("beton", "cor "), [("Gergaji", "Bh", 1), ("Sekop", "Bh", 2), ("Cangkul", "Bh", 1), ("Molen", "Bh", 1),
+                         ("Bak Adukan", "Bh", 1)]),
+    (("pondasi batu", "batu kali", "batu kosong", "batako", "bata", "tembok", "plester", "roster"),
+     [("Sekop", "Bh", 1), ("Cangkul", "Bh", 1), ("Cetok", "Bh", "Tukang Batu"), ("Roskam", "Bh", 1),
+      ("Waterpass", "Bh", 1), ("Bak Adukan", "Bh", 1)]),
+    (("galian", "urugan", "timbunan", "urug "), [("Linggis", "Bh", 1), ("Sekop", "Bh", "Pekerja"),
+                                                 ("Cangkul", "Bh", "Pekerja")]),
+    (("genteng",), [("Bor", "Bh", 1), ("Sekop", "Bh", 1), ("Cangkul", "Bh", 1), ("Palu", "Bh", 1),
+                    ("Gerinda", "Bh", 1), ("Cetok", "Bh", 1)]),
+    (("baja ringan", "kap baru", "kap baja", "spandek", "spandex", "kalsiplank", "listplank kalsi"),
+     [("Bor", "Bh", 1), ("Palu", "Bh", 1), ("Gerinda", "Bh", 1), ("Gunting Baja", "Bh", 1)]),
+    (("seng", "bubungan", "talang"), [("Gergaji", "Bh", 1), ("Bor", "Bh", 1), ("Palu", "Bh", 1), ("Gerinda", "Bh", 1),
+                                      ("Gunting Baja", "Bh", 1), ("Cetok", "Bh", 1)]),
     (("kuda-kuda", "kuda kuda", "balok kayu", "ring balk", "nok kayu", "gording", "usuk", "reng", "listplank",
       "lisplank", "kusen", "plafon"),
-     [("Gergaji kayu", "Bh", "Tukang Kayu"), ("Palu", "Bh", "Tukang Kayu"), ("Bor listrik", "Unit", 1),
-      ("Pahat kayu", "Bh", 1), ("Tangga", "Bh", 2)]),
-    (("genteng", "seng", "spandek", "spandex", "atap", "bubungan"),
-     [("Tangga", "Bh", 2), ("Bor listrik + mata screw", "Unit", 1), ("Palu", "Bh", 1), ("Tali / katrol", "Set", 1)]),
-    (("pipa",), [("Gergaji besi", "Bh", 1), ("Kunci pipa", "Bh", 1), ("Waterpass", "Bh", 1)]),
-    (("rolling door", "pintu besi", "teralis", "las"), [("Mesin las", "Unit", 1), ("Gerinda", "Unit", 1),
-                                                         ("Bor listrik", "Unit", 1), ("Tangga", "Bh", 1)]),
-    (("papan nama",), [("Palu", "Bh", 1), ("Bor listrik", "Unit", 1), ("Cangkul", "Bh", 1)]),
+     [("Gergaji", "Bh", 1), ("Bor", "Bh", 1), ("Palu", "Bh", "Tukang Kayu")]),
+    (("pipa",), [("Gergaji Besi", "Bh", 1), ("Kunci Pipa", "Bh", 1), ("Waterpass", "Bh", 1)]),
+    (("rolling door", "pintu besi", "teralis", "las"), [("Mesin Las", "Bh", 1), ("Gerinda", "Bh", 1),
+                                                         ("Bor", "Bh", 1)]),
+    (("papan nama",), [("Gergaji", "Bh", 1), ("Linggis", "Bh", 1), ("Palu", "Bh", 1)]),
 )
-ALAT_SELALU = [("Meteran", "Bh", 1)]
+ALAT_SELALU = [("Meteran 5 M", "Bh", 1)]
 MAKS_BARIS_ALAT = 10
 
 
@@ -229,3 +231,35 @@ def kop_mingguan(wbv, txt):
         if len(hasil) >= 9:
             break
     return hasil
+
+
+# ----------------------------------------------------------------- material: satuan beli (gaya isian lapangan)
+BERAT_ISI = {"pasir": 1400.0, "split": 1350.0, "kerikil": 1350.0, "koral": 1350.0, "batu pecah": 1350.0}
+KONVERSI_DIPAKAI = ("Semen Portland kg → sak 50 kg; pasir kg → m3 (1.400 kg/m3); batu split/kerikil kg → m3 "
+                    "(1.350 kg/m3); air tidak dicatat; satuan hitung (sak, btg, lbr, buah) dibulatkan ke atas, "
+                    "m3 ke atas per 0,5 m3.")
+
+
+def _atas(x, langkah):
+    return math.ceil(x / langkah - 1e-9) * langkah
+
+
+def satuan_beli(nama, sat, jml):
+    """Jumlah bahan AHSP -> (nama, satuan beli, jumlah dibulatkan) seperti ditulis di lapangan; None = tidak dicatat."""
+    n = " ".join(str(nama).split())
+    nl, s = n.lower(), str(sat or "").strip().lower()
+    if nl == "air" or nl.startswith("air ") or (s in ("liter", "ltr", "l") and "air" in nl.split()):
+        return None
+    if ("semen portland" in nl or re.search(r"\bpc\b", nl)) and "warna" not in nl and s == "kg":
+        return n, "sak", int(_atas(jml / 50.0, 1))
+    for kunci, bi in BERAT_ISI.items():
+        if kunci in nl and s == "kg":
+            return n, "m3", round(_atas(jml / bi, 0.5), 1)
+    if s == "m3":
+        return n, "m3", round(_atas(jml, 0.5 if jml >= 0.5 else 0.1), 1)
+    if s in ("sak", "zak", "btg", "batang", "lbr", "lembar", "buah", "bh", "biji", "set", "roll", "unit", "pcs",
+             "dus", "pail", "kaleng", "titik", "keping"):
+        return n, s, int(_atas(jml, 1))
+    if s in ("kg", "liter", "ltr", "m2", "m1", "m'", "m"):
+        return n, s, round(_atas(jml, 0.5 if jml >= 2 else 0.1), 1)
+    return n, s, round(jml, 2)

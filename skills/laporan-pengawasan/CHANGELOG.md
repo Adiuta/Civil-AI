@@ -46,6 +46,13 @@ cetak PDF) ditandai "segera hadir" (kodenya tetap ada). Aturan laporan harian (`
    **Output harian:** 1 sheet per minggu ("Harian M VII", "Harian M VIII", …) + sheet noted. Di noted, nama item dan
    kolom "Lihat di laporan" adalah link ke sel item pada hari pertama dikerjakan (+N hari); catatan per hari
    (bahan > 10 jenis, tenaga tidak muat) juga link ke blok hari itu.
+   **Belajar dari laporan harian manual (Bebandem, AI_LAPORAN/LAPORAN FISIK.xlsx):** alat mengikuti nama & jumlah
+   di isian itu (Meteran 5 M, Gergaji, Linggis, Palu, Gunting Besi, Tang Kakatua, Cetok, Roskam, Kavi, Bak Cat, Kuas,
+   Kuas Roll, Gunting Baja, Molen, Bak Adukan, …); material = total per item dalam periode (AHSP x volume), datang
+   sekaligus H-1 sebelum item mulai, ditulis dalam satuan beli (semen → sak 50 kg, pasir/split → m3, air tidak
+   dicatat, dibulatkan ke atas); nama pekerjaan tanpa judul kelompok, diberi lokasi bila pekerjaan yang sama ada di
+   beberapa lokasi (mis. "... Tempat Ikat Sapi 1"). Item yang sama di dua lokasi kini dijadwalkan terpisah (dulu
+   tertimpa). Tenaga tetap AHSP x volume; kop sesuai label; minggu ikut kontrak.
 4. Cuaca pagi & siang: Cerah.
 5. Alat dari jenis pekerjaan hari itu (penalaran aturan, jumlah mengikuti jumlah tukang/pekerja); opsional
    ditalar AI lokal (`--alat-ai`), hasil AI divalidasi, aturan bawaan sebagai cadangan.
