@@ -1902,7 +1902,12 @@ class App(ctk.CTk):
         sb.pack_propagate(False)
         merek = ctk.CTkFrame(sb, fg_color="transparent")
         merek.pack(fill="x", padx=18, pady=(22, 18))
-        ctk.CTkLabel(merek, text="◆", font=ui.huruf(22, True), text_color=ui.AKSEN, width=28).pack(side="left")
+        try:
+            from PIL import Image as _Img
+            self._logo = ctk.CTkImage(_Img.open(ui.IKON["png"]), size=(38, 38))
+            ctk.CTkLabel(merek, text="", image=self._logo, width=38).pack(side="left")
+        except Exception:  # noqa: BLE001
+            ctk.CTkLabel(merek, text="◆", font=ui.huruf(22, True), text_color=ui.AKSEN, width=28).pack(side="left")
         tt = ctk.CTkFrame(merek, fg_color="transparent")
         tt.pack(side="left", padx=(8, 0))
         ctk.CTkLabel(tt, text="Civil AI", font=ui.huruf(17, True), text_color=ui.TEKS, anchor="w").pack(anchor="w")

@@ -139,6 +139,10 @@ def pasang(baru):
     # exe onefile yang dijalankan dari exe onefile harus mulai bersih (tidak memakai folder sementara induknya)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    try:  # Explorer menyimpan cache ikon per path: segarkan supaya ikon exe baru langsung tampil
+        subprocess.Popen(["ie4uinit.exe", "-show"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:  # noqa: BLE001
+        pass
     subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True,
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
                      | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
