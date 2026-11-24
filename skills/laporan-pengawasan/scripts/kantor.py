@@ -146,6 +146,22 @@ class KantorExcel:
             except Exception:
                 pass
 
+    def impor_banyak(self, path, nama):
+        """Salin beberapa sheet dari workbook lain sekaligus (file sumber dibuka sekali)."""
+        wb2 = self.xl.Workbooks.Open(os.path.abspath(path), UpdateLinks=0, ReadOnly=True)
+        try:
+            for nm in nama:
+                wb2.Worksheets(nm).Visible = -1
+            # disalin sebagai SATU grup supaya rujukan antar-sheet hasil tetap di dalam workbook tujuan
+            wb2.Worksheets(tuple(nama)).Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
+        finally:
+            wb2.Close(False)
+        for ln in self.wb.LinkSources(1) or ():
+            try:
+                self.wb.BreakLink(ln, 1)
+            except Exception:
+                pass
+
     def gambar(self, sh):
         """[(indeks, kiri, atas, lebar, tinggi)] dalam point."""
         hasil = []
@@ -395,6 +411,34 @@ class KantorLibre:
     def hapus_sheet(self, nama):
         self.doc.Sheets.removeByName(nama)
 
+    def impor_banyak(self, path, nama):
+        src = self._load(path)
+        if src is None:
+            raise GagalKantor(f"Gagal membuka {path}")
+        try:
+            for nm in nama:
+                idx = len(self.sheets())
+                self.doc.Sheets.importSheet(src, nm, idx)
+                baru = self.sheets()[idx]
+                if baru != nm:
+                    self._sh(baru).Name = nm
+                self._sh(nm).IsVisible = True
+            # nama range sumber (mis. pekerjaan, nospk) yang menunjuk sheet yang ikut disalin
+            tujuan_nr = self.doc.NamedRanges
+            for i in range(src.NamedRanges.Count):
+                nr = src.NamedRanges.getByIndex(i)
+                isi = nr.getContent()
+                m = re.match(r"^\$?'?([^'.]+)'?\.", isi)
+                if m and m.group(1) in nama and not tujuan_nr.hasByName(nr.getName()):
+                    try:
+                        tujuan_nr.addNewByName(nr.getName(), isi, nr.getReferencePosition(), 0)
+                    except Exception:
+                        pass
+        finally:
+            src.close(True)
+        for nm in nama:
+            self._nilai_rujukan_luar(nm)
+
     def impor_sheet(self, path, nama_src, nama_dst, sebelum=None):
         src = self._load(path)
         if src is None:
@@ -408,16 +452,26 @@ class KantorLibre:
             self._sh(nama_dst).IsVisible = True
         finally:
             src.close(True)
-        # rumus yang merujuk file lain / sheet yang tidak ikut -> nilai
+        self._nilai_rujukan_luar(nama_dst)
+
+    def _nilai_rujukan_luar(self, nama_dst):
+        """Rumus yang merujuk file lain: bila sheet yang dirujuk ada di workbook ini -> rujukan lokal; selain itu
+        -> nilai."""
         sh = self._sh(nama_dst)
+        lokal = set(self.sheets())
         cur = sh.createCursor()
         cur.gotoEndOfUsedArea(False)
         nr, nc = cur.RangeAddress.EndRow + 1, cur.RangeAddress.EndColumn + 1
         data = sh.getCellRangeByPosition(0, 0, nc - 1, nr - 1).getFormulaArray()
         for r, baris in enumerate(data):
             for c, f in enumerate(baris):
-                if isinstance(f, str) and f.startswith("=") and ("'file:" in f or "#REF" in f.upper()
-                                                                  or re.search(r"\$'[^']+'\.", f)):
+                if isinstance(f, str) and f.startswith("=") and "'file:" in f:
+                    f2 = re.sub(r"'file:[^']*'#\$?('?)([^'.#]+)\1\.",
+                                lambda m: f"$'{m.group(2)}'." if m.group(2) in lokal else m.group(0), f)
+                    if "'file:" not in f2:
+                        sh.getCellByPosition(c, r).setFormula(f2)
+                        continue
+                if isinstance(f, str) and f.startswith("=") and ("'file:" in f or "#REF" in f.upper()):
                     cell = sh.getCellByPosition(c, r)
                     if cell.getType().value == "TEXT" or (cell.getError() == 0 and cell.getString()
                                                           and not _angka(cell.getString())):
@@ -522,7 +576,8 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
             if s in ada:
                 k.hapus_sheet(s)
                 ada.remove(s)
-            k.impor_sheet(file_sumber, s, s)
+        k.impor_banyak(file_sumber, sheets)
+        for s in sheets:
             log(f"  + sheet '{s}' ditambahkan")
         k.simpan(tujuan)
     return tujuan
