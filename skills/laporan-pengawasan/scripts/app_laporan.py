@@ -27,12 +27,13 @@ import baca_rab  # noqa: E402,F401
 import kantor  # noqa: E402,F401
 import bersihkan_xlsx  # noqa: E402,F401
 import laporan_lengkap  # noqa: E402,F401
+import pembaru  # noqa: E402,F401
 
 
 def cek():
     """Uji kelengkapan bundel: semua library penting bisa diimpor & file bawaan ada. Kode keluar 0 = OK."""
     hasil, gagal = [], False
-    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap",
+    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru",
              "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom"]

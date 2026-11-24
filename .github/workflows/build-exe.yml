@@ -16,6 +16,8 @@ permissions:
 jobs:
   windows-exe:
     runs-on: windows-latest
+    env:
+      RILIS_TOKEN: ${{ secrets.RILIS_TOKEN }}
     defaults:
       run:
         working-directory: skills/laporan-pengawasan
@@ -30,6 +32,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pyinstaller openpyxl python-docx python-pptx pillow pymupdf pywin32
+
+      - name: Tulis info build (untuk pembaruan otomatis)
+        shell: pwsh
+        run: |
+          $catatan = (git log -1 --pretty=%s).Trim()
+          @{ versi = (Get-Content VERSION -Raw).Trim(); build = ${{ github.run_number }}; sha = "${{ github.sha }}";
+             waktu = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'"); catatan = $catatan } |
+            ConvertTo-Json | Set-Content -Encoding utf8NoBOM BUILD
+          Get-Content BUILD
 
       - name: Build exe
         run: python build_exe.py
@@ -59,6 +70,16 @@ jobs:
           "rilis=$((-not $ada -or $beta).ToString().ToLower())" >> $env:GITHUB_OUTPUT
           if ($ada -and -not $beta) { Write-Host "Tag $tag sudah ada: versi final dikunci, rilis dilewati." }
 
+      - name: Tulis versi.json (dibaca exe saat cek update)
+        shell: pwsh
+        run: |
+          $b = Get-Content BUILD -Raw | ConvertFrom-Json
+          $exe = Get-Item "dist\LaporanPengawasan.exe"
+          $b | Add-Member sha256 (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          $b | Add-Member ukuran $exe.Length
+          $b | ConvertTo-Json | Set-Content -Encoding utf8NoBOM "dist\versi.json"
+          Get-Content "dist\versi.json"
+
       - uses: actions/upload-artifact@v4
         with:
           name: LaporanPengawasan-v${{ steps.versi.outputs.versi }}-windows
@@ -79,10 +100,38 @@ jobs:
           target_commitish: ${{ github.sha }}
           prerelease: ${{ steps.versi.outputs.beta == 'true' }}
           overwrite_files: true
-          files: skills/laporan-pengawasan/dist/LaporanPengawasan.exe
+          files: |
+            skills/laporan-pengawasan/dist/LaporanPengawasan.exe
+            skills/laporan-pengawasan/dist/versi.json
           body: |
             Aplikasi Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows (satu file, tanpa perlu install Python).
             Download LaporanPengawasan.exe lalu klik dua kali.
             Laporan Excel/Word/PDF butuh Microsoft Excel & Word terpasang. PPT jalan tanpa Office.
             Narasi AI lokal butuh Ollama (opsional).
             Rollback: download exe dari rilis versi sebelumnya (lihat CHANGELOG.md). Data & pengaturan tetap aman.
+
+      # Rilis publik untuk pembaruan otomatis (kode sumber tetap private).
+      # Butuh repo publik Adiuta/civil-ai-rilis (minimal 1 commit, mis. README) dan secret RILIS_TOKEN:
+      # fine-grained token dengan izin "Contents: Read and write" hanya untuk repo itu.
+      - name: Rilis publik (pembaruan otomatis)
+        if: steps.versi.outputs.rilis == 'true' && env.RILIS_TOKEN != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: Adiuta/civil-ai-rilis
+          token: ${{ env.RILIS_TOKEN }}
+          tag_name: ${{ steps.versi.outputs.tag }}
+          name: Laporan Pengawasan v${{ steps.versi.outputs.versi }}
+          prerelease: ${{ steps.versi.outputs.beta == 'true' }}
+          make_latest: ${{ steps.versi.outputs.beta != 'true' }}
+          overwrite_files: true
+          files: |
+            skills/laporan-pengawasan/dist/LaporanPengawasan.exe
+            skills/laporan-pengawasan/dist/versi.json
+          body: |
+            Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows. Download LaporanPengawasan.exe lalu klik dua kali.
+            Versi ini memperbarui dirinya sendiri: tombol "Update tersedia" muncul di aplikasi saat ada build baru.
+
+      - name: Peringatan rilis publik dilewati
+        if: env.RILIS_TOKEN == ''
+        run: echo "::warning::Secret RILIS_TOKEN belum diisi; exe tidak diunggah ke repo rilis publik (pembaruan otomatis tidak menerima build ini)."
+

@@ -561,6 +561,72 @@ class JendelaGenerate(tk.Toplevel):
         self.app.jalankan(a, "Generate laporan fisik")
 
 
+class JendelaUpdate(tk.Toplevel):
+    """Unduh exe baru (progres), lalu pasang & buka ulang aplikasi."""
+
+    def __init__(self, app, info):
+        super().__init__(app)
+        self.app, self.info, self.batal = app, info, False
+        self.title("Update aplikasi")
+        self.transient(app)
+        self.resizable(False, False)
+        f = ttk.Frame(self, padding=16)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=f"Mengunduh versi {info.get('versi')} build {info['build']} …",
+                  font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.pb = ttk.Progressbar(f, length=420, mode="determinate", maximum=100)
+        self.pb.pack(fill="x", pady=8)
+        self.l = ttk.Label(f, text="", style="Kecil.TLabel")
+        self.l.pack(anchor="w")
+        self.b = ttk.Button(f, text="Batal", command=self._batal)
+        self.b.pack(anchor="e", pady=(8, 0))
+        self.protocol("WM_DELETE_WINDOW", self._batal)
+        self.grab_set()
+        threading.Thread(target=self._kerja, daemon=True).start()
+
+    def _batal(self):
+        self.batal = True
+
+    def _progres(self, n, total):
+        def ubah():
+            if total:
+                self.pb.configure(value=n * 100 / total)
+            self.l.configure(text=f"{n / 1048576:.1f} MB" + (f" dari {total / 1048576:.1f} MB" if total else ""))
+        self.after(0, ubah)
+
+    def _kerja(self):
+        import pembaru
+        try:
+            baru = pembaru.unduh(self.info, self._progres, lambda: self.batal)
+            self.after(0, lambda: self._pasang(baru))
+        except Exception as e:  # noqa: BLE001
+            self.after(0, lambda: self._gagal(e))
+
+    def _gagal(self, e):
+        self.grab_release()
+        self.destroy()
+        if str(e) != "dibatalkan":
+            messagebox.showerror("Update", f"Update gagal:\n{e}\n\nCoba lagi nanti, atau download manual dari "
+                                 f"github.com/{__import__('pembaru').REPO_RILIS}/releases", parent=self.app)
+
+    def _pasang(self, baru):
+        import pembaru
+        self.l.configure(text="Memasang & membuka ulang aplikasi …")
+        self.update()
+        try:
+            pembaru.pasang(baru)
+        except Exception as e:  # noqa: BLE001
+            self.grab_release()
+            self.destroy()
+            messagebox.showerror("Update", f"Tidak bisa mengganti file aplikasi:\n{e}\n\nFile baru tersimpan di:\n"
+                                 f"{baru}\nTutup aplikasi lalu ganti LaporanPengawasan.exe dengan file itu "
+                                 "(hapus akhiran .baru).", parent=self.app)
+            return
+        self.app._simpan()
+        self.app.destroy()
+        os._exit(0)
+
+
 class JendelaLengkap(tk.Toplevel):
     """Laporan fisik lengkap dari template: proyek baru dari file RAB (tahap 1)."""
     FORM = (("Data kontrak", (("kegiatan", "Kegiatan"), ("subkegiatan", "Sub kegiatan"), ("pekerjaan", "Pekerjaan"),
@@ -1003,6 +1069,7 @@ class App(tk.Tk):
         self._bangun()
         self.after(100, self._baca_antrian)
         self.after(300, self.cek_ollama)
+        self.after(2500, lambda: (__import__("pembaru").bersihkan_sisa(), self.cek_update(diam=True)))
         self.protocol("WM_DELETE_WINDOW", self._tutup)
 
     def _galat_tk(self, jenis, nilai, tb):
@@ -1044,6 +1111,10 @@ class App(tk.Tk):
         self.lbl_sub.pack(anchor="w")
         self.b_dash = ttk.Button(top, text="◀  Dashboard", command=lambda: self.tampil("dash"))
         self.b_dash.pack(side="right")
+        self.info_update = None
+        self.b_update = tk.Button(top, text="⬆  Update tersedia", bg="#E67E22", fg="white", relief="flat",
+                                  font=("Segoe UI", 10, "bold"), padx=10, pady=4, cursor="hand2",
+                                  command=self.perbarui)  # dipasang saat ada pembaruan
         self.wadah = ttk.Frame(self)
         self.wadah.pack(fill="both", expand=True)
         self.hal = {k: ttk.Frame(self.wadah) for k in ("dash", "pengawasan", "fisik")}
@@ -1121,6 +1192,68 @@ class App(tk.Tk):
                          padx=8, pady=3).pack(anchor="w")
         for c in range(2):
             isi.columnconfigure(c, weight=1, uniform="kartu")
+        bawah = ttk.Frame(isi)
+        bawah.grid(row=9, column=0, columnspan=2, sticky="ew", padx=8, pady=(14, 0))
+        import pembaru
+        b = pembaru.build_sendiri()
+        teks = f"Versi {VERSI}" + (f"  •  build {b['build']}" if b["build"] else "  •  dari kode sumber")
+        self.l_versi = ttk.Label(bawah, text=teks, style="Kecil.TLabel")
+        self.l_versi.pack(side="left")
+        self.v_cek_update = tk.BooleanVar(value=self.cfg.get("cek_update", True))
+        ttk.Checkbutton(bawah, text="Cek update otomatis saat dibuka", variable=self.v_cek_update,
+                        command=lambda: self.cfg.update(cek_update=self.v_cek_update.get())).pack(side="right")
+        ttk.Button(bawah, text="Cek update", command=lambda: self.cek_update(diam=False)).pack(side="right", padx=8)
+
+    # ------------------------------------------------------------ pembaruan aplikasi
+    def cek_update(self, diam=True):
+        import pembaru
+        if diam and (not self.cfg.get("cek_update", True) or not FROZEN):
+            return
+
+        def kerja():
+            try:
+                hasil = ("ok", pembaru.cek())
+            except Exception as e:  # noqa: BLE001
+                hasil = ("galat", e)
+            self.after(0, lambda: self._hasil_cek_update(hasil, diam))
+        threading.Thread(target=kerja, daemon=True).start()
+
+    def _hasil_cek_update(self, hasil, diam):
+        jenis, isi = hasil
+        if jenis == "galat":
+            if not diam:
+                messagebox.showwarning("Cek update", f"Tidak bisa cek pembaruan:\n{isi}", parent=self)
+            return
+        self.info_update = isi
+        if isi:
+            self.b_update.configure(text=f"⬆  Update tersedia (build {isi['build']})")
+            self.b_update.pack(side="right", padx=(0, 8))
+            if not diam:
+                self.perbarui()
+        else:
+            self.b_update.pack_forget()
+            if not diam:
+                messagebox.showinfo("Cek update", "Aplikasi sudah versi terbaru.", parent=self)
+
+    def perbarui(self):
+        import pembaru
+        info = self.info_update
+        if not info:
+            return
+        if self.proses:
+            messagebox.showinfo("Update", "Tunggu proses yang sedang berjalan selesai dulu.", parent=self)
+            return
+        sendiri = pembaru.build_sendiri()
+        teks = (f"Versi sekarang: {sendiri['versi']} (build {sendiri['build']})\n"
+                f"Versi baru: {info.get('versi')} (build {info['build']}, {info.get('waktu', '')})\n\n"
+                + (f"Perubahan terakhir:\n{info['catatan']}\n\n" if info.get("catatan") else ""))
+        if not pembaru.bisa_dipasang():
+            messagebox.showinfo("Update", teks + "Dijalankan dari kode sumber: perbarui lewat git pull.", parent=self)
+            return
+        if not messagebox.askyesno("Update", teks + "Unduh dan pasang sekarang? Aplikasi akan dibuka ulang "
+                                   "(data & pengaturan tetap aman).", parent=self):
+            return
+        JendelaUpdate(self, info)
 
     # kartu dashboard Laporan Fisik: (kunci, judul, masukan, keterangan, aktif)
     KARTU_FISIK = (
