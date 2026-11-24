@@ -341,7 +341,9 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
 
 def _tgl(s):
     import buat_laporan as bl
-    t = bl.parse_tgl(s)
+    import jadwal as jd
+    t = jd.ke_tanggal(s[:10] if isinstance(s, str) and re.match(r"\d{4}-\d{2}-\d{2}", s) else s) or \
+        bl.parse_tgl(s)
     return dt.datetime(t.year, t.month, t.day) if t else None
 
 

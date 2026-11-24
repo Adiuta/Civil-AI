@@ -21,6 +21,14 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Sampul otomatis, Laporan Mingguan, Bulanan, MC-100
+- **Sampul** (`scripts/sampul.py`): satu sheet **COVER**, 1 sampul per halaman, hanya untuk laporan yang dibuat: MC-0 (1), Time Schedule (1), Mingguan (tiap minggu), Bulanan (tiap bulan), MC-100 (1), Addendum. Simpan ke file yang sama → sampul ditambahkan ke COVER yang ada (sampul yang sudah ada dilewati); file baru → COVER berisi sampul laporan itu saja. Periode minggu/bulan ditulis sebagai nilai (dulu #NAME?), logo konsultan di kotak "KONSULTAN PENGAWAS", nama kontraktor bila kop kontraktor belum dipilih.
+- **Buat Laporan Mingguan** (`scripts/mingguan.py`): dari sheet TS; 1 blok per minggu (s/d lalu | dalam minggu ini | s/d ini | % | thd bobot), jumlah blok = jumlah minggu TS; "Dalam minggu ini" **draf dari rencana kurva S** atau **kosong**; rencana/realisasi/deviasi; dicetak 1 minggu per halaman.
+- **Buat Laporan Bulanan** (`scripts/bulanan.py`): rekap tiap 4 minggu sampai selesai, 1 sheet per bulan (format "ppk lama", 1 PPK), rencana = kumulatif minggu terakhir bulan itu.
+- **Buat MC-100** (`scripts/mc100.py`): struktur MC O, kolom KONTRAK & MC.O dari MC-0, volume MC.100 = realisasi s/d minggu terakhir Mingguan (item tanpa harga/bobot = MC-0); daftar item kurang/lebih ditampilkan.
+- Laporan yang disimpan sebagai file baru ikut membawa sheet **Database** (data kontrak) supaya laporan berikutnya dari file itu tetap punya kop & tanda tangan.
+- Perbaikan: rumus array (`{=...}`) di kop ikut dibekukan; nama lokal `Print_Area` warisan template tidak lagi menimpa area cetak; gambar ikut tersalin saat sampul ditambahkan ke COVER lain (LibreOffice); skala cetak dihitung agar pas halaman.
+
 ### Buat Kurva S (`scripts/kurva_s.py`, `scripts/jadwal.py`)
 - Tombol **Buat Kurva S** aktif: pilih file berisi MC-0 → Scan → pilih sheet MC-0 (MC O disarankan otomatis) → tgl SPMK & waktu terisi dari sheet Database (bisa diubah) → **jadwal otomatis** → koreksi di tabel app (mulai minggu & durasi, bisa banyak baris sekaligus) dengan pratinjau kurva S → Generate.
 - Minggu = minggu kalender **Senin–Minggu** (minggu I dari tgl SPMK s/d hari Minggu pertama, minggu terakhir s/d akhir kontrak), sama dengan laporan mingguan/harian.

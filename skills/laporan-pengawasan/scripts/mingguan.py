@@ -1,0 +1,223 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Buat Laporan Mingguan: sheet 'Mingguan' (template laporan fisik) dari sheet TS (Kurva S) + sampul tiap minggu.
+
+- Baris item = baris TS (grup / sub-grup / induk / item / sub-item): uraian, volume, satuan, bobot.
+- Satu blok 5 kolom per minggu (s/d minggu lalu | dalam minggu ini | s/d minggu ini | % s/d minggu ini |
+  % thd bobot); jumlah blok = jumlah minggu TS (blok disisip/dihapus di dalam template). Tiap minggu dicetak
+  1 halaman (kolom A:J diulang).
+- 'Dalam minggu ini' (volume) bisa:  draf  = dari rencana kurva S (volume x bobot rencana minggu itu / bobot item,
+  dibulatkan, sisa ke minggu terakhir), atau  kosong  = diisi sendiri (form app / Excel). Kolom lain rumus.
+- RENCANA = kumulatif rencana TS, REALISASI = jumlah % thd bobot, DEVIASI = selisihnya.
+- Kop & tanda tangan dibekukan jadi nilai; sheet COVER berisi sampul tiap minggu.
+
+CLI:  python mingguan.py FILE_DENGAN_TS.xlsx --output HASIL.xlsx [--isi draf|kosong] [--gabung-ke FILE]
+"""
+import json
+import os
+import shutil
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jadwal as jd  # noqa: E402
+import laporan_lengkap as ll  # noqa: E402
+
+SHEET = "Mingguan"
+K0 = 11          # K: kolom pertama blok minggu I
+LEBAR = 5        # kolom per minggu
+N_TEMPLATE = 9   # template: minggu I..IX (K..BC)
+ROMAWI = jd.ROMAWI
+
+
+def volume_draf(b, n_minggu):
+    """Volume 'dalam minggu ini' per minggu dari rencana kurva S (bobot rencana minggu / bobot item x volume)."""
+    vol, bobot, mg = b.get("vol") or 0, b.get("bobot") or 0, b.get("mg") or []
+    hasil = [None] * n_minggu
+    if not vol or not bobot:
+        return hasil
+    idx = [i for i, v in enumerate(mg[:n_minggu]) if v]
+    sisa = vol
+    for j, i in enumerate(idx):
+        v = round(vol * mg[i] / bobot, 3) if j < len(idx) - 1 else round(sisa, 3)
+        hasil[i] = v
+        sisa -= v
+    return hasil
+
+
+def _pola_mingguan(P):
+    """Baris pola sheet Mingguan per jenis (Mingguan mencerminkan TS: baris TS - 27 = baris MC O + 25 - 27)."""
+    return {j: r + P["mc_off"] - 2 for j, r in P["pola"].items()}
+
+
+def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None,
+         logo_konsultan=None, kop_kontraktor=None, simpan_db=False):
+    import kantor
+    import sampul
+    from openpyxl.utils import get_column_letter as L
+    minggu = ts["minggu"]
+    N = len(minggu)
+    if not N:
+        raise SystemExit("Sheet TS tidak punya kolom minggu.")
+    baris = [b for b in ts["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item", "subitem")]
+    data = dict(ll.DATA_KOSONG, **{k: v for k, v in (data or {}).items() if v not in (None, "")})
+    P = ll.pola_template(template)
+    pola = _pola_mingguan(P)
+    wv = P["_wv"][SHEET]
+    b_judul = next(r for r in range(1, 40) if ll._t(wv.cell(r, 2).value).upper() == "NO")      # 12
+    i_awal = b_judul + 5                                                                     # 17
+    b_jumlah = next(r for r in range(i_awal, wv.max_row + 1) if ll._t(wv.cell(r, 8).value).upper() == "JUMLAH")
+    i_akhir = b_jumlah - 2                                                                   # 82
+    r_ren = next(r for r in range(b_jumlah, b_jumlah + 6)
+                 if ll._t(wv.cell(r, K0 + 2).value).upper() == "RENCANA")                     # 86
+    r_ttd = next(r for r in range(r_ren, wv.max_row + 1) if "DIBUAT" in ll._t(wv.cell(r, K0 + 2).value).upper())
+    r_akhir = wv.max_row
+    d = len(baris) - (i_akhir - i_awal + 1)
+
+    os.makedirs(os.path.dirname(os.path.abspath(path_out)) or ".", exist_ok=True)
+    shutil.copy(template, path_out)
+    t0 = time.time()
+    k = kantor.buka(path_out, mesin)
+    log(f"  mengisi template dengan {k.nama} ...")
+
+    def tahap(nm):
+        log(f"  - {nm} ({time.time() - t0:.0f} dtk)")
+    try:
+        ll.isi_database(k, P, data)
+        # 1. blok minggu (sisip/hapus di DALAM K..BC) sebelum baris pola disalin
+        if N < N_TEMPLATE:
+            k.hapus_kolom(SHEET, K0 + N * LEBAR, (N_TEMPLATE - N) * LEBAR)
+        elif N > N_TEMPLATE:
+            c_akhir = K0 + (N_TEMPLATE - 1) * LEBAR          # awal blok terakhir template
+            k.sisip_kolom(SHEET, c_akhir, (N - N_TEMPLATE) * LEBAR)
+            for i in range(N - N_TEMPLATE):
+                k.salin_blok(SHEET, 1, c_akhir - LEBAR, r_akhir, c_akhir - 1, SHEET, 1, c_akhir + i * LEBAR)
+        kol_akhir = K0 + N * LEBAR - 1
+        tahap(f"{N} blok minggu")
+        # 2. pola baris & ukuran blok baris
+        k.tambah_sheet("_pola")
+        urut = ["grup", "subgrup", "induk", "item", "subitem"]
+        for i, j in enumerate(urut):
+            k.salin_baris(SHEET, pola.get(j, pola["item"]), "_pola", i + 1)
+        if d > 0:
+            k.sisip_baris(SHEET, i_awal + 2, d)
+        elif d < 0:
+            k.hapus_baris(SHEET, i_awal + 2, -d)
+        i_akhir2, b_jumlah2, r_ren2, r_ttd2 = i_akhir + d, b_jumlah + d, r_ren + d, r_ttd + d
+        tahap(f"ukuran blok diubah ({d:+d} baris)")
+        # 3. baris item
+        n_isi = 0
+        for i, b in enumerate(baris):
+            r = i_awal + i
+            j = b["jenis"]
+            k.salin_baris("_pola", urut.index(j) + 1, SHEET, r)
+            kiri = [None] * 9  # B..J
+            if j == "subitem":
+                kiri[1], kiri[2] = "-", b["uraian"]
+            else:
+                kiri[0] = int(b["no"]) if j == "item" and str(b["no"]).isdigit() else b["no"]
+                kiri[1] = b["uraian"]
+            if j in ("item", "subitem"):
+                kiri[6], kiri[7], kiri[8] = b.get("vol"), b.get("sat") or None, b.get("bobot")
+            k.tulis_baris(SHEET, r, 2, kiri)
+            kanan = [None] * (N * LEBAR)
+            if j in ("item", "subitem"):
+                vol_mg = volume_draf(b, N) if isi == "draf" else [None] * N
+                for w in range(N):
+                    c = K0 + w * LEBAR
+                    C = [L(c + x) for x in range(LEBAR)]
+                    kanan[w * LEBAR + 0] = f"={L(c - LEBAR + 2)}{r}" if w else None
+                    kanan[w * LEBAR + 1] = vol_mg[w]
+                    kanan[w * LEBAR + 2] = f"=IFERROR({C[0]}{r}+{C[1]}{r},\" \")"
+                    kanan[w * LEBAR + 3] = f"=IFERROR({C[2]}{r}/$H{r}*100,\" \")"
+                    kanan[w * LEBAR + 4] = f"=IFERROR({C[3]}{r}*$J{r}/100,\" \")"
+                    n_isi += 1 if vol_mg[w] else 0
+            k.tulis_baris(SHEET, r, K0, kanan)
+        k.tampilkan_baris(SHEET, i_awal, i_akhir2 + 1)
+        k.hapus_sheet("_pola")
+        tahap(f"{len(baris)} baris item" + (f", {n_isi} isian volume draf dari kurva S" if isi == "draf" else ""))
+        # 4. kepala minggu, jumlah, rencana / realisasi / deviasi
+        for w, (n, a, b_) in enumerate(minggu):
+            c = K0 + w * LEBAR
+            k.tulis(SHEET, b_judul - 7, c + 2, f"MINGGU {ROMAWI[n] if n < len(ROMAWI) else n}")
+            k.tulis(SHEET, b_judul - 6, c + 2, a)
+            k.tulis(SHEET, b_judul - 5, c + 2, "s/d")
+            k.tulis(SHEET, b_judul - 4, c + 2, b_)
+            k.tulis(SHEET, b_jumlah2, c + 4, f"=SUM({L(c + 4)}{i_awal}:{L(c + 4)}{i_akhir2 + 1})")
+            k.tulis(SHEET, r_ren2, c + 2, "RENCANA")
+            k.tulis(SHEET, r_ren2, c + 4, round(ts["kumulatif"][w], 3) if w < len(ts["kumulatif"]) else None)
+            k.tulis(SHEET, r_ren2 + 1, c + 2, "REALISASI")
+            k.tulis(SHEET, r_ren2 + 1, c + 4, f"={L(c + 4)}{b_jumlah2}")
+            k.tulis(SHEET, r_ren2 + 2, c + 2, "DEVIASI")
+            k.tulis(SHEET, r_ren2 + 2, c + 4, f"={L(c + 4)}{r_ren2 + 1}-{L(c + 4)}{r_ren2}")
+        k.tulis(SHEET, b_jumlah2, 10, f"=SUM(J{i_awal}:J{i_akhir2 + 1})")
+        tahap("kepala minggu & rencana/realisasi")
+        # 5. bekukan rujukan ke sheet lain (kop, tanda tangan)
+        tetap = set(range(i_awal, i_akhir2 + 2)) | {b_jumlah2, r_ren2, r_ren2 + 1, r_ren2 + 2}
+        sampul.bekukan(k, SHEET, 1, 1, r_ttd2 + 12, kol_akhir, lewati=tetap)
+        # konsultan (template merujuk nama range 'pengawas' yang tidak ada)
+        for rr in range(r_ttd2, r_ttd2 + 3):
+            if ll._t(k.baca(SHEET, rr, 5)).upper().startswith("KONSULTAN") and data.get("konsultan"):
+                k.tulis(SHEET, rr + 1, 5, str(data["konsultan"]).upper())
+        tahap("rujukan dibekukan")
+        # 6. cetak: 1 minggu per halaman (kolom A:J diulang), seluruh blok baris
+        k.pemisah_halaman(SHEET, [])  # buang pemisah manual template (baris 73)
+        k.pemisah_kolom(SHEET, [K0 + w * LEBAR for w in range(1, N)])
+        # skala: kolom A:J + 1 blok minggu selebar 1 halaman; setinggi 1 halaman bila baris <= 80
+        lebar = k.posisi_kolom(SHEET, K0 + LEBAR) - k.posisi_kolom(SHEET, 1)
+        tinggi = k.posisi_baris(SHEET, r_ttd2 + 8) - k.posisi_baris(SHEET, 1) if len(baris) <= 80 else 0
+        pct = k.skala_muat(SHEET, lebar, tinggi)
+        tahap(f"cetak: 1 minggu per halaman, skala {pct}%")
+        k.area_cetak(SHEET, 1, 1, r_ttd2 + 7, kol_akhir)
+        # 7. sampul tiap minggu, lalu hanya COVER + Mingguan
+        sampul.bangun(k, [{"jenis": "mingguan", "no": ROMAWI[n] if n < len(ROMAWI) else str(n),
+                           "mulai": a.isoformat(), "akhir": b_.isoformat()} for n, a, b_ in minggu],
+                      data, logo_opd, logo_konsultan, kop_kontraktor, log)
+        for s in k.sheets():
+            if s not in (SHEET, sampul.SHEET) and not (s == "Database" and simpan_db):
+                k.hapus_sheet(s)
+        k.simpan(path_out)
+        tahap("disimpan")
+    finally:
+        k.tutup()
+    return path_out
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description="Buat Laporan Mingguan dari sheet TS (Kurva S)")
+    ap.add_argument("file", help="file Excel berisi sheet TS (dan Database bila ada)")
+    ap.add_argument("--sheet-ts", default="")
+    ap.add_argument("--output", required=True)
+    ap.add_argument("--isi", default="draf", choices=["draf", "kosong"],
+                    help="draf = volume 'dalam minggu ini' dari rencana kurva S; kosong = diisi sendiri")
+    ap.add_argument("--data", default="", help="JSON data kontrak tambahan (form app)")
+    ap.add_argument("--gabung-ke", default="")
+    ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
+    ap.add_argument("--logo-opd", default="")
+    ap.add_argument("--logo-konsultan", default="")
+    ap.add_argument("--kop-kontraktor", default="")
+    a = ap.parse_args()
+    ts = jd.baca_ts(a.file, a.sheet_ts or None)
+    data = {}
+    if a.data and os.path.exists(a.data) and os.path.getsize(a.data):
+        with open(a.data, encoding="utf-8") as f:
+            data.update({k: v for k, v in json.load(f).items() if v not in (None, "")})
+    data.update({k: (v.isoformat() if hasattr(v, "isoformat") else v)
+                 for k, v in jd.data_database(a.file).items() if v not in (None, "")})
+    n_item = sum(1 for b in ts["baris"] if b["jenis"] in ("item", "subitem"))
+    print(f"TS '{ts['sheet']}': {len(ts['minggu'])} minggu, {n_item} item; isi 'dalam minggu ini': {a.isi}")
+    buat(ts, data, a.output, a.isi, mesin=a.mesin or None, logo_opd=a.logo_opd or None,
+         logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke)
+    if a.gabung_ke:
+        import kantor
+        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None)
+        os.remove(a.output)
+        print(f"Selesai: {a.gabung_ke}")
+    else:
+        print(f"Selesai: {a.output}")
+
+
+if __name__ == "__main__":
+    main()

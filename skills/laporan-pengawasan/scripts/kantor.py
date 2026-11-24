@@ -105,12 +105,49 @@ class KantorExcel:
             if r > 1:
                 ws.HPageBreaks.Add(Before=ws.Cells(r, 1))
 
+    def skala_muat(self, sh, lebar, tinggi):
+        """Skala cetak (%) supaya isi selebar `lebar` x setinggi `tinggi` (point) pas 1 halaman."""
+        ps = self._sh(sh).PageSetup
+        kertas = {9: (595.3, 841.9), 8: (841.9, 1190.6), 1: (612, 792), 5: (612, 1008), 14: (612, 936)}
+        w, h = kertas.get(ps.PaperSize, (595.3, 841.9))
+        if ps.Orientation == 2:
+            w, h = h, w
+        w -= ps.LeftMargin + ps.RightMargin
+        h -= ps.TopMargin + ps.BottomMargin + ps.HeaderMargin + ps.FooterMargin
+        pct = int(max(10, min(400, min(w / lebar, h / tinggi if tinggi else 9) * 100 * 0.97)))
+        ps.Zoom = pct
+        return pct
+
+    def muat_halaman(self, sh, lebar, tinggi):
+        """Skala cetak: muat `lebar` halaman ke kanan x `tinggi` halaman ke bawah (0 = bebas)."""
+        ps = self._sh(sh).PageSetup
+        ps.Zoom = False
+        ps.FitToPagesWide = lebar or False
+        ps.FitToPagesTall = tinggi or False
+
+    def pemisah_kolom(self, sh, cols):
+        """Halaman baru (ke kanan) dimulai di tiap kolom dalam `cols`."""
+        ws = self._sh(sh)
+        for i in range(ws.VPageBreaks.Count, 0, -1):
+            try:
+                ws.VPageBreaks(i).Delete()
+            except Exception:
+                pass
+        for c in cols:
+            ws.VPageBreaks.Add(Before=ws.Cells(1, c))
+
     def area_cetak(self, sh, r1, c1, r2, c2):
         ws = self._sh(sh)
         ws.PageSetup.PrintArea = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2)).Address
 
     def ganti_nama_sheet(self, lama, baru):
         self._sh(lama).Name = baru
+
+    def salin_sheet(self, sumber, baru, sesudah=None):
+        """Duplikat sheet (isi, format, gambar, pengaturan halaman) dengan nama baru."""
+        ws = self._sh(sumber)
+        ws.Copy(After=self._sh(sesudah or sumber))
+        self.wb.ActiveSheet.Name = baru
 
     def posisi_baris(self, sh, r):
         return self._sh(sh).Rows(r).Top
@@ -497,6 +534,38 @@ class KantorLibre:
             if r > 1:
                 ws.Rows.getByIndex(r - 1).IsStartOfNewPage = True
 
+    def skala_muat(self, sh, lebar, tinggi):
+        """Skala cetak (%) supaya isi selebar `lebar` x setinggi `tinggi` (1/100 mm) pas 1 halaman."""
+        g = self.doc.StyleFamilies.getByName("PageStyles").getByName(self._sh(sh).PageStyle)
+        w = g.Width - g.LeftMargin - g.RightMargin
+        h = g.Height - g.TopMargin - g.BottomMargin
+        if g.HeaderIsOn:
+            h -= g.HeaderHeight
+        if g.FooterIsOn:
+            h -= g.FooterHeight
+        pct = int(max(10, min(400, min(w / lebar, h / tinggi if tinggi else 9) * 100 * 0.97)))
+        g.ScaleToPages = 0
+        g.ScaleToPagesX = 0
+        g.ScaleToPagesY = 0
+        g.PageScale = pct
+        return pct
+
+    def muat_halaman(self, sh, lebar, tinggi):
+        """Skala cetak: muat `lebar` halaman ke kanan x `tinggi` halaman ke bawah (0 = bebas)."""
+        gaya = self.doc.StyleFamilies.getByName("PageStyles").getByName(self._sh(sh).PageStyle)
+        gaya.ScaleToPagesX = lebar
+        gaya.ScaleToPagesY = tinggi
+
+    def pemisah_kolom(self, sh, cols):
+        """Halaman baru (ke kanan) dimulai di tiap kolom dalam `cols` (pemisah kolom manual lama dihapus)."""
+        kol = self._sh(sh).Columns
+        for i in range(min(kol.Count, 300)):
+            c = kol.getByIndex(i)
+            if c.IsStartOfNewPage:
+                c.IsStartOfNewPage = False
+        for c in cols:
+            kol.getByIndex(c - 1).IsStartOfNewPage = True
+
     def area_cetak(self, sh, r1, c1, r2, c2):
         from com.sun.star.table import CellRangeAddress
         a = CellRangeAddress()
@@ -513,6 +582,11 @@ class KantorLibre:
 
     def ganti_nama_sheet(self, lama, baru):
         self._sh(lama).Name = baru
+
+    def salin_sheet(self, sumber, baru, sesudah=None):
+        """Duplikat sheet (isi, format, gambar, pengaturan halaman) dengan nama baru."""
+        idx = self.sheets().index(sesudah or sumber) + 1
+        self.doc.Sheets.copyByName(sumber, baru, idx)
 
     def posisi_baris(self, sh, r):
         return self._tanpa_kunci(lambda: self._sh(sh).getCellByPosition(0, r - 1).Position.Y)

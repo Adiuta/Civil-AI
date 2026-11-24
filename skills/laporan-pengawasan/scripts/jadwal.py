@@ -265,6 +265,131 @@ def data_database(path):
     return data
 
 
+# ----------------------------------------------------------------- baca sheet TS (time schedule)
+def cari_sheet_ts(nama_sheet):
+    for n in nama_sheet:
+        if n.strip().upper() in ("TS", "TIME SCHEDULE", "KURVA S", "KURVA-S", "SCHEDULE", "JADWAL"):
+            return n
+    return None
+
+
+def baca_ts(path, sheet=None):
+    """Baca sheet TS (buatan app / template laporan fisik): minggu, baris item (jenis, no, uraian, vol, sat,
+    jumlah, bobot, mg = bobot rencana per minggu) dan rencana kumulatif per minggu."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, data_only=True)
+    sheet = sheet or cari_sheet_ts(wb.sheetnames)
+    if not sheet:
+        raise SystemExit("Sheet TS (time schedule) tidak ada di file itu. Buat Kurva S dulu.")
+    ws = wb[sheet]
+    def t(v):  # sel rumus rujukan ke sel kosong berisi 0: anggap kosong
+        return "" if v is None or v == 0 or v == "0" else " ".join(str(v).split())
+    r_judul = next((r for r in range(1, 120) if t(ws.cell(r, 2).value).upper() == "NO" and
+                    "URAIAN" in t(ws.cell(r, 3).value).upper()), None)
+    if not r_judul:
+        raise SystemExit(f"Sheet '{sheet}': kepala tabel (NO / URAIAN PEKERJAAN) tidak ditemukan.")
+    r_mg = r_judul + 1
+    from openpyxl.utils import get_column_letter
+
+    def tersembunyi(c):
+        for d in ws.column_dimensions.values():  # lebar kolom tersimpan per rentang (min..max)
+            if d.min and d.max and d.min <= c <= d.max:
+                return bool(d.hidden)
+        return bool(ws.column_dimensions[get_column_letter(c)].hidden)
+    k_mg = [c for c in range(12, ws.max_column + 1) if isinstance(ws.cell(r_mg, c).value, (int, float))
+            and ws.cell(r_mg, c).value == c - 11 and not tersembunyi(c)]
+    minggu = []
+    for c in k_mg:
+        a, b = ke_tanggal(ws.cell(r_mg + 1, c).value), ke_tanggal(ws.cell(r_mg + 2, c).value)
+        minggu.append((c - 11, a, b))
+    r_jumlah = next(r for r in range(r_mg + 3, ws.max_row + 1) if t(ws.cell(r, 5).value).upper() == "JUMLAH")
+    baris = []
+    for r in range(r_mg + 3, r_jumlah):
+        no, ur, d_ = t(ws.cell(r, 2).value), t(ws.cell(r, 3).value), t(ws.cell(r, 4).value)
+        vol = ws.cell(r, 7).value
+        if not (no or ur or d_):
+            continue
+        vol = vol if isinstance(vol, (int, float)) else None
+        bobot = ws.cell(r, 10).value if isinstance(ws.cell(r, 10).value, (int, float)) else 0
+        if re.fullmatch(r"[IVXL]+", no):
+            jenis = "grup"
+        elif re.fullmatch(r"[IVXL]+\.\d+", no):
+            jenis = "subgrup"
+        elif ur == "-" and d_:
+            jenis, ur = "subitem", d_
+        elif vol or bobot:
+            jenis = "item"
+        else:
+            jenis = "induk"
+        b = {"jenis": jenis, "no": no if jenis != "subitem" else "-", "uraian": ur}
+        if jenis in ("item", "subitem"):
+            b.update(vol=vol or 0, sat=t(ws.cell(r, 8).value), jumlah=ws.cell(r, 9).value,
+                     bobot=ws.cell(r, 10).value or 0,
+                     mg=[(ws.cell(r, c).value if isinstance(ws.cell(r, c).value, (int, float)) else 0) for c in k_mg])
+        baris.append(b)
+    r_kum = next((r for r in range(r_jumlah, r_jumlah + 6) if t(ws.cell(r, 5).value).upper() == "KOMULATIF"), None)
+    kum = [ws.cell(r_kum, c).value or 0 for c in k_mg] if r_kum else rencana(
+        [dict(b, mulai=None) for b in baris], len(minggu))[1]
+    return {"sheet": sheet, "minggu": minggu, "baris": baris, "kumulatif": kum}
+
+
+# ----------------------------------------------------------------- baca sheet Mingguan
+def baca_mingguan(path, sheet=None):
+    """Baca sheet Mingguan (template laporan fisik): minggu [(no, mulai, akhir, kolom awal blok)], baris item
+    (jenis, no, uraian, vol, sat, bobot, dalam = volume 'dalam minggu ini' per minggu, sd = s/d minggu ini) dan
+    rencana kumulatif per minggu."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, data_only=True)
+    sheet = sheet or next((n for n in wb.sheetnames if n.strip().upper().startswith("MINGGUAN")), None)
+    if not sheet:
+        raise SystemExit("Sheet Mingguan tidak ada di file itu. Buat Laporan Mingguan dulu.")
+    ws = wb[sheet]
+
+    def t(v):
+        return "" if v is None or v == 0 or v == "0" else " ".join(str(v).split())
+    r_judul = next((r for r in range(1, 40) if t(ws.cell(r, 2).value).upper() == "NO" and
+                    "URAIAN" in t(ws.cell(r, 3).value).upper()), None)
+    if not r_judul:
+        raise SystemExit(f"Sheet '{sheet}': kepala tabel (No / Uraian Pekerjaan) tidak ditemukan.")
+    r_mg = next(r for r in range(1, r_judul) if any(t(ws.cell(r, c).value).upper().startswith("MINGGU ")
+                                                  for c in range(11, 20)))
+    minggu = []
+    for c in range(11, ws.max_column + 1):
+        m = re.match(r"MINGGU\s+([IVXL]+|\d+)$", t(ws.cell(r_mg, c).value).upper())
+        if m:
+            n = ROMAWI.index(m.group(1)) if m.group(1) in ROMAWI else int(m.group(1))
+            minggu.append((n, ke_tanggal(ws.cell(r_mg + 1, c).value), ke_tanggal(ws.cell(r_mg + 3, c).value), c - 2))
+    r_jumlah = next(r for r in range(r_judul + 4, ws.max_row + 1) if t(ws.cell(r, 8).value).upper() == "JUMLAH")
+    baris = []
+    for r in range(r_judul + 4, r_jumlah):
+        no, ur, d_ = t(ws.cell(r, 2).value), t(ws.cell(r, 3).value), t(ws.cell(r, 4).value)
+        if not (no or ur or d_):
+            continue
+        vol = ws.cell(r, 8).value if isinstance(ws.cell(r, 8).value, (int, float)) else None
+        bobot = ws.cell(r, 10).value if isinstance(ws.cell(r, 10).value, (int, float)) else 0
+        if re.fullmatch(r"[IVXL]+", no):
+            jenis = "grup"
+        elif re.fullmatch(r"[IVXL]+\.\d+", no):
+            jenis = "subgrup"
+        elif ur == "-" and d_:
+            jenis, ur = "subitem", d_
+        elif vol or bobot:
+            jenis = "item"
+        else:
+            jenis = "induk"
+        b = {"jenis": jenis, "no": no if jenis != "subitem" else "-", "uraian": ur, "r": r}
+        if jenis in ("item", "subitem"):
+            num = lambda v: v if isinstance(v, (int, float)) else 0  # noqa: E731
+            b.update(vol=vol or 0, sat=t(ws.cell(r, 9).value), bobot=bobot,
+                     dalam=[num(ws.cell(r, c + 1).value) for _, _, _, c in minggu],
+                     sd=[num(ws.cell(r, c + 2).value) for _, _, _, c in minggu])
+        baris.append(b)
+    r_ren = next((r for r in range(r_jumlah, r_jumlah + 6) if t(ws.cell(r, minggu[0][3] + 2).value).upper() ==
+                  "RENCANA"), None) if minggu else None
+    rencana = [ws.cell(r_ren, c + 4).value or 0 for _, _, _, c in minggu] if r_ren else []
+    return {"sheet": sheet, "minggu": minggu, "baris": baris, "rencana": rencana}
+
+
 def main():
     import argparse
     import baca_rab as br

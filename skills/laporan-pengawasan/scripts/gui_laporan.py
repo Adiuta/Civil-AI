@@ -1347,9 +1347,18 @@ class JendelaLengkap(tk.Toplevel):
 
 
 class JendelaMasukan(tk.Toplevel):
-    """Pilih file masukan + cara simpan, lalu lanjut ke dialog laporan (saat ini: laporan harian)."""
+    """Pilih file masukan + cara simpan, lalu generate (mingguan/bulanan/MC-100) atau lanjut ke dialog harian."""
+    # jenis -> (judul, keterangan, [kelompok awalan nama sheet yang WAJIB ada (salah satu per kelompok)])
     INFO = {"harian": ("Buat Laporan Harian", "File laporan fisik yang berisi sheet Laporan Mingguan",
-                       ("MINGGUAN",))}
+                       [("MINGGUAN",)]),
+            "mingguan": ("Buat Laporan Mingguan", "File yang berisi sheet TS (hasil Buat Kurva S; biasanya file "
+                         "MC-0 yang sudah ditambah Kurva S)", [("TS", "TIME SCHEDULE", "KURVA S")]),
+            "bulanan": ("Buat Laporan Bulanan", "File yang berisi sheet Mingguan (rekap tiap 4 minggu: bulan I = "
+                        "minggu 1-4, II = 5-8, ... sampai selesai)", [("MINGGUAN",)]),
+            "mc100": ("Buat MC-100", "File yang berisi sheet MC-0 (MC O) dan Mingguan (volume MC-100 = realisasi "
+                      "s/d minggu terakhir)", [("MC O", "MC-0", "MC 0", "MC0", "MC.O"), ("MINGGUAN",)])}
+    SKRIP = {"mingguan": ("mingguan.py", "LAPORAN MINGGUAN"), "bulanan": ("bulanan.py", "LAPORAN BULANAN"),
+             "mc100": ("mc100.py", "MC-100")}
 
     def __init__(self, app, jenis):
         super().__init__(app)
@@ -1381,8 +1390,16 @@ class JendelaMasukan(tk.Toplevel):
         ttk.Radiobutton(f, text="Tambahkan ke file masukan (sheet hasil disalin ke file itu; dicadangkan dulu ke "
                                 "_cadangan)", value="sama", variable=self.v_simpan).grid(row=6, column=0,
                                                                                          columnspan=3, sticky="w")
-        ttk.Button(f, text="Lanjut  ▶", style="Aksi.TButton", command=self.lanjut).grid(row=7, column=2, sticky="e",
-                                                                                     pady=(12, 0))
+        self.v_isi = tk.StringVar(value=c.get("isi", "draf"))
+        if jenis == "mingguan":
+            fo = ttk.LabelFrame(f, text="Kolom 'Dalam Minggu Ini' (volume dikerjakan)", padding=6)
+            fo.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+            ttk.Radiobutton(fo, text="Draf dari rencana kurva S (koreksi sesuai lapangan di Excel)", value="draf",
+                            variable=self.v_isi).pack(anchor="w")
+            ttk.Radiobutton(fo, text="Kosong (diisi sendiri tiap minggu di Excel)", value="kosong",
+                            variable=self.v_isi).pack(anchor="w")
+        ttk.Button(f, text="Generate  ▶" if jenis in self.SKRIP else "Lanjut  ▶", style="Aksi.TButton",
+                   command=self.lanjut).grid(row=8, column=2, sticky="e", pady=(12, 0))
         f.columnconfigure(1, weight=1)
         self.v_file.trace_add("write", lambda *_: self.after_idle(self._cek))
         self._cek()
@@ -1404,12 +1421,15 @@ class JendelaMasukan(tk.Toplevel):
         except Exception as e:  # noqa: BLE001
             self.l_cek.configure(text=f"⚠ tidak bisa dibaca: {e}")
             return
-        ada = [n for n in nama if n.strip().upper().startswith(self.butuh)]
-        if ada:
+        ada, kurang = [], []
+        for kel in self.butuh:
+            cocok = [n for n in nama if n.strip().upper() == kel[0] or n.strip().upper().startswith(kel)]
+            (ada if cocok else kurang).append(cocok[0] if cocok else kel[0])
+        if not kurang:
             self.ok = True
             self.l_cek.configure(text="✓ ditemukan sheet: " + ", ".join(ada))
         else:
-            self.l_cek.configure(text="⚠ sheet " + " / ".join(self.butuh).title() + " tidak ada di file ini")
+            self.l_cek.configure(text="⚠ sheet " + " & ".join(kurang) + " tidak ada di file ini")
 
     def lanjut(self):
         if not self.ok:
@@ -1417,7 +1437,29 @@ class JendelaMasukan(tk.Toplevel):
             return
         p = self.v_file.get().strip()
         out = self.v_out.get().strip() or os.path.join(os.path.dirname(p), "LAPORAN FISIK")
-        self.app.cfg["masukan_" + self.jenis] = {"file": p, "simpan": self.v_simpan.get(), "output": self.v_out.get()}
+        self.app.cfg["masukan_" + self.jenis] = {"file": p, "simpan": self.v_simpan.get(), "output": self.v_out.get(),
+                                                 "isi": self.v_isi.get()}
+        self.app._simpan()
+        if self.jenis in self.SKRIP:
+            skrip, awalan = self.SKRIP[self.jenis]
+            gabung = self.v_simpan.get() == "sama"
+            nama = os.path.splitext(os.path.basename(p))[0]
+            hasil = os.path.join(DATA_APP if gabung else out, f"{awalan} - {nama}.xlsx")
+            os.makedirs(os.path.dirname(hasil), exist_ok=True)
+            pj = os.path.join(DATA_APP, "data_lengkap.json")
+            os.makedirs(DATA_APP, exist_ok=True)
+            with open(pj, "w", encoding="utf-8") as f_:
+                json.dump(self.app.cfg.get("lengkap", {}).get("data", {}), f_, ensure_ascii=False)
+            a = [os.path.join(HERE, skrip), p, "--output", hasil, "--data", pj] + arg_logo(self.app)
+            if self.jenis == "mingguan":
+                a += ["--isi", self.v_isi.get()]
+            if gabung:
+                a += ["--gabung-ke", p]
+                hasil = p
+            judul = self.title()
+            self.destroy()
+            self.app.jalankan(a, judul, hasil=hasil)
+            return
         a = [os.path.join(HERE, "laporan_fisik.py"), p, "--output", out]
         if self.v_simpan.get() == "sama":
             a.append("--gabung-ke")
@@ -1604,8 +1646,8 @@ class App(tk.Tk):
     JUDUL = {"dash": ("Civil AI Workspace", "Pilih aplikasi"),
              "pengawasan": ("Laporan Pengawasan", "Excel • Word • PDF • PowerPoint — template bawaan app; angka "
                                                    "dihitung script, AI lokal hanya menulis narasi"),
-             "fisik": ("Laporan Fisik", "Buat MC-0 • Kurva S • Mingguan • Bulanan • Harian • MC-100 • Cover — semua "
-                                        "berdasar RAB")}
+             "fisik": ("Laporan Fisik", "MC-0 • Kurva S • Mingguan • Bulanan • Harian • MC-100 • CCO — sampul otomatis, "
+                                        "semua berdasar RAB")}
 
     def tampil(self, nama):
         if nama not in self.hal:
@@ -1724,14 +1766,16 @@ class App(tk.Tk):
         ("mc0", "Buat MC-0", "RAB", "Pilih file → scan → pilih sheet RAB (analisa dicek, kuning) → Database, RAB, MC-0", True),
         ("kurva", "Buat Kurva S", "MC-0", "Time schedule & kurva S rencana: jadwal otomatis per tahap kerja, "
          "bisa dikoreksi sebelum jadi", True),
-        ("mingguan", "Buat Laporan Mingguan", "MC-0", "Kerangka mingguan per minggu; progres lewat form app atau "
-         "langsung di Excel + cover", False),
-        ("bulanan", "Buat Laporan Bulanan", "Laporan Mingguan", "Rekap progres per bulan + cover", False),
+        ("mingguan", "Buat Laporan Mingguan", "Kurva S (sheet TS)", "1 blok per minggu, volume 'dalam minggu ini' draf "
+         "dari rencana atau kosong; rencana/realisasi/deviasi; sampul tiap minggu", True),
+        ("bulanan", "Buat Laporan Bulanan", "Laporan Mingguan", "Rekap tiap 4 minggu (bulan I = minggu 1-4, ...), 1 sheet "
+         "per bulan, sampul tiap bulan", True),
         ("harian", "Buat Laporan Harian", "Laporan Mingguan", "Volume minggu dibagi ke hari kerja, tenaga AHSP, "
          "alat & bahan H-1, sheet noted", True),
-        ("mc100", "Buat MC-100", "MC-0 + Laporan Mingguan", "Volume akhir dari progres mingguan, tambah/kurang "
-         "+ cover", False),
-        ("cover", "Buat Cover", "laporan fisik", "Cetak ulang cover (cover juga otomatis ikut tiap laporan)", False),
+        ("mc100", "Buat MC-100", "MC-0 + Laporan Mingguan", "Volume = realisasi s/d minggu terakhir (tanpa addendum "
+         "& selesai 100 % = MC-0) + sampul", True),
+        ("cco", "CCO / Addendum", "MC-0 + RAB addendum", "Perubahan kontrak: volume/harga addendum, tambah/kurang "
+         "terhadap kontrak + sampul", False),
     )
 
     def _hal_fisik(self, f):
@@ -1766,7 +1810,7 @@ class App(tk.Tk):
             JendelaLengkap(self, self.cfg.get("lengkap", {}).get("output", ""), mode="mc0")
         elif jenis == "kurva":
             JendelaKurvaS(self)
-        elif jenis == "harian":
+        elif jenis in ("harian", "mingguan", "bulanan", "mc100"):
             JendelaMasukan(self, jenis)
 
     def _pilih_file_fisik(self):

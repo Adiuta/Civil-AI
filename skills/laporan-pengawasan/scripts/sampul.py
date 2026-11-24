@@ -48,13 +48,31 @@ def penanda(c):
 
 def _bersih(v):
     if v is None or v == "" or (isinstance(v, (int, float)) and v == 0) or \
-            (isinstance(v, str) and ("1899" in v or v.strip() in ("0", "#NAME?", "#VALUE!", "#N/A"))):
+            (isinstance(v, str) and ("1899" in v or v.strip() in ("0", "#NAME?", "#VALUE!", "#N/A", "Hari Kalender",
+                                                                   "Rp. 0.00", "Rp 0"))):
         return None
     if isinstance(v, float) and v.is_integer():
         return int(v)
     if isinstance(v, str) and v.startswith("="):
         return "'" + v
     return v
+
+
+def bekukan(k, sh, r1, c1, r2, c2, lewati=()):
+    """Ganti rumus (termasuk rumus array {=...}) di blok dengan nilai hasil hitungnya, kecuali baris `lewati`.
+    Dipakai untuk kop & tanda tangan yang merujuk Database / nama range, supaya sheet berdiri sendiri."""
+    k.hitung()
+    rum = k.baca_rumus_blok(sh, r1, c1, r2, c2)
+    nil = k.baca_blok(sh, r1, c1, r2, c2)
+    n = 0
+    for ri, (fr, vr) in enumerate(zip(rum, nil)):
+        if r1 + ri in lewati:
+            continue
+        for ci, f in enumerate(fr):
+            if isinstance(f, str) and (f.startswith("=") or f.startswith("{=")):
+                k.tulis(sh, r1 + ri, c1 + ci, _bersih(vr[ci]))
+                n += 1
+    return n
 
 
 def bangun(k, daftar, data=None, logo_opd=None, logo_konsultan=None, kop_kontraktor=None, log=print):
@@ -81,13 +99,7 @@ def bangun(k, daftar, data=None, logo_opd=None, logo_konsultan=None, kop_kontrak
         k.tulis(SHEET, top, KOL_PENANDA, penanda(c))
     akhir = awal + len(daftar) * TINGGI - 1
     # bekukan rujukan (Database, nama range) jadi nilai
-    k.hitung()
-    rum = k.baca_rumus_blok(SHEET, awal, 2, akhir, 10)
-    nil = k.baca_blok(SHEET, awal, 2, akhir, 10)
-    for ri, (fr, vr) in enumerate(zip(rum, nil)):
-        for ci, f in enumerate(fr):
-            if isinstance(f, str) and f.startswith("="):
-                k.tulis(SHEET, awal + ri, 2 + ci, _bersih(vr[ci]))
+    bekukan(k, SHEET, awal, 2, akhir, 10)
     # buang blok master: gambar master dulu, lalu baris & kolom
     baru = [nm for nm in k.nama_bentuk(SHEET)]
     k.hapus_bentuk_kecuali(SHEET, [nm for nm in baru if nm not in asli] if len(set(baru)) == len(baru) else baru)

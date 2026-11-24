@@ -43,7 +43,7 @@ def _pola_ts(P):
 
 
 def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None, logo_konsultan=None,
-         kop_kontraktor=None):
+         kop_kontraktor=None, simpan_db=False):
     import kantor
     minggu = [(int(n), jd.ke_tanggal(a), jd.ke_tanggal(b)) for n, a, b in jdw["minggu"]]
     N = len(minggu)
@@ -165,28 +165,16 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
                       [f"={L(c)}{b_jumlah2 + 1}+{L(c - 1)}{b_jumlah2 + 2}" for c in range(KOL_MINGGU, kol_akhir + 1)])
         tahap("rencana & kumulatif")
         # 7. bekukan rujukan ke sheet lain (kop, tanda tangan): TS berdiri sendiri
-        k.hitung()
-        tetap = set(range(b_jumlah2, b_jumlah2 + 6))  # JUMLAH, RENCANA, KOMULATIF, REALISASI
-        r_maks = b_jumlah2 + 30
-        c_maks = kol_akhir + 6
-        rum = k.baca_rumus_blok(SHEET, 1, 1, r_maks, c_maks)
-        nil = k.baca_blok(SHEET, 1, 1, r_maks, c_maks)
-        n_beku = 0
-        for ri, (fr, vr) in enumerate(zip(rum, nil)):
-            r = ri + 1
-            if r in tetap or i_awal <= r <= i_akhir2:
-                continue
-            for ci, f in enumerate(fr):
-                if isinstance(f, str) and f.startswith("="):
-                    k.tulis(SHEET, r, ci + 1, _bersih(vr[ci]))
-                    n_beku += 1
+        import sampul as sp
+        tetap = set(range(b_jumlah2, b_jumlah2 + 6)) | set(range(i_awal, i_akhir2 + 1))  # item, jumlah, rencana
+        n_beku = sp.bekukan(k, SHEET, 1, 1, b_jumlah2 + 30, kol_akhir + 6, lewati=tetap)
         tahap(f"{n_beku} rujukan dibekukan")
         # 8. hanya TS
         # 8. sampul Time Schedule (sheet COVER), lalu hanya COVER + TS
         import sampul
         sampul.bangun(k, [{"jenis": "ts"}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
         for s in k.sheets():
-            if s not in (SHEET, sampul.SHEET):
+            if s not in (SHEET, sampul.SHEET) and not (s == "Database" and simpan_db):
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
@@ -244,7 +232,7 @@ def main():
     per, kum = jd.rencana(jdw["baris"], len(jdw["minggu"]))
     print(f"{len(jdw['minggu'])} minggu; kumulatif rencana: " + " ".join(f"{v:g}" for v in kum))
     buat(jdw, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None, logo_konsultan=a.logo_konsultan or None,
-         kop_kontraktor=a.kop_kontraktor or None)
+         kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke)
     if a.gabung_ke:
         import kantor
         kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None)

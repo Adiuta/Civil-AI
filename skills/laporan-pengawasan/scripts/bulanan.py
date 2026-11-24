@@ -1,0 +1,185 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Buat Laporan Bulanan: rekap Laporan Mingguan tiap 4 minggu (bulan I = minggu 1-4, II = 5-8, ... sampai selesai),
+satu sheet per bulan ('Bulanan I', 'Bulanan II', ...) dari sheet 'Bulanan ppk lama' template (1 PPK; bila pejabat
+berganti, ubah manual di Excel) + sampul tiap bulan.
+
+Per item: s/d bulan lalu | dalam bulan ini (jumlah volume 'dalam minggu ini' minggu-minggu bulan itu) |
+s/d bulan ini | % s/d bulan ini | % thd bobot (rumus). RENCANA = rencana kumulatif minggu terakhir bulan itu
+(dari Mingguan), REALISASI = jumlah % thd bobot, DEVIASI = selisihnya. Angka volume diambil dari Mingguan saat
+dibuat: bila Mingguan diubah, buat ulang Bulanan.
+
+CLI:  python bulanan.py FILE_DENGAN_MINGGUAN.xlsx --output HASIL.xlsx [--gabung-ke FILE]
+"""
+import json
+import os
+import shutil
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jadwal as jd  # noqa: E402
+import laporan_lengkap as ll  # noqa: E402
+
+SHEET_TPL = "Bulanan ppk lama"
+K0 = 11            # K: s/d bulan lalu
+MINGGU_PER_BULAN = 4
+ROMAWI = jd.ROMAWI
+
+
+def bulan_dari(mg):
+    """[(no_bulan, [indeks minggu])] kelipatan 4 minggu sampai minggu terakhir."""
+    n = len(mg["minggu"])
+    return [(i // MINGGU_PER_BULAN + 1, list(range(i, min(i + MINGGU_PER_BULAN, n))))
+            for i in range(0, n, MINGGU_PER_BULAN)]
+
+
+def buat(mg, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None, logo_konsultan=None,
+         kop_kontraktor=None, simpan_db=False):
+    import kantor
+    import sampul
+    from openpyxl.utils import get_column_letter as L
+    baris = [b for b in mg["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item", "subitem")]
+    bulan = bulan_dari(mg)
+    if not bulan:
+        raise SystemExit("Sheet Mingguan tidak punya blok minggu.")
+    data = dict(ll.DATA_KOSONG, **{k: v for k, v in (data or {}).items() if v not in (None, "")})
+    P = ll.pola_template(template)
+    pola = {j: r + P["mc_off"] - 2 for j, r in P["pola"].items()}  # sama dengan Mingguan
+    wv = P["_wv"][SHEET_TPL]
+    b_judul = next(r for r in range(1, 40) if ll._t(wv.cell(r, 2).value).upper() == "NO")      # 12
+    i_awal = b_judul + 5                                                                     # 17
+    b_jumlah = next(r for r in range(i_awal, wv.max_row + 1) if ll._t(wv.cell(r, 8).value).upper() == "JUMLAH")
+    i_akhir = b_jumlah - 2
+    r_ren = next(r for r in range(b_jumlah, b_jumlah + 6) if ll._t(wv.cell(r, 13).value).upper() == "RENCANA")
+    r_ttd = next(r for r in range(r_ren, wv.max_row + 1) if "MENGETAHUI" in ll._t(wv.cell(r, 4).value).upper())
+    d = len(baris) - (i_akhir - i_awal + 1)
+
+    os.makedirs(os.path.dirname(os.path.abspath(path_out)) or ".", exist_ok=True)
+    shutil.copy(template, path_out)
+    t0 = time.time()
+    k = kantor.buka(path_out, mesin)
+    log(f"  mengisi template dengan {k.nama} ...")
+
+    def tahap(nm):
+        log(f"  - {nm} ({time.time() - t0:.0f} dtk)")
+    try:
+        ll.isi_database(k, P, data)
+        sh = SHEET_TPL
+        # 1. kerangka baris (sama untuk semua bulan)
+        k.tambah_sheet("_pola")
+        urut = ["grup", "subgrup", "induk", "item", "subitem"]
+        for i, j in enumerate(urut):
+            k.salin_baris(sh, pola.get(j, pola["item"]), "_pola", i + 1)
+        if d > 0:
+            k.sisip_baris(sh, i_awal + 2, d)
+        elif d < 0:
+            k.hapus_baris(sh, i_awal + 2, -d)
+        i_akhir2, b_jumlah2, r_ren2, r_ttd2 = i_akhir + d, b_jumlah + d, r_ren + d, r_ttd + d
+        for i, b in enumerate(baris):
+            r = i_awal + i
+            j = b["jenis"]
+            k.salin_baris("_pola", urut.index(j) + 1, sh, r)
+            kiri = [None] * 9
+            if j == "subitem":
+                kiri[1], kiri[2] = "-", b["uraian"]
+            else:
+                kiri[0] = int(b["no"]) if j == "item" and str(b["no"]).isdigit() else b["no"]
+                kiri[1] = b["uraian"]
+            if j in ("item", "subitem"):
+                kiri[6], kiri[7], kiri[8] = b.get("vol"), b.get("sat") or None, b.get("bobot")
+            k.tulis_baris(sh, r, 2, kiri)
+            k.kosongkan(sh, r, K0, r, K0 + 4)
+        k.tampilkan_baris(sh, i_awal, i_akhir2 + 1)
+        k.hapus_sheet("_pola")
+        k.tulis(sh, b_jumlah2, 10, f"=SUM(J{i_awal}:J{i_akhir2 + 1})")
+        k.tulis(sh, b_jumlah2, K0 + 4, f"=SUM({L(K0 + 4)}{i_awal}:{L(K0 + 4)}{i_akhir2 + 1})")
+        for rr, lb in ((r_ren2, "RENCANA"), (r_ren2 + 1, "REALISASI"), (r_ren2 + 2, "DEVIASI")):
+            k.tulis(sh, rr, 13, lb)
+        k.tulis(sh, r_ren2 + 1, K0 + 4, f"={L(K0 + 4)}{b_jumlah2}")
+        k.tulis(sh, r_ren2 + 2, K0 + 4, f"={L(K0 + 4)}{r_ren2 + 1}-{L(K0 + 4)}{r_ren2}")
+        tahap(f"kerangka {len(baris)} baris ({d:+d})")
+        # 2. bekukan kop & tanda tangan (Database / nama range), lalu skala 1 halaman
+        tetap = set(range(i_awal, i_akhir2 + 2)) | {b_jumlah2, r_ren2, r_ren2 + 1, r_ren2 + 2}
+        sampul.bekukan(k, sh, 1, 1, r_ttd2 + 10, K0 + 6, lewati=tetap)
+        k.pemisah_halaman(sh, [])
+        k.area_cetak(sh, 1, 1, r_ttd2 + 9, K0 + 4)
+        lebar = k.posisi_kolom(sh, K0 + 5) - k.posisi_kolom(sh, 1)
+        tinggi = k.posisi_baris(sh, r_ttd2 + 10) - k.posisi_baris(sh, 1) if len(baris) <= 80 else 0
+        k.skala_muat(sh, lebar, tinggi)
+        # 3. satu sheet per bulan
+        items = [(i, b) for i, b in enumerate(baris) if b["jenis"] in ("item", "subitem")]
+        sebelum = sh
+        nama_sheet = []
+        for nb, idx in bulan:
+            nm = f"Bulanan {ROMAWI[nb] if nb < len(ROMAWI) else nb}"
+            k.salin_sheet(sh, nm, sesudah=sebelum)
+            sebelum = nm
+            nama_sheet.append(nm)
+            a, b_ = mg["minggu"][idx[0]][1], mg["minggu"][idx[-1]][2]
+            k.tulis(nm, b_judul - 7, 13, f"BULAN {ROMAWI[nb] if nb < len(ROMAWI) else nb}")
+            k.tulis(nm, b_judul - 6, 13, a)
+            k.tulis(nm, b_judul - 5, 13, "s/d")
+            k.tulis(nm, b_judul - 4, 13, b_)
+            for i, b in items:
+                r = i_awal + i
+                lalu = sum(b["dalam"][w] for w in range(idx[0]))
+                ini = sum(b["dalam"][w] for w in idx)
+                k.tulis_baris(nm, r, K0, [round(lalu, 4) if idx[0] else None, round(ini, 4) or None,
+                                          f"=IFERROR(K{r}+L{r},\" \")", f"=IFERROR(M{r}/$H{r}*100,\" \")",
+                                          f"=IFERROR(N{r}*$J{r}/100,\" \")"])
+            ren = mg["rencana"][idx[-1]] if idx[-1] < len(mg["rencana"]) else None
+            k.tulis(nm, r_ren2, K0 + 4, round(ren, 3) if isinstance(ren, (int, float)) else None)
+        tahap(f"{len(bulan)} sheet bulanan")
+        # 4. sampul tiap bulan, lalu hanya COVER + Bulanan
+        sampul.bangun(k, [{"jenis": "bulanan", "no": ROMAWI[nb] if nb < len(ROMAWI) else str(nb),
+                           "mulai": mg["minggu"][idx[0]][1].isoformat(),
+                           "akhir": mg["minggu"][idx[-1]][2].isoformat()} for nb, idx in bulan],
+                      data, logo_opd, logo_konsultan, kop_kontraktor, log)
+        for s in k.sheets():
+            if s not in nama_sheet and s != sampul.SHEET and not (s == "Database" and simpan_db):
+                k.hapus_sheet(s)
+        k.simpan(path_out)
+        tahap("disimpan")
+    finally:
+        k.tutup()
+    return ["COVER"] + nama_sheet
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description="Buat Laporan Bulanan (rekap 4 minggu) dari sheet Mingguan")
+    ap.add_argument("file", help="file Excel berisi sheet Mingguan (dan Database bila ada)")
+    ap.add_argument("--sheet", default="")
+    ap.add_argument("--output", required=True)
+    ap.add_argument("--data", default="")
+    ap.add_argument("--gabung-ke", default="")
+    ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
+    ap.add_argument("--logo-opd", default="")
+    ap.add_argument("--logo-konsultan", default="")
+    ap.add_argument("--kop-kontraktor", default="")
+    a = ap.parse_args()
+    mg = jd.baca_mingguan(a.file, a.sheet or None)
+    data = {}
+    if a.data and os.path.exists(a.data) and os.path.getsize(a.data):
+        with open(a.data, encoding="utf-8") as f:
+            data.update({k: v for k, v in json.load(f).items() if v not in (None, "")})
+    data.update({k: v for k, v in jd.data_database(a.file).items() if v not in (None, "")})
+    bl = bulan_dari(mg)
+    print(f"Mingguan '{mg['sheet']}': {len(mg['minggu'])} minggu -> {len(bl)} bulan (" +
+          ", ".join(f"{ROMAWI[n]}: minggu {i[0] + 1}-{i[-1] + 1}" for n, i in bl) + ")")
+    sheets = buat(mg, data, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None,
+                  logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None,
+                  simpan_db=not a.gabung_ke)
+    if a.gabung_ke:
+        import kantor
+        kantor.gabung_ke(a.gabung_ke, a.output, sheets, a.mesin or None)
+        os.remove(a.output)
+        print(f"Selesai: {a.gabung_ke}")
+    else:
+        print(f"Selesai: {a.output}")
+
+
+if __name__ == "__main__":
+    main()
