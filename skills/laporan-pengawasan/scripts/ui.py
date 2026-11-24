@@ -334,7 +334,40 @@ class Progressbar(ctk.CTkProgressBar):
     config = configure
 
 
-Treeview = _ttk.Treeview
+def _campur(hex1, hex2, t):
+    a = [int(hex1.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    b = [int(hex2.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+
+# padanan warna baris bertanda untuk mode gelap (kuning = perlu perhatian, hijau = berubah/saran, biru)
+GELAP_TANDA = {"#FFF2CC": "#5C4813", "#E2EFDA": "#1E4D30", "#DDEBF7": "#1E3A5F", "#FCE4D6": "#5C2E14"}
+
+
+class Treeview(_ttk.Treeview):
+    """Treeview yang warna baris bertandanya (kuning/hijau/...) menyesuaikan mode terang/gelap: mode gelap =
+    warna diredupkan ke latar kartu & teks terang, supaya tetap terbaca."""
+
+    def tag_configure(self, tagname, option=None, **kw):
+        if option is None and "background" in kw:
+            asli = kw["background"]
+            if isinstance(asli, str) and asli.startswith("#") and len(asli) == 7:
+                if ctk.get_appearance_mode() == "Dark":
+                    kw["background"] = GELAP_TANDA.get(asli.upper(), _campur(warna(KARTU), asli, 0.38))
+                    kw.setdefault("foreground", warna(TEKS))
+                else:
+                    kw.setdefault("foreground", "#101828")
+        fg = kw.get("foreground")
+        if option is None and ctk.get_appearance_mode() == "Dark" and isinstance(fg, str) and fg.startswith("#") \
+                and len(fg) == 7:
+            r, g, b = (int(fg[i:i + 2], 16) for i in (1, 3, 5))
+            if (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45:  # teks gelap: cerahkan supaya terbaca
+                kw["foreground"] = _campur(fg, "#FFFFFF", 0.55)
+        return super().tag_configure(tagname, option, **kw)
+
+    tag_config = tag_configure
+
+
 Style = _ttk.Style
 
 
