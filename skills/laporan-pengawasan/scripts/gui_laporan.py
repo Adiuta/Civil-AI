@@ -1845,6 +1845,8 @@ class App(ctk.CTk):
         ctk.set_appearance_mode(self.cfg.get("tema", "Light"))
         ctk.set_default_color_theme("blue")
         super().__init__(fg_color=ui.BG)
+        ui.IKON.update(ico=os.path.join(SKILL_DIR, "src", "ikon.ico"), png=os.path.join(SKILL_DIR, "src", "ikon.png"))
+        ui.pasang_ikon(self)
         self.title(f"Civil AI Workspace v{VERSI}")
         self.geometry("1240x860")
         self.minsize(1000, 680)

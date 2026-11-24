@@ -338,11 +338,32 @@ Treeview = _ttk.Treeview
 Style = _ttk.Style
 
 
+IKON = {"ico": None, "png": None}   # diisi app: path ikon aplikasi (ikon.ico / ikon.png di folder src)
+
+
+def pasang_ikon(jendela):
+    """Ikon aplikasi di judul jendela & taskbar. CustomTkinter memasang ikonnya sendiri ±200 ms setelah jendela
+    dibuat, jadi dipasang ulang sesudahnya."""
+    def pasang():
+        try:
+            if IKON["ico"] and jendela.tk.call("tk", "windowingsystem") == "win32":
+                jendela.iconbitmap(IKON["ico"])
+            elif IKON["png"]:
+                foto = tk.PhotoImage(file=IKON["png"])
+                jendela.iconphoto(False, foto)
+                jendela._foto_ikon = foto
+        except Exception:  # noqa: BLE001
+            pass
+    pasang()
+    jendela.after(300, pasang)
+
+
 class Jendela(ctk.CTkToplevel):
-    """Jendela dialog (pengganti tk.Toplevel) dengan latar tema."""
+    """Jendela dialog (pengganti tk.Toplevel) dengan latar tema & ikon aplikasi."""
 
     def __init__(self, master=None, **kw):
         super().__init__(master, fg_color=BG, **kw)
+        pasang_ikon(self)
         self.after(150, self._depan)
 
     def _depan(self):

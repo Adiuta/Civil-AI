@@ -54,7 +54,7 @@ def cek():
     for f in ("template/TEMPLATE COVER.docx", "template/TEMPLATE LAPORAN AKHIR.docx", "template/Laporan Pengawasan.xlsm",
               "template/TEMPLATE HARIAN.xlsx", "template/ahsp_ck_2025.json",
               "template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx",
-              "src/logo_perusahaan.png", "konfigurasi_laporan.json"):
+              "src/logo_perusahaan.png", "src/ikon.ico", "src/ikon.png", "konfigurasi_laporan.json"):
         ada = os.path.exists(os.path.join(buat_laporan.SKILL_DIR, f))
         hasil.append(f"{'OK   ' if ada else 'GAGAL'} {f}")
         gagal |= not ada
