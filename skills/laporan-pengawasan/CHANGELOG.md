@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### CCO / Addendum (dua sumber: MC-0 sebelum addendum, CCO sesudahnya) — format laporan Menanga
+- **CCO / Addendum** (`scripts/cco.py`): sheet **CCO** berlayout MC O: MC0 | CCO | pekerjaan tambah | kurang + REAL COST/PPN/TOTAL, bobot dari jumlah CCO. Volume & harga CCO dari **RAB addendum** (pilih sheet & kelompok harga; item dicocokkan ke MC-0 menurut uraian + satuan) dan/atau **isian tabel di app** (ubah volume/harga, tambah/hapus item baru). Item baru disisipkan di grupnya sesuai urutan RAB addendum, volume MC0 "-", kuning. Tanggal berlaku & nomor addendum disimpan di sheet CCO. Sampul "ADDENDUM / CCO". Diuji: hasil sama persis dengan CCO Menanga (MC0 342.034.185, CCO 342.033.265, tambah 29.338.255, kurang 29.339.175).
+- **Kurva S dari sheet CCO** = sheet **TS Add** (judul RE - SCHEDULE, jadwal disusun ulang penuh dengan bobot CCO), sampul sendiri.
+- **Mingguan Add** (centang di Buat Laporan Mingguan): mulai minggu yang memuat tanggal addendum, item/volume/bobot CCO dari TS Add; "s/d minggu lalu" minggu pertama = s/d minggu sebelumnya di sheet Mingguan (item dicocokkan menurut uraian; item baru dari 0). Sheet Mingguan lama tidak disentuh. Peringatan bila progres sebelum addendum melebihi volume CCO.
+- **Bulanan**: bila ada Mingguan Add → bulan sebelum bulan addendum = "Bulanan I.." (item MC-0), bulan addendum dst. = "Bulanan Add II.." (item CCO, minggu sebelum addendum diambil dari Mingguan).
+- **MC-100**: bila ada CCO → baris CCO (termasuk item baru), KONTRAK = MC0, kolom tengah = CCO, volume MC-100 = realisasi s/d minggu terakhir Mingguan Add.
+
 ### Sampul otomatis, Laporan Mingguan, Bulanan, MC-100
 - **Sampul** (`scripts/sampul.py`): satu sheet **COVER**, 1 sampul per halaman, hanya untuk laporan yang dibuat: MC-0 (1), Time Schedule (1), Mingguan (tiap minggu), Bulanan (tiap bulan), MC-100 (1), Addendum. Simpan ke file yang sama → sampul ditambahkan ke COVER yang ada (sampul yang sudah ada dilewati); file baru → COVER berisi sampul laporan itu saja. Periode minggu/bulan ditulis sebagai nilai (dulu #NAME?), logo konsultan di kotak "KONSULTAN PENGAWAS", nama kontraktor bila kop kontraktor belum dipilih.
 - **Buat Laporan Mingguan** (`scripts/mingguan.py`): dari sheet TS; 1 blok per minggu (s/d lalu | dalam minggu ini | s/d ini | % | thd bobot), jumlah blok = jumlah minggu TS; "Dalam minggu ini" **draf dari rencana kurva S** atau **kosong**; rencana/realisasi/deviasi; dicetak 1 minggu per halaman.

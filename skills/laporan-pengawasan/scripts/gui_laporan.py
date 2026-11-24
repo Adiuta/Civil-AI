@@ -1042,12 +1042,276 @@ class JendelaKurvaS(tk.Toplevel):
                                  "simpan": self.v_simpan.get(), "output": self.v_out.get()}
         self.app._simpan()
         a = [os.path.join(HERE, "kurva_s.py"), "--jadwal", pj, "--output", hasil] + arg_logo(self.app)
+        if str(getattr(self, "sheet", "")).strip().upper().startswith("CCO"):  # re-schedule addendum
+            a += ["--nama-sheet", "TS Add"]
+            hasil = hasil.replace("KURVA S - ", "RE-SCHEDULE - ")
+            a[a.index("--output") + 1] = hasil
         if gabung:
             a += ["--gabung-ke", path]
             hasil = path
         judul = self.title()
         self.destroy()
         self.app.jalankan(a, judul, hasil=hasil)
+
+
+class JendelaCCO(tk.Toplevel):
+    """CCO / Addendum: file MC-0 → (RAB addendum) → tabel volume/harga CCO (bisa diubah, tambah item) → sheet CCO."""
+    KOL = (("no", "No", 45, "center"), ("uraian", "Uraian pekerjaan", 300, "w"), ("sat", "Sat", 45, "center"),
+           ("v0", "Vol MC0", 75, "e"), ("h0", "Harga MC0", 95, "e"), ("v1", "Vol CCO ✎", 80, "e"),
+           ("h1", "Harga CCO ✎", 95, "e"), ("ket", "Ket", 110, "w"))
+
+    def __init__(self, app):
+        super().__init__(app)
+        import cco
+        import mc100
+        self.app, self.cco, self.mc100 = app, cco, mc100
+        self.rows, self.ppn = [], 0.11
+        c = app.cfg.get("cco", {})
+        self.title("CCO / Addendum")
+        self.transient(app)
+        self.geometry("1100x740")
+        f = ttk.Frame(self, padding=10)
+        f.pack(fill="both", expand=True)
+        g = ttk.Frame(f)
+        g.pack(fill="x")
+        self.v_file, self.v_add = tk.StringVar(value=c.get("file", "")), tk.StringVar(value=c.get("addendum", ""))
+        self.v_mulai, self.v_ke = tk.StringVar(value=c.get("mulai", "")), tk.StringVar(value=c.get("ke", "I"))
+        for i, (lb, var, cmd, ket) in enumerate((
+                ("File MC-0", self.v_file, lambda: self._pilih(self.v_file), "file berisi sheet MC O"),
+                ("RAB addendum", self.v_add, lambda: self._pilih(self.v_add), "opsional: kosong = isi volume CCO "
+                                                                               "langsung di tabel"))):
+            ttk.Label(g, text=lb, width=14).grid(row=i, column=0, sticky="w")
+            ttk.Entry(g, textvariable=var).grid(row=i, column=1, sticky="ew", padx=6)
+            ttk.Button(g, text="Pilih…", command=cmd).grid(row=i, column=2)
+            ttk.Label(g, text=ket, style="Kecil.TLabel").grid(row=i, column=3, sticky="w", padx=6)
+        g.columnconfigure(1, weight=1)
+        h = ttk.Frame(f)
+        h.pack(fill="x", pady=(6, 0))
+        ttk.Label(h, text="Berlaku mulai (dd/mm/yyyy)").pack(side="left")
+        ttk.Entry(h, textvariable=self.v_mulai, width=14).pack(side="left", padx=(4, 14))
+        ttk.Label(h, text="Addendum ke-").pack(side="left")
+        ttk.Combobox(h, textvariable=self.v_ke, values=["I", "II", "III", "IV"], width=5).pack(side="left", padx=4)
+        self.b_muat = ttk.Button(h, text="Muat / Scan", style="Aksi.TButton", command=self.muat)
+        self.b_muat.pack(side="left", padx=14)
+        self.l_info = ttk.Label(h, text="", style="Kecil.TLabel")
+        self.l_info.pack(side="left")
+        t = ttk.Frame(f)
+        t.pack(fill="both", expand=True, pady=6)
+        self.tv = ttk.Treeview(t, columns=[k for k, *_ in self.KOL], show="headings", selectmode="browse")
+        for k_, lb, w, a in self.KOL:
+            self.tv.heading(k_, text=lb)
+            self.tv.column(k_, width=w, anchor=a, stretch=k_ == "uraian")
+        self.tv.tag_configure("baru", background="#FFF2CC")
+        self.tv.tag_configure("ubah", background="#E2EFDA")
+        self.tv.tag_configure("judul", font=("Segoe UI", 9, "bold"))
+        sb = ttk.Scrollbar(t, orient="vertical", command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        self.tv.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        self.tv.bind("<Double-1>", self._ubah)
+        e = ttk.Frame(f)
+        e.pack(fill="x")
+        ttk.Button(e, text="Ubah baris (klik 2x)", command=self._ubah).pack(side="left")
+        ttk.Button(e, text="+ Item baru di bawah baris terpilih", command=self._tambah).pack(side="left", padx=6)
+        ttk.Button(e, text="Hapus item baru", command=self._hapus).pack(side="left")
+        self.l_tot = ttk.Label(e, text="", font=("Segoe UI", 9, "bold"), foreground="#1F3864")
+        self.l_tot.pack(side="right")
+        s_ = ttk.Frame(f)
+        s_.pack(fill="x", pady=(8, 0))
+        self.v_simpan = tk.StringVar(value=c.get("simpan", "sama"))
+        ttk.Radiobutton(s_, text="Tambahkan sheet CCO ke file MC-0 (dicadangkan dulu)", value="sama",
+                        variable=self.v_simpan).pack(side="left")
+        ttk.Radiobutton(s_, text="File baru di folder:", value="baru", variable=self.v_simpan).pack(side="left",
+                                                                                                padx=(14, 0))
+        self.v_out = tk.StringVar(value=c.get("output", ""))
+        ttk.Entry(s_, textvariable=self.v_out, width=32).pack(side="left", padx=4)
+        ttk.Button(s_, text="Pilih…", command=lambda: app.pilih_folder(self.v_out, "Folder hasil")).pack(side="left")
+        ttk.Button(s_, text="Generate", style="Aksi.TButton", command=self.generate).pack(side="right")
+
+    def _pilih(self, var):
+        p = filedialog.askopenfilename(parent=self, filetypes=[("Excel", "*.xlsx *.xlsm *.xls")])
+        if p:
+            var.set(os.path.normpath(p))
+
+    def muat(self):
+        path, add = self.v_file.get().strip(), self.v_add.get().strip()
+        if not os.path.isfile(path):
+            messagebox.showerror(self.title(), "Pilih file MC-0 dulu.", parent=self)
+            return
+        sheet_add, kel = None, None
+        if add:
+            if not os.path.isfile(add):
+                messagebox.showerror(self.title(), "File RAB addendum tidak ditemukan.", parent=self)
+                return
+            import baca_rab as br
+            try:
+                daftar = br.daftar_sheet(add)[1]
+            except BaseException as e_:  # noqa: BLE001
+                messagebox.showerror(self.title(), str(e_), parent=self)
+                return
+            dlg = PilihSheet(self, os.path.basename(add), daftar, jenis="RAB addendum")
+            if not dlg.hasil:
+                return
+            sheet_add, kel = dlg.hasil, getattr(dlg, "kelompok", None)
+        self.b_muat.configure(state="disabled")
+        self.l_info.configure(text="Membaca …")
+        hasil = {}
+
+        def kerja():
+            try:
+                mc = self.mc100.baca_mc0(path)
+                rows = self.cco.baris_awal(mc)
+                pesan = []
+                if add:
+                    import baca_rab as br
+                    rab = br.baca(add, sheet=sheet_add, kelompok=kel)
+                    self.cco.gabung_addendum(rows, rab, log=pesan.append)
+                hasil.update(rows=rows, ppn=mc["ppn"], pesan=pesan, data=jd_data(path))
+            except BaseException as e_:  # noqa: BLE001
+                hasil["err"] = str(e_)
+        th = threading.Thread(target=kerja, daemon=True)
+        th.start()
+
+        def tunggu():
+            if th.is_alive():
+                self.after(300, tunggu)
+                return
+            self.b_muat.configure(state="normal")
+            if "err" in hasil:
+                self.l_info.configure(text="Gagal — lihat pesan")
+                messagebox.showerror(self.title(), hasil["err"], parent=self)
+                return
+            self.rows, self.ppn = hasil["rows"], hasil["ppn"]
+            self.l_info.configure(text=" ".join(hasil["pesan"]) or "Volume CCO = MC-0; ubah di tabel (klik 2x).")
+            self._isi()
+        tunggu()
+
+    def _isi(self):
+        sel = self.tv.selection()
+        self.tv.delete(*self.tv.get_children())
+        fmt = lambda v, d=2: "" if v is None else f"{v:,.{d}f}"  # noqa: E731
+        for i, r in enumerate(self.rows):
+            item = r["jenis"] in ("item", "subitem")
+            tag = ("baru",) if r.get("baru") else (("ubah",) if item and (r.get("vol1") != r.get("vol0") or
+                                                                       r.get("harga1") != r.get("harga0")) else
+                                                  (() if item else ("judul",)))
+            ket = "item baru" if r.get("baru") else ("" if not item else (
+                "tambah" if (r.get("vol1") or 0) > (r.get("vol0") or 0) else
+                "kurang" if (r.get("vol1") or 0) < (r.get("vol0") or 0) else ""))
+            self.tv.insert("", "end", iid=str(i), tags=tag, values=(
+                r.get("no") or "", ("    - " if r["jenis"] == "subitem" else "") + (r.get("uraian") or ""),
+                r.get("sat") or "", fmt(r.get("vol0")) if item else "", fmt(r.get("harga0"), 0) if item else "",
+                fmt(r.get("vol1")) if item else "", fmt(r.get("harga1"), 0) if item else "", ket))
+        for s_ in sel:
+            if self.tv.exists(s_):
+                self.tv.selection_set(s_)
+                self.tv.see(s_)
+        rk = self.cco.ringkas(self.rows)
+        self.l_tot.configure(text=f"MC0 Rp {rk['mc0']:,.0f}  →  CCO Rp {rk['cco']:,.0f}   (tambah {rk['tambah']:,.0f};"
+                                  f" kurang {rk['kurang']:,.0f}; {rk['baru']} item baru)")
+
+    def _sel(self):
+        s_ = self.tv.selection()
+        return int(s_[0]) if s_ else None
+
+    def _dialog(self, judul, r):
+        """Dialog isian baris: uraian, satuan, volume CCO, harga CCO. Kembalikan dict atau None."""
+        d = tk.Toplevel(self)
+        d.title(judul)
+        d.transient(self)
+        v = {k: tk.StringVar(value="" if r.get(k) is None else str(r.get(k))) for k in ("uraian", "sat", "vol1",
+                                                                                          "harga1")}
+        for i, (k, lb) in enumerate((("uraian", "Uraian"), ("sat", "Satuan"), ("vol1", "Volume CCO"),
+                                     ("harga1", "Harga satuan CCO"))):
+            ttk.Label(d, text=lb).grid(row=i, column=0, sticky="w", padx=8, pady=3)
+            ttk.Entry(d, textvariable=v[k], width=50 if k == "uraian" else 18,
+                      state="normal" if (r.get("baru") or k in ("vol1", "harga1")) else "readonly").grid(
+                row=i, column=1, sticky="w", padx=8)
+        hasil = {}
+
+        def ok():
+            try:
+                for k in ("vol1", "harga1"):
+                    hasil[k] = float(v[k].get().replace(",", ".")) if v[k].get().strip() else 0.0
+            except ValueError:
+                messagebox.showerror(judul, "Volume / harga harus angka (pakai titik untuk desimal).", parent=d)
+                return
+            hasil["uraian"], hasil["sat"] = v["uraian"].get().strip(), v["sat"].get().strip() or None
+            d.destroy()
+        ttk.Button(d, text="OK", style="Aksi.TButton", command=ok).grid(row=4, column=1, sticky="e", padx=8, pady=8)
+        d.grab_set()
+        d.wait_window()
+        return hasil or None
+
+    def _ubah(self, *_):
+        i = self._sel()
+        if i is None or self.rows[i]["jenis"] not in ("item", "subitem"):
+            return
+        h = self._dialog("Ubah baris CCO", self.rows[i])
+        if h:
+            self.rows[i].update(h if self.rows[i].get("baru") else {"vol1": h["vol1"], "harga1": h["harga1"]})
+            self._isi()
+
+    def _tambah(self):
+        i = self._sel()
+        if i is None:
+            messagebox.showinfo(self.title(), "Pilih baris tempat item baru disisipkan (di bawahnya).", parent=self)
+            return
+        h = self._dialog("Item baru (hanya di CCO)", {"baru": True})
+        if h and h.get("uraian"):
+            jenis = "subitem" if self.rows[i]["jenis"] == "subitem" else "item"
+            self.rows.insert(i + 1, dict(h, jenis=jenis, no="", vol0=None, harga0=None, baru=True))
+            self.cco._nomori(self.rows)
+            self._isi()
+            self.tv.selection_set(str(i + 1))
+
+    def _hapus(self):
+        i = self._sel()
+        if i is None or not self.rows[i].get("baru"):
+            messagebox.showinfo(self.title(), "Hanya item baru yang bisa dihapus; item MC-0 cukup diberi volume CCO 0.",
+                                parent=self)
+            return
+        del self.rows[i]
+        self.cco._nomori(self.rows)
+        self._isi()
+
+    def generate(self):
+        import jadwal as jd
+        if not self.rows:
+            messagebox.showerror(self.title(), "Klik Muat / Scan dulu.", parent=self)
+            return
+        mulai = jd.ke_tanggal(self.v_mulai.get().strip())
+        if not mulai:
+            messagebox.showerror(self.title(), "Isi tanggal addendum berlaku (dd/mm/yyyy).", parent=self)
+            return
+        path = self.v_file.get().strip()
+        os.makedirs(DATA_APP, exist_ok=True)
+        pj = os.path.join(DATA_APP, "baris_cco.json")
+        with open(pj, "w", encoding="utf-8") as f_:
+            json.dump(self.rows, f_, ensure_ascii=False, default=str)
+        pd = os.path.join(DATA_APP, "data_lengkap.json")
+        with open(pd, "w", encoding="utf-8") as f_:
+            json.dump(self.app.cfg.get("lengkap", {}).get("data", {}), f_, ensure_ascii=False)
+        gabung = self.v_simpan.get() == "sama"
+        out = self.v_out.get().strip() or os.path.dirname(path)
+        nama = os.path.splitext(os.path.basename(path))[0]
+        hasil = os.path.join(DATA_APP if gabung else out, f"CCO {self.v_ke.get()} - {nama}.xlsx")
+        self.app.cfg["cco"] = {"file": path, "addendum": self.v_add.get(), "mulai": self.v_mulai.get(),
+                               "ke": self.v_ke.get(), "simpan": self.v_simpan.get(), "output": self.v_out.get()}
+        self.app._simpan()
+        a = [os.path.join(HERE, "cco.py"), path, "--output", hasil, "--mulai", mulai.isoformat(), "--ke",
+             self.v_ke.get().strip() or "I", "--baris", pj, "--data", pd] + arg_logo(self.app)
+        if gabung:
+            a += ["--gabung-ke", path]
+            hasil = path
+        judul = self.title()
+        self.destroy()
+        self.app.jalankan(a, judul, hasil=hasil)
+
+
+def jd_data(path):
+    import jadwal as jd
+    return jd.data_database(path)
 
 
 class JendelaLengkap(tk.Toplevel):
@@ -1391,7 +1655,11 @@ class JendelaMasukan(tk.Toplevel):
                                 "_cadangan)", value="sama", variable=self.v_simpan).grid(row=6, column=0,
                                                                                          columnspan=3, sticky="w")
         self.v_isi = tk.StringVar(value=c.get("isi", "draf"))
+        self.v_add = tk.BooleanVar(value=False)
         if jenis == "mingguan":
+            self.c_add = ttk.Checkbutton(f, text="Mingguan Add: sejak addendum (dasar TS Add / CCO; s/d lalu dari "
+                                                 "sheet Mingguan)", variable=self.v_add)
+            self.c_add.grid(row=9, column=0, columnspan=3, sticky="w", pady=(6, 0))
             fo = ttk.LabelFrame(f, text="Kolom 'Dalam Minggu Ini' (volume dikerjakan)", padding=6)
             fo.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 0))
             ttk.Radiobutton(fo, text="Draf dari rencana kurva S (koreksi sesuai lapangan di Excel)", value="draf",
@@ -1425,6 +1693,10 @@ class JendelaMasukan(tk.Toplevel):
         for kel in self.butuh:
             cocok = [n for n in nama if n.strip().upper() == kel[0] or n.strip().upper().startswith(kel)]
             (ada if cocok else kurang).append(cocok[0] if cocok else kel[0])
+        if self.jenis == "mingguan" and hasattr(self, "c_add"):
+            ada_add = any(n.strip().upper() in ("TS ADD", "SC ADD") for n in nama)
+            self.v_add.set(ada_add)
+            self.c_add.configure(state="normal" if ada_add else "disabled")
         if not kurang:
             self.ok = True
             self.l_cek.configure(text="✓ ditemukan sheet: " + ", ".join(ada))
@@ -1453,6 +1725,10 @@ class JendelaMasukan(tk.Toplevel):
             a = [os.path.join(HERE, skrip), p, "--output", hasil, "--data", pj] + arg_logo(self.app)
             if self.jenis == "mingguan":
                 a += ["--isi", self.v_isi.get()]
+                if self.v_add.get():
+                    a.append("--add")
+                    hasil = hasil.replace("LAPORAN MINGGUAN - ", "LAPORAN MINGGUAN ADD - ")
+                    a[a.index("--output") + 1] = hasil
             if gabung:
                 a += ["--gabung-ke", p]
                 hasil = p
@@ -1774,8 +2050,8 @@ class App(tk.Tk):
          "alat & bahan H-1, sheet noted", True),
         ("mc100", "Buat MC-100", "MC-0 + Laporan Mingguan", "Volume = realisasi s/d minggu terakhir (tanpa addendum "
          "& selesai 100 % = MC-0) + sampul", True),
-        ("cco", "CCO / Addendum", "MC-0 + RAB addendum", "Perubahan kontrak: volume/harga addendum, tambah/kurang "
-         "terhadap kontrak + sampul", False),
+        ("cco", "CCO / Addendum", "MC-0 (+ RAB addendum)", "Sheet CCO: MC0 | CCO | tambah/kurang, dari RAB addendum "
+         "dan/atau isian tabel; sesudahnya Kurva S dari sheet CCO = TS Add, Mingguan Add, Bulanan Add", True),
     )
 
     def _hal_fisik(self, f):
@@ -1810,6 +2086,8 @@ class App(tk.Tk):
             JendelaLengkap(self, self.cfg.get("lengkap", {}).get("output", ""), mode="mc0")
         elif jenis == "kurva":
             JendelaKurvaS(self)
+        elif jenis == "cco":
+            JendelaCCO(self)
         elif jenis in ("harian", "mingguan", "bulanan", "mc100"):
             JendelaMasukan(self, jenis)
 

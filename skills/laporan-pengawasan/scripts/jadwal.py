@@ -266,21 +266,26 @@ def data_database(path):
 
 
 # ----------------------------------------------------------------- baca sheet TS (time schedule)
-def cari_sheet_ts(nama_sheet):
+def cari_sheet_ts(nama_sheet, add=False):
+    """Sheet time schedule; add=True: re-schedule addendum ('TS Add' / 'SC add')."""
     for n in nama_sheet:
-        if n.strip().upper() in ("TS", "TIME SCHEDULE", "KURVA S", "KURVA-S", "SCHEDULE", "JADWAL"):
+        u = " ".join(n.strip().upper().split())
+        if add and u in ("TS ADD", "SC ADD", "RE-SCHEDULE", "RE SCHEDULE", "TS ADDENDUM"):
+            return n
+        if not add and u in ("TS", "TIME SCHEDULE", "KURVA S", "KURVA-S", "SCHEDULE", "JADWAL", "SC"):
             return n
     return None
 
 
-def baca_ts(path, sheet=None):
+def baca_ts(path, sheet=None, add=False):
     """Baca sheet TS (buatan app / template laporan fisik): minggu, baris item (jenis, no, uraian, vol, sat,
     jumlah, bobot, mg = bobot rencana per minggu) dan rencana kumulatif per minggu."""
     import openpyxl
     wb = openpyxl.load_workbook(path, data_only=True)
-    sheet = sheet or cari_sheet_ts(wb.sheetnames)
+    sheet = sheet or cari_sheet_ts(wb.sheetnames, add)
     if not sheet:
-        raise SystemExit("Sheet TS (time schedule) tidak ada di file itu. Buat Kurva S dulu.")
+        raise SystemExit("Sheet TS Add (re-schedule addendum) tidak ada di file itu. Buat Kurva S dari sheet CCO dulu."
+                         if add else "Sheet TS (time schedule) tidak ada di file itu. Buat Kurva S dulu.")
     ws = wb[sheet]
     def t(v):  # sel rumus rujukan ke sel kosong berisi 0: anggap kosong
         return "" if v is None or v == 0 or v == "0" else " ".join(str(v).split())

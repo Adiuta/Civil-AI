@@ -62,7 +62,7 @@ def baca_mc0(path, sheet=None):
             jenis = "subgrup"
         elif c == "-" and d:
             jenis = "subitem"
-        elif vol is not None and (vol or harga):
+        elif (vol is not None and (vol or harga)) or _n(ws.cell(r, 11).value) is not None:  # CCO: item baru vol MC0 '-'
             jenis = "item"
         else:
             jenis = "induk"
@@ -144,7 +144,10 @@ def buat(mc, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_o
                 isi[1] = b["uraian"]
             if j in ("item", "subitem"):
                 isi[5] = b["sat"]
-                isi[6], isi[7], isi[8] = b["vol"], b["harga"], f"=H{r}*I{r}"
+                if b["vol"] is None:  # item baru CCO: tidak ada di kontrak
+                    isi[6], isi[7], isi[8] = "-", None, None
+                else:
+                    isi[6], isi[7], isi[8] = b["vol"], b["harga"], f"=H{r}*I{r}"
                 isi[9] = b["vol0"] if b["vol0"] is not None else b["vol"]
                 isi[10] = b["harga0"] if b["harga0"] is not None else b["harga"]
                 isi[11] = f"=K{r}*L{r}"
@@ -152,6 +155,8 @@ def buat(mc, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_o
             k.tulis_baris(SHEET, r, 2, isi)
         k.hapus_sheet("_pola")
         tahap(f"{len(baris)} baris ({d:+d})")
+        if mc.get("cco"):
+            k.tulis(SHEET, 13, 11, "CCO")
         ppn = mc["ppn"]
         k.tulis(SHEET, r_rc2 + 1, 6, f"PPN {ppn * 100:g}%")
         for col in ("J", "M", "P"):
@@ -190,19 +195,26 @@ def main():
     ap.add_argument("--logo-konsultan", default="")
     ap.add_argument("--kop-kontraktor", default="")
     a = ap.parse_args()
-    mc = baca_mc0(a.file, a.sheet_mc0 or None)
-    mg = jd.baca_mingguan(a.file, a.sheet_mingguan or None)
+    nama = openpyxl.load_workbook(a.file, read_only=True).sheetnames
+    cco = next((n for n in nama if n.strip().upper().startswith("CCO")), None) if not a.sheet_mc0 else None
+    mc = baca_mc0(a.file, a.sheet_mc0 or cco or None)
+    mc["cco"] = bool(cco)
+    add = next((n for n in nama if n.strip().upper() == "MINGGUAN ADD"), None)
+    mg = jd.baca_mingguan(a.file, a.sheet_mingguan or (add if cco else None) or None)
+    if cco:
+        print(f"Ada addendum: baris & volume dari sheet '{cco}', realisasi dari '{mg['sheet']}'")
     beda = pasang_realisasi(mc, mg)
     it = [b for b in mc["baris"] if b["jenis"] in ("item", "subitem")]
     kurang = [b for b in it if b.get("vol100") is not None and b["vol0"] is not None and b["vol100"] < b["vol0"] - 1e-9]
     lebih = [b for b in it if b.get("vol100") is not None and b["vol0"] is not None and b["vol100"] > b["vol0"] + 1e-9]
-    print(f"MC-0 '{mc['sheet']}': {len(it)} item; realisasi dari '{mg['sheet']}' minggu terakhir "
-          f"({len(mg['minggu'])} minggu): {len(it) - len(beda) - len(kurang) - len(lebih)} item = MC-0, "
+    dasar = "CCO" if cco else "MC-0"
+    print(f"{dasar} '{mc['sheet']}': {len(it)} item; realisasi dari '{mg['sheet']}' minggu terakhir "
+          f"({len(mg['minggu'])} minggu): {len(it) - len(beda) - len(kurang) - len(lebih)} item = {dasar}, "
           f"{len(kurang)} kurang, {len(lebih)} lebih")
     for b in kurang[:10]:
-        print(f"  * kurang: {b['uraian'][:50]} — MC-0 {b['vol0']:g}, realisasi {b['vol100']:g}")
+        print(f"  * kurang: {b['uraian'][:50]} — {dasar} {b['vol0']:g}, realisasi {b['vol100']:g}")
     for b in lebih[:10]:
-        print(f"  * lebih : {b['uraian'][:50]} — MC-0 {b['vol0']:g}, realisasi {b['vol100']:g}")
+        print(f"  * lebih : {b['uraian'][:50]} — {dasar} {b['vol0']:g}, realisasi {b['vol100']:g}")
     data = {}
     if a.data and os.path.exists(a.data) and os.path.getsize(a.data):
         with open(a.data, encoding="utf-8") as f:

@@ -172,9 +172,15 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         # 8. hanya TS
         # 8. sampul Time Schedule (sheet COVER), lalu hanya COVER + TS
         import sampul
-        sampul.bangun(k, [{"jenis": "ts"}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
+        nama = jdw.get("nama_sheet") or SHEET
+        if jdw.get("judul"):
+            k.tulis(SHEET, b_judul - 12, 2, jdw["judul"])
+        sampul.bangun(k, [{"jenis": "ts", "no": jdw.get("penanda") or "",
+                           "judul": jdw.get("judul_sampul")}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
+        if nama != SHEET:
+            k.ganti_nama_sheet(SHEET, nama)
         for s in k.sheets():
-            if s not in (SHEET, sampul.SHEET) and not (s == "Database" and simpan_db):
+            if s not in (nama, sampul.SHEET) and not (s == "Database" and simpan_db):
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
@@ -207,6 +213,8 @@ def main():
     ap.add_argument("--output", required=True)
     ap.add_argument("--gabung-ke", default="", help="tambahkan sheet TS ke workbook ini (dicadangkan dulu)")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
+    ap.add_argument("--nama-sheet", default="", help="mis. 'TS Add' untuk re-schedule addendum")
+    ap.add_argument("--judul", default="", help="judul sheet, mis. 'RE - SCHEDULE'")
     ap.add_argument("--logo-opd", default="")
     ap.add_argument("--logo-konsultan", default="")
     ap.add_argument("--kop-kontraktor", default="")
@@ -229,13 +237,21 @@ def main():
                "pemeliharaan": a.pemeliharaan}
     else:
         raise SystemExit("Isi --jadwal atau --mc0.")
+    if a.nama_sheet:
+        jdw["nama_sheet"] = a.nama_sheet
+    if a.judul:
+        jdw["judul"] = a.judul
+    if (jdw.get("nama_sheet") or "").upper().endswith("ADD"):  # re-schedule addendum: sampul & penanda sendiri
+        jdw.setdefault("judul", "RE - SCHEDULE")
+        jdw.setdefault("judul_sampul", "RE - SCHEDULE")
+        jdw.setdefault("penanda", "ADD")
     per, kum = jd.rencana(jdw["baris"], len(jdw["minggu"]))
     print(f"{len(jdw['minggu'])} minggu; kumulatif rencana: " + " ".join(f"{v:g}" for v in kum))
     buat(jdw, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None, logo_konsultan=a.logo_konsultan or None,
          kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke)
     if a.gabung_ke:
         import kantor
-        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None)
+        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", jdw.get("nama_sheet") or SHEET], a.mesin or None)
         os.remove(a.output)
         print(f"Selesai: {a.gabung_ke}")
     else:

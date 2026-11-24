@@ -35,12 +35,17 @@ def volume_draf(b, n_minggu):
     """Volume 'dalam minggu ini' per minggu dari rencana kurva S (bobot rencana minggu / bobot item x volume)."""
     vol, bobot, mg = b.get("vol") or 0, b.get("bobot") or 0, b.get("mg") or []
     hasil = [None] * n_minggu
-    if not vol or not bobot:
+    target = vol - (b.get("awal") or 0)   # addendum: sisa volume sesudah progres sebelum addendum
+    if not vol or not bobot or target <= 1e-9:
         return hasil
     idx = [i for i, v in enumerate(mg[:n_minggu]) if v]
-    sisa = vol
+    if not idx:  # rencana sisa minggu kosong (mis. pekerjaan dijadwalkan sebelum addendum): taruh di minggu pertama
+        hasil[0] = round(target, 3)
+        return hasil
+    tot = sum(mg[i] for i in idx)
+    sisa = target
     for j, i in enumerate(idx):
-        v = round(vol * mg[i] / bobot, 3) if j < len(idx) - 1 else round(sisa, 3)
+        v = round(target * mg[i] / tot, 3) if j < len(idx) - 1 else round(sisa, 3)
         hasil[i] = v
         sisa -= v
     return hasil
@@ -52,7 +57,7 @@ def _pola_mingguan(P):
 
 
 def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None,
-         logo_konsultan=None, kop_kontraktor=None, simpan_db=False):
+         logo_konsultan=None, kop_kontraktor=None, simpan_db=False, nama_sheet=SHEET):
     import kantor
     import sampul
     from openpyxl.utils import get_column_letter as L
@@ -127,7 +132,7 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
                 for w in range(N):
                     c = K0 + w * LEBAR
                     C = [L(c + x) for x in range(LEBAR)]
-                    kanan[w * LEBAR + 0] = f"={L(c - LEBAR + 2)}{r}" if w else None
+                    kanan[w * LEBAR + 0] = f"={L(c - LEBAR + 2)}{r}" if w else b.get("awal")
                     kanan[w * LEBAR + 1] = vol_mg[w]
                     kanan[w * LEBAR + 2] = f"=IFERROR({C[0]}{r}+{C[1]}{r},\" \")"
                     kanan[w * LEBAR + 3] = f"=IFERROR({C[2]}{r}/$H{r}*100,\" \")"
@@ -174,14 +179,62 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         sampul.bangun(k, [{"jenis": "mingguan", "no": ROMAWI[n] if n < len(ROMAWI) else str(n),
                            "mulai": a.isoformat(), "akhir": b_.isoformat()} for n, a, b_ in minggu],
                       data, logo_opd, logo_konsultan, kop_kontraktor, log)
+        if nama_sheet != SHEET:
+            k.ganti_nama_sheet(SHEET, nama_sheet)
         for s in k.sheets():
-            if s not in (SHEET, sampul.SHEET) and not (s == "Database" and simpan_db):
+            if s not in (nama_sheet, sampul.SHEET) and not (s == "Database" and simpan_db):
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
     finally:
         k.tutup()
     return path_out
+
+
+def _kunci(s):
+    import re
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def potong_addendum(path, ts, log=print):
+    """TS Add -> minggu mulai addendum saja; tiap item diberi 'awal' = s/d minggu sebelum addendum di Mingguan."""
+    import cco
+    pn = cco.baca_penanda(path)
+    if not pn or not pn.get("mulai"):
+        raise SystemExit("Sheet CCO (dengan tanggal mulai addendum) tidak ada di file itu. Buat CCO / Addendum dulu.")
+    mulai = pn["mulai"]
+    w = next((i for i, (_, a, b) in enumerate(ts["minggu"]) if a <= mulai <= b), None)
+    if w is None:
+        raise SystemExit(f"Tanggal addendum {mulai:%d/%m/%Y} di luar minggu TS Add.")
+    awal = {}
+    if w > 0:
+        mg = jd.baca_mingguan(path)
+        it_mg = [b for b in mg["baris"] if b["jenis"] in ("item", "subitem")]
+        wi = next((i for i, (n, *_) in enumerate(mg["minggu"]) if n == ts["minggu"][w - 1][0]), len(mg["minggu"]) - 1)
+        j = 0
+        for i, b in enumerate(x for x in ts["baris"] if x["jenis"] in ("item", "subitem")):
+            k_ = _kunci(b["uraian"])
+            cocok = next((m for m in range(j, min(j + 15, len(it_mg))) if _kunci(it_mg[m]["uraian"]) == k_), None)
+            if cocok is not None:
+                awal[i] = it_mg[cocok]["sd"][wi] if wi < len(it_mg[cocok]["sd"]) else 0
+                j = cocok + 1
+        log(f"  addendum mulai {mulai:%d/%m/%Y} = minggu {ROMAWI[ts['minggu'][w][0]]}; s/d minggu "
+            f"{ROMAWI[ts['minggu'][w - 1][0]]} dari sheet '{mg['sheet']}' ({len(awal)} item cocok)")
+    lebih = [(b["uraian"], awal[i], b["vol"]) for i, b in enumerate(x for x in ts["baris"]
+                                                               if x["jenis"] in ("item", "subitem"))
+             if awal.get(i) and b.get("vol") is not None and awal[i] > b["vol"] + 1e-9]
+    for ur, sd, vol in lebih[:10]:
+        log(f"  * progres sebelum addendum ({sd:g}) melebihi volume CCO ({vol:g}): {ur[:50]} — periksa volume CCO")
+    baris = []
+    i = 0
+    for b in ts["baris"]:
+        b = dict(b)
+        if b["jenis"] in ("item", "subitem"):
+            b["mg"] = (b.get("mg") or [])[w:]
+            b["awal"] = round(awal.get(i, 0) or 0, 4) or None
+            i += 1
+        baris.append(b)
+    return {"sheet": ts["sheet"], "minggu": ts["minggu"][w:], "baris": baris, "kumulatif": ts["kumulatif"][w:]}
 
 
 def main():
@@ -193,13 +246,19 @@ def main():
     ap.add_argument("--isi", default="draf", choices=["draf", "kosong"],
                     help="draf = volume 'dalam minggu ini' dari rencana kurva S; kosong = diisi sendiri")
     ap.add_argument("--data", default="", help="JSON data kontrak tambahan (form app)")
+    ap.add_argument("--add", action="store_true",
+                    help="Mingguan Add: dari TS Add (CCO), mulai minggu addendum; s/d lalu dari sheet Mingguan")
     ap.add_argument("--gabung-ke", default="")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
     ap.add_argument("--logo-opd", default="")
     ap.add_argument("--logo-konsultan", default="")
     ap.add_argument("--kop-kontraktor", default="")
     a = ap.parse_args()
-    ts = jd.baca_ts(a.file, a.sheet_ts or None)
+    ts = jd.baca_ts(a.file, a.sheet_ts or None, add=a.add)
+    nama_sheet = SHEET
+    if a.add:
+        ts = potong_addendum(a.file, ts)
+        nama_sheet = SHEET + " Add"
     data = {}
     if a.data and os.path.exists(a.data) and os.path.getsize(a.data):
         with open(a.data, encoding="utf-8") as f:
@@ -209,10 +268,11 @@ def main():
     n_item = sum(1 for b in ts["baris"] if b["jenis"] in ("item", "subitem"))
     print(f"TS '{ts['sheet']}': {len(ts['minggu'])} minggu, {n_item} item; isi 'dalam minggu ini': {a.isi}")
     buat(ts, data, a.output, a.isi, mesin=a.mesin or None, logo_opd=a.logo_opd or None,
-         logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke)
+         logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke,
+         nama_sheet=nama_sheet)
     if a.gabung_ke:
         import kantor
-        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None)
+        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", nama_sheet], a.mesin or None)
         os.remove(a.output)
         print(f"Selesai: {a.gabung_ke}")
     else:

@@ -87,8 +87,8 @@ def bangun(k, daftar, data=None, logo_opd=None, logo_konsultan=None, kop_kontrak
         c0, judul = MASTER[c["jenis"]]
         top = awal + i * TINGGI
         k.salin_blok(SHEET, 1, c0, TINGGI, c0 + 8, SHEET, top, 2)
-        if judul:
-            k.tulis(SHEET, top + 12, 4, judul)
+        if c.get("judul") or judul:
+            k.tulis(SHEET, top + 12, 4, c.get("judul") or judul)
         if c["jenis"] in ("mingguan", "bulanan"):
             n = ROMAWI.index(c["no"]) if c.get("no") in ROMAWI else 0
             k.tulis(SHEET, top + 15, 6, c.get("no") or "")
