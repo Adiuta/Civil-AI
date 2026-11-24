@@ -436,6 +436,7 @@ def main():
     ap.add_argument("--logo-konsultan", default="")
     ap.add_argument("--kop-kontraktor", default="")
     ap.add_argument("--tanpa-kuning", action="store_true")
+    ap.add_argument("--gabung-ke", default="", help="tambahkan sheet hasil ke workbook ini (dicadangkan dulu)")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
     ap.add_argument("--cek-saja", action="store_true", help="hanya scan RAB (laporan CEK RAB)")
     a = ap.parse_args()
@@ -464,6 +465,12 @@ def main():
     bagian = [x.strip() for x in a.bagian.split(",") if x.strip()] or None
     buat(rab, data, a.output, bagian, logo_opd=a.logo_opd or None, logo_konsultan=a.logo_konsultan or None,
          kop_kontraktor=a.kop_kontraktor or None, tandai_kuning=not a.tanpa_kuning, mesin=a.mesin or None)
+    if a.gabung_ke:
+        import kantor
+        sheets = openpyxl.load_workbook(a.output, read_only=True).sheetnames
+        kantor.gabung_ke(a.gabung_ke, a.output, sheets, a.mesin or None)
+        os.remove(a.output)
+        print(f"Selesai: {a.gabung_ke}")
 
 
 if __name__ == "__main__":

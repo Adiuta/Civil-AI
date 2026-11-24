@@ -502,3 +502,27 @@ def _angka(s):
 def _url(path):
     import uno
     return uno.systemPathToFileUrl(path)
+
+
+def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=print):
+    """Salin sheet hasil (file_sumber) ke workbook tujuan. Sheet bernama sama di tujuan diganti. Rujukan ke workbook
+    sumber dijadikan nilai. File tujuan dicadangkan dulu ke folder _cadangan."""
+    import datetime as dt
+    tujuan = os.path.abspath(file_tujuan)
+    if cadangan:
+        d = os.path.join(os.path.dirname(tujuan), "_cadangan")
+        os.makedirs(d, exist_ok=True)
+        nama, ext = os.path.splitext(os.path.basename(tujuan))
+        salinan = os.path.join(d, f"{nama} {dt.datetime.now():%Y%m%d-%H%M%S}{ext}")
+        shutil.copy2(tujuan, salinan)
+        log(f"  cadangan: {salinan}")
+    with buka(tujuan, mesin) as k:
+        ada = k.sheets()
+        for s in sheets:
+            if s in ada:
+                k.hapus_sheet(s)
+                ada.remove(s)
+            k.impor_sheet(file_sumber, s, s)
+            log(f"  + sheet '{s}' ditambahkan")
+        k.simpan(tujuan)
+    return tujuan

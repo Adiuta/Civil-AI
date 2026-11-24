@@ -578,13 +578,15 @@ class JendelaLengkap(tk.Toplevel):
                                    ("dinas1", "Kop: dinas baris 1"), ("dinas2", "Kop: dinas baris 2"),
                                    ("alamat", "Kop: alamat"))))
 
-    def __init__(self, app, folder_awal=""):
+    BAGIAN_MC0 = ("database", "cover", "rab", "backup0", "mc0")
+
+    def __init__(self, app, folder_awal="", mode="lengkap"):
         super().__init__(app)
         import laporan_lengkap as ll
-        self.app, self.ll = app, ll
+        self.app, self.ll, self.mode = app, ll, mode
         self.rab = None
         c = app.cfg.get("lengkap", {})
-        self.title("Laporan fisik lengkap")
+        self.title("Buat MC-0 (dari RAB)" if mode == "mc0" else "Laporan fisik lengkap")
         self.transient(app)
         self.geometry("1000x760")
         nb = ttk.Notebook(self)
@@ -664,26 +666,40 @@ class JendelaLengkap(tk.Toplevel):
                            "Kegiatan/pekerjaan/lokasi terisi otomatis dari kop RAB saat Scan.",
                   style="Kecil.TLabel").pack(anchor="w", pady=(6, 0))
         # ---------- tab 3
-        ttk.Label(t3, text="Bagian yang dibuat", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
-        fb = ttk.Frame(t3)
-        fb.pack(fill="x", pady=4)
         self.vb = {}
-        pilih_lama = set(c.get("bagian", [k_ for k_, _, _, a in ll.BAGIAN if a]))
-        for i, (key, lb, _, aktif) in enumerate(ll.BAGIAN):
-            self.vb[key] = tk.BooleanVar(value=aktif and (key in pilih_lama or key in ll.WAJIB))
-            ttk.Checkbutton(fb, text=lb + ("" if aktif else "  (tahap 2)"), variable=self.vb[key],
-                            state="normal" if aktif and key not in ll.WAJIB else "disabled").grid(
-                row=i // 2, column=i % 2, sticky="w", padx=(0, 30), pady=1)
+        if mode == "mc0":
+            for key in self.BAGIAN_MC0:
+                self.vb[key] = tk.BooleanVar(value=True)
+            ttk.Label(t3, text="Dibuat: Database, Cover (Laporan Fisik & MC-0), RAB, Backup MC-0, MC-0",
+                      font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
+        else:
+            ttk.Label(t3, text="Bagian yang dibuat", font=("Segoe UI", 10, "bold"),
+                      foreground="#1F3864").pack(anchor="w")
+            fb = ttk.Frame(t3)
+            fb.pack(fill="x", pady=4)
+            pilih_lama = set(c.get("bagian", [k_ for k_, _, _, a in ll.BAGIAN if a]))
+            for i, (key, lb, _, aktif) in enumerate(ll.BAGIAN):
+                self.vb[key] = tk.BooleanVar(value=aktif and (key in pilih_lama or key in ll.WAJIB))
+                ttk.Checkbutton(fb, text=lb + ("" if aktif else "  (tahap 2)"), variable=self.vb[key],
+                                state="normal" if aktif and key not in ll.WAJIB else "disabled").grid(
+                    row=i // 2, column=i % 2, sticky="w", padx=(0, 30), pady=1)
         self.v_kuning = tk.BooleanVar(value=c.get("kuning", True))
         ttk.Checkbutton(t3, text="Tandai KUNING item tanpa analisa di sheet RAB hasil", variable=self.v_kuning).pack(
             anchor="w", pady=(8, 0))
+        ttk.Label(t3, text="Simpan hasil", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(
+            anchor="w", pady=(12, 0))
+        self.v_simpan = tk.StringVar(value=c.get("simpan", "baru"))
+        ttk.Radiobutton(t3, text="File baru (di folder di bawah)", value="baru", variable=self.v_simpan).pack(
+            anchor="w")
+        ttk.Radiobutton(t3, text="Tambahkan ke file RAB yang dipilih (sheet hasil disalin ke file itu; file "
+                                 "dicadangkan dulu ke _cadangan)", value="sama", variable=self.v_simpan).pack(anchor="w")
         fo = ttk.Frame(t3)
-        fo.pack(fill="x", pady=(10, 0))
-        ttk.Label(fo, text="Simpan ke folder").pack(side="left")
+        fo.pack(fill="x", pady=(6, 0))
+        ttk.Label(fo, text="Folder file baru").pack(side="left")
         self.v_out = tk.StringVar(value=c.get("output", folder_awal))
         ttk.Entry(fo, textvariable=self.v_out, width=60).pack(side="left", padx=6)
         ttk.Button(fo, text="Pilih…", command=self._pilih_out).pack(side="left")
-        ttk.Label(t3, text="Hasil: 'LAPORAN FISIK LENGKAP - <pekerjaan>.xlsx' + 'CEK RAB' (daftar item kuning). "
+        ttk.Label(t3, text="Hasil: '<MC-0 / LAPORAN FISIK LENGKAP> - <pekerjaan>.xlsx' + 'CEK RAB' (daftar item kuning). "
                            "Template diisi lewat Microsoft Excel (Windows) atau LibreOffice; rumus, grafik dan gambar "
                            "template tetap utuh. Proses ± 1 menit.", style="Kecil.TLabel", wraplength=900,
                   justify="left").pack(anchor="w", pady=(8, 0))
@@ -768,7 +784,9 @@ class JendelaLengkap(tk.Toplevel):
         out = self.v_out.get().strip() or os.path.dirname(self.v_rab.get().strip())
         data = {k: v.get().strip() for k, v in self.v.items()}
         nama = re.sub(r'[\\/:*?"<>|]+', " ", data.get("pekerjaan") or "PROYEK")[:80].strip()
-        hasil = os.path.join(out, f"LAPORAN FISIK LENGKAP - {nama}.xlsx")
+        awalan = "MC-0" if self.mode == "mc0" else "LAPORAN FISIK LENGKAP"
+        gabung = self.v_simpan.get() == "sama"
+        hasil = os.path.join(DATA_APP if gabung else out, f"{awalan} - {nama}.xlsx")
         os.makedirs(DATA_APP, exist_ok=True)
         pj = os.path.join(DATA_APP, "data_lengkap.json")
         with open(pj, "w", encoding="utf-8") as f:
@@ -776,7 +794,7 @@ class JendelaLengkap(tk.Toplevel):
         bagian = [k for k, v in self.vb.items() if v.get()]
         self.app.cfg["lengkap"] = {"rab": self.v_rab.get().strip(), "analisa": self.v_ana.get().strip(),
                                    "data": data, "bagian": bagian, "kuning": self.v_kuning.get(), "output": out,
-                                   "kop_kontraktor": self.v_kop.get().strip()}
+                                   "kop_kontraktor": self.v_kop.get().strip(), "simpan": self.v_simpan.get()}
         self.app._simpan()
         a = [os.path.join(HERE, "laporan_lengkap.py"), "--rab", self.v_rab.get().strip(), "--output", hasil,
              "--data", pj, "--bagian", ",".join(bagian)]
@@ -790,8 +808,91 @@ class JendelaLengkap(tk.Toplevel):
             a += ["--kop-kontraktor", self.v_kop.get().strip()]
         if not self.v_kuning.get():
             a.append("--tanpa-kuning")
+        if gabung:
+            a += ["--gabung-ke", self.v_rab.get().strip()]
+            hasil = self.v_rab.get().strip()
         self.destroy()
-        self.app.jalankan(a, "Laporan fisik lengkap", hasil=hasil)
+        self.app.jalankan(a, self.title(), hasil=hasil)
+
+
+class JendelaMasukan(tk.Toplevel):
+    """Pilih file masukan + cara simpan, lalu lanjut ke dialog laporan (saat ini: laporan harian)."""
+    INFO = {"harian": ("Buat Laporan Harian", "File laporan fisik yang berisi sheet Laporan Mingguan",
+                       ("MINGGUAN",))}
+
+    def __init__(self, app, jenis):
+        super().__init__(app)
+        self.app, self.jenis = app, jenis
+        judul, ket, self.butuh = self.INFO[jenis]
+        c = app.cfg.get("masukan_" + jenis, {})
+        self.title(judul)
+        self.transient(app)
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=ket, font=("Segoe UI", 10, "bold"), foreground="#1F3864").grid(row=0, column=0,
+                                                                                          columnspan=3, sticky="w")
+        self.v_file = tk.StringVar(value=c.get("file", ""))
+        ttk.Entry(f, textvariable=self.v_file, width=70).grid(row=1, column=0, columnspan=2, sticky="ew", pady=4)
+        ttk.Button(f, text="Pilih…", command=self._pilih).grid(row=1, column=2, padx=4)
+        self.l_cek = ttk.Label(f, text="", style="Kecil.TLabel")
+        self.l_cek.grid(row=2, column=0, columnspan=3, sticky="w")
+        ttk.Label(f, text="Simpan hasil", font=("Segoe UI", 10, "bold"), foreground="#1F3864").grid(
+            row=3, column=0, sticky="w", pady=(10, 0))
+        self.v_simpan = tk.StringVar(value=c.get("simpan", "baru"))
+        ttk.Radiobutton(f, text="File baru di folder:", value="baru", variable=self.v_simpan).grid(
+            row=4, column=0, sticky="w")
+        self.v_out = tk.StringVar(value=c.get("output", ""))
+        ttk.Entry(f, textvariable=self.v_out, width=50).grid(row=4, column=1, sticky="ew")
+        ttk.Button(f, text="Pilih…", command=lambda: app.pilih_folder(self.v_out, "Folder hasil")).grid(
+            row=4, column=2, padx=4)
+        ttk.Label(f, text="kosong = folder LAPORAN FISIK di sebelah file masukan", style="Kecil.TLabel").grid(
+            row=5, column=1, sticky="w")
+        ttk.Radiobutton(f, text="Tambahkan ke file masukan (sheet hasil disalin ke file itu; dicadangkan dulu ke "
+                                "_cadangan)", value="sama", variable=self.v_simpan).grid(row=6, column=0,
+                                                                                         columnspan=3, sticky="w")
+        ttk.Button(f, text="Lanjut  ▶", style="Aksi.TButton", command=self.lanjut).grid(row=7, column=2, sticky="e",
+                                                                                     pady=(12, 0))
+        f.columnconfigure(1, weight=1)
+        self.v_file.trace_add("write", lambda *_: self.after_idle(self._cek))
+        self._cek()
+
+    def _pilih(self):
+        p = filedialog.askopenfilename(parent=self, filetypes=[("Excel", "*.xlsx *.xlsm")])
+        if p:
+            self.v_file.set(os.path.normpath(p))
+
+    def _cek(self):
+        p = self.v_file.get().strip()
+        self.ok = False
+        if not p or not os.path.isfile(p):
+            self.l_cek.configure(text="pilih file .xlsx")
+            return
+        try:
+            import openpyxl
+            nama = openpyxl.load_workbook(p, read_only=True).sheetnames
+        except Exception as e:  # noqa: BLE001
+            self.l_cek.configure(text=f"⚠ tidak bisa dibaca: {e}")
+            return
+        ada = [n for n in nama if n.strip().upper().startswith(self.butuh)]
+        if ada:
+            self.ok = True
+            self.l_cek.configure(text="✓ ditemukan sheet: " + ", ".join(ada))
+        else:
+            self.l_cek.configure(text="⚠ sheet " + " / ".join(self.butuh).title() + " tidak ada di file ini")
+
+    def lanjut(self):
+        if not self.ok:
+            messagebox.showerror(self.title(), "File masukan belum sesuai (lihat keterangan).", parent=self)
+            return
+        p = self.v_file.get().strip()
+        out = self.v_out.get().strip() or os.path.join(os.path.dirname(p), "LAPORAN FISIK")
+        self.app.cfg["masukan_" + self.jenis] = {"file": p, "simpan": self.v_simpan.get(), "output": self.v_out.get()}
+        a = [os.path.join(HERE, "laporan_fisik.py"), p, "--output", out]
+        if self.v_simpan.get() == "sama":
+            a.append("--gabung-ke")
+        self.destroy()
+        if self.jenis == "harian":
+            JendelaGenerate(self.app, a)
 
 
 class JendelaCetak(tk.Toplevel):
@@ -952,8 +1053,8 @@ class App(tk.Tk):
     JUDUL = {"dash": ("Civil AI Workspace", "Pilih aplikasi"),
              "pengawasan": ("Laporan Pengawasan", "Excel • Word • PDF • PowerPoint — template bawaan app; angka "
                                                    "dihitung script, AI lokal hanya menulis narasi"),
-             "fisik": ("Laporan Fisik", "Cek kesalahan • Kurva S • input progres • generate harian/mingguan/bulanan "
-                                        "• cetak — untuk pembuat laporan fisik maupun pengawas")}
+             "fisik": ("Laporan Fisik", "Buat MC-0 • Kurva S • Mingguan • Bulanan • Harian • MC-100 • Cover — semua "
+                                        "berdasar RAB")}
 
     def tampil(self, nama):
         if nama not in self.hal:
@@ -980,8 +1081,8 @@ class App(tk.Tk):
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
         kartu = (("Laporan Pengawasan", "Laporan mingguan & bulanan (pilih periode), laporan akhir, PPT presentasi, "
                   "laporan lengkap 1 PDF — dari laporan fisik kontraktor.", "pengawasan", "#1F3864"),
-                 ("Laporan Fisik", "Cek kesalahan, kurva S, input progres mingguan, generate laporan harian / "
-                  "mingguan / bulanan / kurva S dari template, cetak PDF.", "fisik", "#2E75B6"),
+                 ("Laporan Fisik", "Dari RAB: MC-0, kurva S, laporan mingguan / bulanan / harian, MC-100, cover "
+                  "— tiap laporan dengan masukan masing-masing.", "fisik", "#2E75B6"),
                  ("Quantity & RAB", "Takeoff volume, AHSP & harga satuan berversi, rekap RAB.", None, "#A6A6A6"),
                  ("Rekap CAD", "Rekap panjang/luas/jumlah objek per layer dari AutoCAD ke Excel.", None, "#A6A6A6"))
         for i, (judul, ket, hal, warna) in enumerate(kartu):
@@ -1004,56 +1105,53 @@ class App(tk.Tk):
         for c in range(2):
             isi.columnconfigure(c, weight=1, uniform="kartu")
 
-    def _hal_fisik(self, f):
-        fs = ttk.LabelFrame(f, text="Laporan fisik", padding=8)
-        fs.pack(fill="x", padx=10, pady=(4, 4))
-        ttk.Label(fs, text="Folder / file", width=14).grid(row=0, column=0, sticky="w")
-        self.v_fisik2 = tk.StringVar()
-        ttk.Entry(fs, textvariable=self.v_fisik2).grid(row=0, column=1, sticky="ew", padx=6)
-        bb = ttk.Frame(fs)
-        bb.grid(row=0, column=2)
-        ttk.Button(bb, text="Folder…", command=lambda: self.pilih_folder(self.v_fisik2, "Folder laporan fisik")).pack(
-            side="left")
-        ttk.Button(bb, text="File…", command=self._pilih_file_fisik).pack(side="left", padx=(4, 0))
-        ttk.Label(fs, text="Folder DATA FISIK (semua paket), folder satu paket, atau satu file laporan fisik .xlsx",
-                  style="Kecil.TLabel").grid(row=1, column=1, sticky="w", padx=6)
-        ttk.Label(fs, text="Paket", width=14).grid(row=2, column=0, sticky="nw", pady=(6, 0))
-        self.f_paket2 = ttk.Frame(fs)
-        self.f_paket2.grid(row=2, column=1, columnspan=2, sticky="w", padx=6, pady=(6, 0))
-        ttk.Label(fs, text="Folder output", width=14).grid(row=3, column=0, sticky="w", pady=(6, 0))
-        self.v_out2 = tk.StringVar()
-        ttk.Entry(fs, textvariable=self.v_out2).grid(row=3, column=1, sticky="ew", padx=6, pady=(6, 0))
-        ttk.Button(fs, text="Pilih…", command=lambda: self.pilih_folder(self.v_out2, "Folder output")).grid(
-            row=3, column=2, pady=(6, 0))
-        ttk.Label(fs, text="kosong = folder LAPORAN FISIK di sebelah folder DATA FISIK", style="Kecil.TLabel").grid(
-            row=4, column=1, sticky="w", padx=6)
-        fs.columnconfigure(1, weight=1)
-        self.v_fisik2.trace_add("write", lambda *_: self.after_idle(self._fisik2_berubah))
+    # kartu dashboard Laporan Fisik: (kunci, judul, masukan, keterangan, aktif)
+    KARTU_FISIK = (
+        ("mc0", "Buat MC-0", "RAB", "Scan analisa RAB (kuning) → Database, RAB, Backup MC-0, MC-0 + cover", True),
+        ("kurva", "Buat Kurva S", "MC-0", "Time schedule & kurva S rencana (jadwal otomatis / file jadwal) + cover",
+         False),
+        ("mingguan", "Buat Laporan Mingguan", "MC-0", "Kerangka mingguan per minggu; progres lewat form app atau "
+         "langsung di Excel + cover", False),
+        ("bulanan", "Buat Laporan Bulanan", "Laporan Mingguan", "Rekap progres per bulan + cover", False),
+        ("harian", "Buat Laporan Harian", "Laporan Mingguan", "Volume minggu dibagi ke hari kerja, tenaga AHSP, "
+         "alat & bahan H-1, sheet noted", True),
+        ("mc100", "Buat MC-100", "MC-0 + Laporan Mingguan", "Volume akhir dari progres mingguan, tambah/kurang "
+         "+ cover", False),
+        ("cover", "Buat Cover", "laporan fisik", "Cetak ulang cover (cover juga otomatis ikut tiap laporan)", False),
+    )
 
-        fa = ttk.LabelFrame(f, text="Aksi", padding=8)
-        fa.pack(fill="x", padx=10, pady=4)
-        # fokus v2: laporan harian; fitur lain menyusul (fungsinya tetap ada, tombol dinonaktifkan)
-        aksi = (("Generate laporan harian", "Volume minggu dibagi ke hari kerja; tenaga dari volume harian; "
-                 "alat sesuai pekerjaan; kop dari sheet Mingguan; cuaca cerah", self.fisik_generate),
-                ("Laporan fisik lengkap", "Dari file RAB + template lengkap: scan analisa (kuning), Database, "
-                 "Cover, RAB, Backup MC-0, MC-0 (tahap 1)", self.fisik_lengkap),
-                ("Cek kesalahan", "Bobot, rencana, progres item, realisasi, deviasi, tanggal, sel #REF!", None),
-                ("Kurva S", "Rencana vs realisasi: PNG + PDF + Excel", None),
-                ("Input progres mingguan", "Isi volume minggu ini per item ke sheet Mingguan", None),
-                ("Laporan mingguan / bulanan", "Dari template sheet laporan fisik", None),
-                ("Cetak PDF", "Pilih bagian laporan fisik", None))
-        for i, (judul, ket, cmd) in enumerate(aksi):
-            b = ttk.Button(fa, text=judul, style="Aksi.TButton", command=cmd or (lambda: None),
-                           state="normal" if cmd else "disabled")
-            b.grid(row=i // 2, column=(i % 2) * 2, sticky="nsew", padx=4, pady=3)
-            ttk.Label(fa, text=ket + ("" if cmd else "  (segera hadir)"), style="Kecil.TLabel",
-                      wraplength=260, justify="left").grid(row=i // 2, column=(i % 2) * 2 + 1, sticky="w", padx=(2, 12))
-            if cmd:
+    def _hal_fisik(self, f):
+        # variabel lama tetap ada (konfigurasi tersimpan), tidak ditampilkan
+        self.v_fisik2, self.v_out2 = tk.StringVar(), tk.StringVar()
+        self.f_paket2 = ttk.Frame(f)
+        ttk.Label(f, text="Semua laporan berdasar RAB. Tiap tombol meminta file masukannya sendiri (file Excel boleh "
+                          "sudah berisi Mingguan / MC-0 / MC-100 / Kurva S); hasil bisa ditambahkan ke file yang sama "
+                          "atau disimpan sebagai file baru.", style="Kecil.TLabel", wraplength=900,
+                  justify="left").pack(anchor="w", padx=12, pady=(4, 6))
+        alur = ttk.Label(f, text="RAB  →  MC-0  →  Kurva S  /  Laporan Mingguan  →  Bulanan  /  Harian  /  MC-100",
+                         font=("Segoe UI", 10, "bold"), foreground="#1F3864")
+        alur.pack(anchor="w", padx=12, pady=(0, 6))
+        grid = ttk.Frame(f)
+        grid.pack(fill="both", expand=True, padx=8)
+        for i, (key, judul, masukan, ket, aktif) in enumerate(self.KARTU_FISIK):
+            k = ttk.LabelFrame(grid, text=judul, padding=8)
+            k.grid(row=i // 2, column=i % 2, sticky="nsew", padx=4, pady=4)
+            ttk.Label(k, text=f"Butuh: {masukan}", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            ttk.Label(k, text=ket + ("" if aktif else "  — segera hadir"), style="Kecil.TLabel", wraplength=380,
+                      justify="left").pack(anchor="w", pady=(2, 6))
+            b = ttk.Button(k, text="Buat  ▶", style="Aksi.TButton", state="normal" if aktif else "disabled",
+                           command=lambda kk=key: self.buat_fisik(kk))
+            b.pack(anchor="w")
+            if aktif:
                 self.tombol_fisik.append(b)
-        ttk.Button(fa, text="Buka folder output", command=lambda: buka(self.output_fisik())).grid(
-            row=4, column=0, sticky="w", padx=4, pady=(8, 0))
-        for c in (1, 3):
-            fa.columnconfigure(c, weight=1)
+        for c in (0, 1):
+            grid.columnconfigure(c, weight=1)
+
+    def buat_fisik(self, jenis):
+        if jenis == "mc0":
+            JendelaLengkap(self, self.cfg.get("lengkap", {}).get("output", ""), mode="mc0")
+        elif jenis == "harian":
+            JendelaMasukan(self, jenis)
 
     def _pilih_file_fisik(self):
         p = filedialog.askopenfilename(title="Pilih file laporan fisik", filetypes=[("Excel", "*.xlsx"), ("Semua", "*.*")])

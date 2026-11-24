@@ -642,6 +642,8 @@ def main():
     ap.add_argument("--alat-ai", action="store_true", help="--generate harian: alat ditalar AI lokal (Ollama), "
                     "aturan bawaan sebagai cadangan")
     ap.add_argument("--model", default="", help="model AI lokal untuk --alat-ai (default dari ai_lokal)")
+    ap.add_argument("--gabung-ke", action="store_true", help="--generate: tambahkan sheet hasil ke file laporan "
+                    "fisik masukan (dicadangkan dulu)")
     ap.add_argument("--pisah", action="store_true", help="--generate: satu file per laporan (default digabung)")
     ap.add_argument("--tanpa-pdf", action="store_true", help="--generate: hanya Excel, tanpa PDF")
     ap.add_argument("--libur", default="", help="--generate harian: tanggal libur dipisah ';', boleh dengan "
@@ -714,9 +716,16 @@ def main():
                 if not ok:
                     print(f"  * {pesan} — alat memakai aturan bawaan.")
                     ai = None
-            gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
-                        gabung=not a.pisah, pdf=not a.tanpa_pdf, libur=gf.baca_libur(a.libur), out_dir=out,
-                        ahsp_path=a.ahsp or None, ai=ai)
+            hasil = gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
+                                gabung=not a.pisah, pdf=not a.tanpa_pdf, libur=gf.baca_libur(a.libur), out_dir=out,
+                                ahsp_path=a.ahsp or None, ai=ai)
+            if a.gabung_ke:  # tambahkan sheet hasil ke file laporan fisik itu sendiri
+                import kantor
+                for h in hasil:
+                    if h.lower().endswith(".xlsx"):
+                        sheets = openpyxl.load_workbook(h, read_only=True).sheetnames
+                        kantor.gabung_ke(p["data"], h, sheets)
+                print(f"Selesai: {p['data']}")
         if a.cetak:
             bagian = [x.strip().lower() for x in a.cetak.split(",") if x.strip()]
             salah = [x for x in bagian if x not in dict((k, 0) for k, _, _ in BAGIAN_CETAK)]
