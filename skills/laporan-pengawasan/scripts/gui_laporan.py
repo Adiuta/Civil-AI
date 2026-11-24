@@ -627,6 +627,19 @@ class JendelaUpdate(tk.Toplevel):
         os._exit(0)
 
 
+def arg_logo(app, kop_kontraktor=""):
+    """Argumen CLI logo OPD / konsultan / kop kontraktor dari pengaturan app (untuk sampul)."""
+    a = []
+    for key, opsi in (("logo_opd", "--logo-opd"), ("logo_perusahaan", "--logo-konsultan")):
+        p = app.v_logo.get(key).get().strip() if key in getattr(app, "v_logo", {}) else ""
+        if p and os.path.exists(p):
+            a += [opsi, p]
+    kop = kop_kontraktor or app.cfg.get("lengkap", {}).get("kop_kontraktor", "")
+    if kop and os.path.exists(kop):
+        a += ["--kop-kontraktor", kop]
+    return a
+
+
 class PilihSheet(tk.Toplevel):
     """Tanya sheet mana yang dipakai sebagai RAB. self.hasil = nama sheet atau None (batal)."""
 
@@ -1028,7 +1041,7 @@ class JendelaKurvaS(tk.Toplevel):
                                  "waktu": self.v_waktu.get(), "pemeliharaan": self.v_pel.get(),
                                  "simpan": self.v_simpan.get(), "output": self.v_out.get()}
         self.app._simpan()
-        a = [os.path.join(HERE, "kurva_s.py"), "--jadwal", pj, "--output", hasil]
+        a = [os.path.join(HERE, "kurva_s.py"), "--jadwal", pj, "--output", hasil] + arg_logo(self.app)
         if gabung:
             a += ["--gabung-ke", path]
             hasil = path
@@ -1054,7 +1067,7 @@ class JendelaLengkap(tk.Toplevel):
                                    ("dinas1", "Kop: dinas baris 1"), ("dinas2", "Kop: dinas baris 2"),
                                    ("alamat", "Kop: alamat"))))
 
-    BAGIAN_MC0 = ("database", "rab", "mc0")
+    BAGIAN_MC0 = ("database", "cover", "rab", "mc0")
 
     def __init__(self, app, folder_awal="", mode="lengkap"):
         super().__init__(app)
@@ -1133,8 +1146,7 @@ class JendelaLengkap(tk.Toplevel):
                                                                       pady=(0, 3))
             kanvas.columnconfigure(j, weight=1)
         fk = ttk.Frame(t2)
-        if mode != "mc0":  # kop kontraktor hanya dipakai COVER
-            fk.pack(fill="x", pady=(8, 0))
+        fk.pack(fill="x", pady=(8, 0))
         ttk.Label(fk, text="Kop kontraktor (gambar, untuk COVER)").pack(side="left")
         self.v_kop = tk.StringVar(value=c.get("kop_kontraktor", ""))
         ttk.Entry(fk, textvariable=self.v_kop, width=60).pack(side="left", padx=6)
@@ -1147,7 +1159,7 @@ class JendelaLengkap(tk.Toplevel):
         if mode == "mc0":
             for key in self.BAGIAN_MC0:
                 self.vb[key] = tk.BooleanVar(value=True)
-            ttk.Label(t3, text="Dibuat: Database, RAB, MC-0",
+            ttk.Label(t3, text="Dibuat: Database, COVER (sampul MC-0), RAB, MC-0",
                       font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
         else:
             ttk.Label(t3, text="Bagian yang dibuat", font=("Segoe UI", 10, "bold"),

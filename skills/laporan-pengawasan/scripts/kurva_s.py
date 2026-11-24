@@ -42,7 +42,8 @@ def _pola_ts(P):
     return {j: r + P["mc_off"] + 25 for j, r in P["pola"].items()}
 
 
-def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print):
+def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None, logo_konsultan=None,
+         kop_kontraktor=None):
     import kantor
     minggu = [(int(n), jd.ke_tanggal(a), jd.ke_tanggal(b)) for n, a, b in jdw["minggu"]]
     N = len(minggu)
@@ -181,8 +182,11 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print):
                     n_beku += 1
         tahap(f"{n_beku} rujukan dibekukan")
         # 8. hanya TS
+        # 8. sampul Time Schedule (sheet COVER), lalu hanya COVER + TS
+        import sampul
+        sampul.bangun(k, [{"jenis": "ts"}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
         for s in k.sheets():
-            if s != SHEET:
+            if s not in (SHEET, sampul.SHEET):
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
@@ -215,6 +219,9 @@ def main():
     ap.add_argument("--output", required=True)
     ap.add_argument("--gabung-ke", default="", help="tambahkan sheet TS ke workbook ini (dicadangkan dulu)")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
+    ap.add_argument("--logo-opd", default="")
+    ap.add_argument("--logo-konsultan", default="")
+    ap.add_argument("--kop-kontraktor", default="")
     a = ap.parse_args()
     if a.jadwal:
         with open(a.jadwal, encoding="utf-8") as f:
@@ -236,10 +243,11 @@ def main():
         raise SystemExit("Isi --jadwal atau --mc0.")
     per, kum = jd.rencana(jdw["baris"], len(jdw["minggu"]))
     print(f"{len(jdw['minggu'])} minggu; kumulatif rencana: " + " ".join(f"{v:g}" for v in kum))
-    buat(jdw, a.output, mesin=a.mesin or None)
+    buat(jdw, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None, logo_konsultan=a.logo_konsultan or None,
+         kop_kontraktor=a.kop_kontraktor or None)
     if a.gabung_ke:
         import kantor
-        kantor.gabung_ke(a.gabung_ke, a.output, [SHEET], a.mesin or None)
+        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None)
         os.remove(a.output)
         print(f"Selesai: {a.gabung_ke}")
     else:

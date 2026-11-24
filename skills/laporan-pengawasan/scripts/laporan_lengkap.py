@@ -317,8 +317,10 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
             _backup_sederhana(k, baris, a0)
         tahap("Backup MC-0")
         # 7. COVER
-        if "cover" in bagian:
-            _cover(k, data, logo_opd, logo_konsultan, kop_kontraktor, log)
+        if "cover" in bagian:  # sheet COVER: hanya sampul laporan yang dibuat (bertumpuk bila digabung)
+            import sampul
+            sampul.bangun(k, [{"jenis": "mc0"}] if "mc0" in bagian else [{"jenis": "fisik"}], data,
+                          logo_opd, logo_konsultan, kop_kontraktor, log)
         tahap("COVER")
         for s_ in ("RAB ", "MC O"):
             if s_ in k.sheets():

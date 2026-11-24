@@ -81,6 +81,50 @@ class KantorExcel:
     def tampilkan_baris(self, sh, r1, r2):
         self._sh(sh).Rows(f"{r1}:{r2}").Hidden = False
 
+    def salin_blok(self, sh_src, r1, c1, r2, c2, sh_dst, r_dst, c_dst):
+        """Salin blok sel (isi, format, gambar di dalamnya) ke sheet/posisi lain; tinggi baris ikut."""
+        a, b = self._sh(sh_src), self._sh(sh_dst)
+        a.Range(a.Cells(r1, c1), a.Cells(r2, c2)).Copy(b.Cells(r_dst, c_dst))
+        for i in range(r2 - r1 + 1):
+            b.Rows(r_dst + i).RowHeight = a.Rows(r1 + i).RowHeight
+
+    def salin_lebar_kolom(self, sh_src, c1, c2, sh_dst, c_dst):
+        a, b = self._sh(sh_src), self._sh(sh_dst)
+        for i in range(c2 - c1 + 1):
+            b.Columns(c_dst + i).ColumnWidth = a.Columns(c1 + i).ColumnWidth
+
+    def baris_terakhir(self, sh):
+        ws = self._sh(sh)
+        return ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
+
+    def pemisah_halaman(self, sh, rows):
+        """Halaman baru dimulai di tiap baris dalam `rows` (pemisah lama dihapus)."""
+        ws = self._sh(sh)
+        ws.ResetAllPageBreaks()
+        for r in rows:
+            if r > 1:
+                ws.HPageBreaks.Add(Before=ws.Cells(r, 1))
+
+    def area_cetak(self, sh, r1, c1, r2, c2):
+        ws = self._sh(sh)
+        ws.PageSetup.PrintArea = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2)).Address
+
+    def ganti_nama_sheet(self, lama, baru):
+        self._sh(lama).Name = baru
+
+    def posisi_baris(self, sh, r):
+        return self._sh(sh).Rows(r).Top
+
+    def atur_tinggi_baris(self, sh, r, h):
+        self._sh(sh).Rows(r).RowHeight = h
+
+    def pindah_bentuk(self, sh, nama, x=None, y=None):
+        s_ = self._sh(sh).Shapes.Item(nama)
+        if x is not None:
+            s_.Left = x
+        if y is not None:
+            s_.Top = y
+
     def tampilkan_kolom(self, sh, c1, c2, lebar_dari=None):
         """Munculkan kolom c1..c2; lebar disamakan dengan kolom `lebar_dari` bila diisi."""
         kol = self._kolom(sh, c1, c2 - c1 + 1)
@@ -399,6 +443,93 @@ class KantorLibre:
     def tampilkan_baris(self, sh, r1, r2):
         rows = self._sh(sh).getCellRangeByPosition(0, r1 - 1, 0, r2 - 1).Rows
         rows.IsVisible = True
+
+    def salin_blok(self, sh_src, r1, c1, r2, c2, sh_dst, r_dst, c_dst):
+        """Salin blok sel (isi, format, gambar yang menempel di dalamnya) ke sheet/posisi lain; tinggi baris ikut."""
+        a, b = self._sh(sh_src), self._sh(sh_dst)
+        src = a.getCellRangeByPosition(c1 - 1, r1 - 1, c2 - 1, r2 - 1).getRangeAddress()
+        b.copyRange(b.getCellByPosition(c_dst - 1, r_dst - 1).getCellAddress(), src)
+        for i in range(r2 - r1 + 1):
+            b.Rows.getByIndex(r_dst - 1 + i).Height = a.Rows.getByIndex(r1 - 1 + i).Height
+        if sh_src != sh_dst:  # copyRange antar-sheet tidak membawa gambar: salin gambar di dalam blok manual
+            self._tanpa_kunci(lambda: self._salin_gambar(a, b, r1, c1, r2, c2, r_dst, c_dst))
+
+    def _salin_gambar(self, a, b, r1, c1, r2, c2, r_dst, c_dst):
+        p0 = a.getCellByPosition(c1 - 1, r1 - 1).Position
+        p1 = a.getCellByPosition(c2, r2)  # sel sesudah blok (kanan-bawah)
+        x1, y1 = p1.Position.X, p1.Position.Y
+        q0 = b.getCellByPosition(c_dst - 1, r_dst - 1).Position
+        dp_a, dp_b = a.DrawPage, b.DrawPage
+        for i in range(dp_a.Count):
+            s_ = dp_a.getByIndex(i)
+            if s_.ShapeType != "com.sun.star.drawing.GraphicObjectShape":
+                continue
+            pos = s_.Position
+            if not (p0.X <= pos.X < x1 and p0.Y <= pos.Y < y1):
+                continue
+            g = self.doc.createInstance("com.sun.star.drawing.GraphicObjectShape")
+            dp_b.add(g)
+            g.Graphic = s_.Graphic
+            g.Size = s_.Size
+            p = s_.Position
+            p.X, p.Y = q0.X + pos.X - p0.X, q0.Y + pos.Y - p0.Y
+            g.Position = p
+            try:
+                g.Name = s_.Name + "_" + str(r_dst)
+            except Exception:
+                pass
+
+    def salin_lebar_kolom(self, sh_src, c1, c2, sh_dst, c_dst):
+        a, b = self._sh(sh_src), self._sh(sh_dst)
+        for i in range(c2 - c1 + 1):
+            b.Columns.getByIndex(c_dst - 1 + i).Width = a.Columns.getByIndex(c1 - 1 + i).Width
+
+    def baris_terakhir(self, sh):
+        cur = self._sh(sh).createCursor()
+        cur.gotoEndOfUsedArea(False)
+        return cur.getRangeAddress().EndRow + 1
+
+    def pemisah_halaman(self, sh, rows):
+        """Halaman baru dimulai di tiap baris dalam `rows` (pemisah manual lama dihapus)."""
+        ws = self._sh(sh)
+        ws.removeAllManualPageBreaks()
+        for r in rows:
+            if r > 1:
+                ws.Rows.getByIndex(r - 1).IsStartOfNewPage = True
+
+    def area_cetak(self, sh, r1, c1, r2, c2):
+        from com.sun.star.table import CellRangeAddress
+        a = CellRangeAddress()
+        a.Sheet = self.sheets().index(sh)
+        a.StartColumn, a.StartRow, a.EndColumn, a.EndRow = c1 - 1, r1 - 1, c2 - 1, r2 - 1
+        ws = self._sh(sh)
+        try:  # nama lokal _xlnm.Print_Area warisan file menimpa area cetak baru saat disimpan ke .xlsx
+            for nm in list(ws.NamedRanges.ElementNames):
+                if nm.startswith("_xlnm.Print_Area"):
+                    ws.NamedRanges.removeByName(nm)
+        except Exception:
+            pass
+        ws.setPrintAreas((a,))
+
+    def ganti_nama_sheet(self, lama, baru):
+        self._sh(lama).Name = baru
+
+    def posisi_baris(self, sh, r):
+        return self._tanpa_kunci(lambda: self._sh(sh).getCellByPosition(0, r - 1).Position.Y)
+
+    def atur_tinggi_baris(self, sh, r, h):
+        self._sh(sh).Rows.getByIndex(r - 1).Height = int(h)
+
+    def pindah_bentuk(self, sh, nama, x=None, y=None):
+        def pindah():
+            s_ = self._bentuk(sh, nama)
+            p = s_.Position
+            if x is not None:
+                p.X = int(x)
+            if y is not None:
+                p.Y = int(y)
+            s_.Position = p
+        self._tanpa_kunci(pindah)
 
     def tampilkan_kolom(self, sh, c1, c2, lebar_dari=None):
         cols = self._sh(sh).Columns
@@ -756,12 +887,50 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         log(f"  cadangan: {salinan}")
     with buka(tujuan, mesin) as k:
         ada = k.sheets()
+        cover_lama = None
+        if "COVER" in sheets and "COVER" in ada:
+            # sampul ditumpuk: COVER lama dipertahankan, sampul baru ditambahkan di bawahnya
+            cover_lama = "_COVER_LAMA"
+            k.ganti_nama_sheet("COVER", cover_lama)
+            ada.remove("COVER")
         for s in sheets:
             if s in ada:
                 k.hapus_sheet(s)
                 ada.remove(s)
         k.impor_banyak(file_sumber, sheets)
         for s in sheets:
-            log(f"  + sheet '{s}' ditambahkan")
+            if s != "COVER" or not cover_lama:
+                log(f"  + sheet '{s}' ditambahkan")
+        if cover_lama:
+            _tumpuk_cover(k, cover_lama, "COVER", log)
         k.simpan(tujuan)
     return tujuan
+
+
+def _tumpuk_cover(k, lama, baru, log=print):
+    """Tambahkan sampul di sheet `baru` ke bawah sheet `lama` (format sampul.py: 44 baris/sampul, penanda di
+    kolom K); sampul yang penandanya sudah ada dilewati. Hasil: sheet COVER."""
+    import sampul
+    T, K = sampul.TINGGI, sampul.KOL_PENANDA
+    n_lama = -(-k.baris_terakhir(lama) // T)
+    pen_lama = [k.baca(lama, 1 + i * T, K) for i in range(n_lama)]
+    if not (pen_lama and str(pen_lama[0] or "").startswith("cover:")):
+        # COVER lama bukan susunan sampul app (mis. COVER template lama): simpan terpisah
+        k.ganti_nama_sheet(lama, "COVER (lama)")
+        log("  * COVER lama bukan susunan sampul app: disimpan sebagai 'COVER (lama)', COVER baru ditambahkan")
+        return
+    n_baru = -(-k.baris_terakhir(baru) // T)
+    tambah = 0
+    for i in range(n_baru):
+        pen = k.baca(baru, 1 + i * T, K)
+        if pen in pen_lama:
+            log(f"  - sampul {str(pen)[6:]} sudah ada di COVER (dilewati)")
+            continue
+        k.salin_blok(baru, 1 + i * T, 1, (i + 1) * T, K, lama, 1 + (n_lama + tambah) * T, 1)
+        tambah += 1
+        log(f"  + sampul {str(pen)[6:]} ditambahkan ke COVER")
+    n = n_lama + tambah
+    k.pemisah_halaman(lama, [1 + i * T for i in range(n)])
+    k.area_cetak(lama, 1, 2, n * T, 10)
+    k.hapus_sheet(baru)
+    k.ganti_nama_sheet(lama, "COVER")
