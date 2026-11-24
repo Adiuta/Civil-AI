@@ -1,7 +1,7 @@
-name: Build LaporanPengawasan.exe
+name: Build Civil AI Workspace.exe
 
 # Build otomatis saat push DIMATIKAN SEMENTARA (pengembangan v2 diuji langsung dari kode).
-# Jalankan manual dari tab Actions > "Build LaporanPengawasan.exe" > Run workflow,
+# Jalankan manual dari tab Actions > "Build Civil AI Workspace.exe" > Run workflow,
 # atau aktifkan lagi blok `push:` di bawah.
 on:
   # push:
@@ -48,16 +48,16 @@ jobs:
       - name: Uji bundel (--cek)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\LaporanPengawasan.exe" -ArgumentList "--cek" -Wait -PassThru
+          $p = Start-Process -FilePath "dist\Civil AI Workspace.exe" -ArgumentList "--cek" -Wait -PassThru
           Get-Content "dist\cek_bundel.txt"
           if ($p.ExitCode -ne 0) { throw "Uji bundel gagal (kode $($p.ExitCode))" }
           Remove-Item "dist\cek_bundel.txt"
-          (Get-Item "dist\LaporanPengawasan.exe").Length / 1MB
+          (Get-Item "dist\Civil AI Workspace.exe").Length / 1MB
 
       - name: Uji mandiri exe (--uji, tanpa Office)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\LaporanPengawasan.exe" -ArgumentList "--uji" -Wait -PassThru
+          $p = Start-Process -FilePath "dist\Civil AI Workspace.exe" -ArgumentList "--uji" -Wait -PassThru
           Get-Content "dist\uji_mandiri.txt"
           if ($p.ExitCode -ne 0) { throw "Uji mandiri gagal (kode $($p.ExitCode))" }
           Remove-Item "dist\uji_mandiri.txt"
@@ -78,11 +78,15 @@ jobs:
           "rilis=$((-not $ada -or $beta).ToString().ToLower())" >> $env:GITHUB_OUTPUT
           if ($ada -and -not $beta) { Write-Host "Tag $tag sudah ada: versi final dikunci, rilis dilewati." }
 
+      - name: Salinan nama lama (exe build <= 28 mengunduh LaporanPengawasan.exe saat update)
+        shell: pwsh
+        run: Copy-Item "dist\Civil AI Workspace.exe" "dist\LaporanPengawasan.exe"
+
       - name: Tulis versi.json (dibaca exe saat cek update)
         shell: pwsh
         run: |
           $b = Get-Content INFO_BUILD.json -Raw | ConvertFrom-Json
-          $exe = Get-Item "dist\LaporanPengawasan.exe"
+          $exe = Get-Item "dist\Civil AI Workspace.exe"
           $b | Add-Member sha256 (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           $b | Add-Member ukuran $exe.Length
           $b | ConvertTo-Json | Set-Content -Encoding utf8NoBOM "dist\versi.json"
@@ -90,8 +94,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LaporanPengawasan-v${{ steps.versi.outputs.versi }}-windows
-          path: skills/laporan-pengawasan/dist/LaporanPengawasan.exe
+          name: CivilAIWorkspace-v${{ steps.versi.outputs.versi }}-windows
+          path: skills/laporan-pengawasan/dist/Civil AI Workspace.exe
 
       - name: Pindahkan tag beta ke commit terbaru
         if: steps.versi.outputs.beta == 'true'
@@ -109,11 +113,12 @@ jobs:
           prerelease: ${{ steps.versi.outputs.beta == 'true' }}
           overwrite_files: true
           files: |
+            skills/laporan-pengawasan/dist/Civil AI Workspace.exe
             skills/laporan-pengawasan/dist/LaporanPengawasan.exe
             skills/laporan-pengawasan/dist/versi.json
           body: |
             Aplikasi Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows (satu file, tanpa perlu install Python).
-            Download LaporanPengawasan.exe lalu klik dua kali.
+            Download "Civil AI Workspace.exe" lalu klik dua kali (LaporanPengawasan.exe = salinan untuk pembaruan dari versi lama).
             Laporan Excel/Word/PDF butuh Microsoft Excel & Word terpasang. PPT jalan tanpa Office.
             Narasi AI lokal butuh Ollama (opsional).
             Rollback: download exe dari rilis versi sebelumnya (lihat CHANGELOG.md). Data & pengaturan tetap aman.
@@ -133,10 +138,11 @@ jobs:
           make_latest: ${{ steps.versi.outputs.beta != 'true' }}
           overwrite_files: true
           files: |
+            skills/laporan-pengawasan/dist/Civil AI Workspace.exe
             skills/laporan-pengawasan/dist/LaporanPengawasan.exe
             skills/laporan-pengawasan/dist/versi.json
           body: |
-            Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows. Download LaporanPengawasan.exe lalu klik dua kali.
+            Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows. Download "Civil AI Workspace.exe" lalu klik dua kali (LaporanPengawasan.exe = salinan untuk pembaruan dari versi lama).
             Versi ini memperbarui dirinya sendiri: tombol "Update tersedia" muncul di aplikasi saat ada build baru.
 
       - name: Peringatan rilis publik dilewati

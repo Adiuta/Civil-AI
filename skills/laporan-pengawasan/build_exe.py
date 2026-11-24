@@ -1,12 +1,12 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Bangun LaporanPengawasan.exe (satu file) dengan PyInstaller.
+Bangun "Civil AI Workspace.exe" (satu file) dengan PyInstaller.
 
     pip install pyinstaller openpyxl python-docx python-pptx pillow pymupdf pywin32
     python build_exe.py
 
-Hasil: dist/LaporanPengawasan.exe. Template, logo bawaan, form kontrak & konfigurasi ikut di dalam exe.
+Hasil: dist/Civil AI Workspace.exe. Template, logo bawaan, form kontrak & konfigurasi ikut di dalam exe.
 Tanda tangan direktur TIDAK dibundel bila tidak ada di src/ (pilih lewat GUI tab Data kontrak & logo).
 """
 import os
@@ -24,7 +24,7 @@ def data(src, dst="."):
 
 args = [
     os.path.join(AKAR, "scripts", "app_laporan.py"),
-    "--name", "LaporanPengawasan",
+    "--name", "Civil AI Workspace",
     "--onefile", "--windowed", "--noconfirm", "--clean",
     "--paths", os.path.join(AKAR, "scripts"),
     "--distpath", os.path.join(AKAR, "dist"),

@@ -1,7 +1,7 @@
 # Catatan versi — Laporan Pengawasan
 
 Nomor versi ada di file `VERSION`. Tiap versi punya rilis di halaman **Releases** GitHub
-(`laporan-pengawasan-v<VERSION>`) berisi `LaporanPengawasan.exe`.
+(`laporan-pengawasan-v<VERSION>`) berisi `Civil AI Workspace.exe` (plus salinan `LaporanPengawasan.exe` untuk pembaruan dari build ≤ 28).
 
 - Versi final (mis. `1`, `2`) **dikunci**: kalau tag-nya sudah ada, workflow tidak menimpanya.
 - Versi beta (mis. `2-beta`) diperbarui setiap push, untuk dicoba sebelum dijadikan final.
@@ -10,7 +10,7 @@ Nomor versi ada di file `VERSION`. Tiap versi punya rilis di halaman **Releases*
 ## Rollback ke versi sebelumnya
 
 **Aplikasi (.exe):** buka Releases, pilih rilis versi lama (mis. *Laporan Pengawasan v1*), download
-`LaporanPengawasan.exe`, ganti exe yang sekarang. Data kontrak, logo dan pengaturan tetap aman karena
+exe-nya, ganti exe yang sekarang. Data kontrak, logo dan pengaturan tetap aman karena
 disimpan terpisah di `%APPDATA%\laporan-pengawasan\` (dipakai bersama oleh semua versi).
 
 **Kode:** setiap versi final punya tag git.
@@ -20,6 +20,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 ```
 
 ## v2-beta (dalam pengembangan)
+
+### Nama exe: `Civil AI Workspace.exe`
+- Build menghasilkan `Civil AI Workspace.exe`; rilis tetap memuat salinan `LaporanPengawasan.exe` (sha256 sama)
+  supaya exe lama (build ≤ 28) tetap bisa update.
+- Exe yang masih bernama lama mengganti namanya sendiri saat dibuka, memperbarui shortcut Desktop/Start Menu/taskbar
+  yang menunjuk ke nama lama, lalu menyegarkan cache ikon Windows (`ie4uinit.exe -show`) — tidak perlu langkah manual.
 
 ### Tampilan baru (CustomTkinter) & exe mandiri teruji
 - **UI baru** modern & minimalis: sidebar menu (Dashboard, Laporan Pengawasan, Laporan Fisik), versi & tombol update di sidebar, mode **Terang / Gelap / Sistem** (tersimpan), kartu membulat dengan ikon, alur RAB → MC-0 → Kurva S → Mingguan → Bulanan/Harian/MC-100, panel Proses ringkas, tab bergaya segmen, tabel & dialog senada. Komponen di `scripts/ui.py` (pola ttk) sehingga semua dialog lama ikut bergaya baru tanpa mengubah logikanya.

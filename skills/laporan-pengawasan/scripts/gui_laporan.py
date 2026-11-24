@@ -623,7 +623,7 @@ class JendelaUpdate(ui.Jendela):
             self.grab_release()
             self.destroy()
             messagebox.showerror("Update", f"Tidak bisa mengganti file aplikasi:\n{e}\n\nFile baru tersimpan di:\n"
-                                 f"{baru}\nTutup aplikasi lalu ganti LaporanPengawasan.exe dengan file itu "
+                                 f"{baru}\nTutup aplikasi lalu ganti "Civil AI Workspace.exe" dengan file itu "
                                  "(hapus akhiran .baru).", parent=self.app)
             return
         self.app._simpan()

@@ -3,8 +3,8 @@
 """
 Titik masuk aplikasi .exe Laporan Pengawasan (PyInstaller).
 
-    LaporanPengawasan.exe                          -> buka GUI
-    LaporanPengawasan.exe --jalankan buat_ppt ...  -> jalankan script tanpa GUI (untuk uji / otomasi)
+    "Civil AI Workspace.exe"                          -> buka GUI
+    "Civil AI Workspace.exe" --jalankan buat_ppt ...  -> jalankan script tanpa GUI (untuk uji / otomasi)
 """
 import os
 import sys
@@ -154,6 +154,11 @@ def main():
             raise SystemExit(ai_lokal.cek(a[0] or "ollama", a[1], a[2]))
         modul.main()
         return
+    try:  # exe hasil update dari versi lama masih bernama LaporanPengawasan.exe -> ganti nama + segarkan ikon
+        import pembaru
+        pembaru.pindah_nama()
+    except Exception:  # noqa: BLE001
+        pass
     import gui_laporan
     gui_laporan.App().mainloop()
 

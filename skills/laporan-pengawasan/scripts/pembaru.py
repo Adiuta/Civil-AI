@@ -1,10 +1,11 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Pembaruan otomatis LaporanPengawasan.exe dari repo rilis publik (kode sumber tetap private).
+Pembaruan otomatis "Civil AI Workspace.exe" dari repo rilis publik (kode sumber tetap private).
 
 Workflow build mengunggah ke rilis https://github.com/<REPO_RILIS>/releases/tag/laporan-pengawasan-v<VERSI>:
-    LaporanPengawasan.exe
+    Civil AI Workspace.exe
+    LaporanPengawasan.exe   (salinan identik, untuk exe build <= 28 yang masih mengunduh nama lama)
     versi.json   {"versi": "2-beta", "build": 17, "sha": "...", "sha256": "...", "ukuran": 123, "waktu": "...",
                   "catatan": "..."}
 Exe membawa file INFO_BUILD.json (json yang sama, tanpa sha256) sehingga tahu nomor build-nya sendiri.
@@ -13,6 +14,8 @@ Alur pasang (Windows, .exe):
     unduh ke <exe>.baru -> cek ukuran & sha256 -> ganti nama exe yang sedang jalan jadi <exe>.lama
     (Windows mengizinkan) -> <exe>.baru jadi <exe> -> jalankan exe baru -> app lama keluar.
     Saat start berikutnya <exe>.lama dihapus.
+    Exe yang masih bernama LaporanPengawasan.exe mengganti namanya sendiri jadi "Civil AI Workspace.exe"
+    saat start (pindah_nama), memperbarui shortcut yang menunjuk ke nama lama, lalu menyegarkan cache ikon.
 
 CLI:  python pembaru.py --cek        (tampilkan build sendiri & build terbaru)
 """
@@ -21,6 +24,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 
 REPO_RILIS = "Adiuta/civil-ai-rilis"
@@ -29,7 +33,10 @@ if FROZEN:
     SKILL_DIR = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
 else:
     SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-AGEN = "LaporanPengawasan-pembaru"
+AGEN = "CivilAIWorkspace-pembaru"
+NAMA_EXE = "Civil AI Workspace.exe"
+NAMA_LAMA = "LaporanPengawasan.exe"
+TANPA_JENDELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _baca(nama):
@@ -57,8 +64,8 @@ def build_sendiri():
 
 def _url(tag, nama):
     if tag == "latest":
-        return f"https://github.com/{REPO_RILIS}/releases/latest/download/{nama}"
-    return f"https://github.com/{REPO_RILIS}/releases/download/{tag}/{nama}"
+        return f"https://github.com/{REPO_RILIS}/releases/latest/download/{urllib.parse.quote(nama)}"
+    return f"https://github.com/{REPO_RILIS}/releases/download/{tag}/{urllib.parse.quote(nama)}"
 
 
 def _ambil_json(url, batas=15):
@@ -98,8 +105,8 @@ def bisa_dipasang():
 
 def unduh(info, progres=None, berhenti=lambda: False):
     """Unduh exe baru ke <exe>.baru, cek ukuran & sha256. Kembalikan path file baru."""
-    tujuan = (sys.executable if FROZEN else os.path.join(os.path.expanduser("~"), "LaporanPengawasan.exe")) + ".baru"
-    req = urllib.request.Request(_url(info["tag"], "LaporanPengawasan.exe"), headers={"User-Agent": AGEN})
+    tujuan = (sys.executable if FROZEN else os.path.join(os.path.expanduser("~"), NAMA_EXE)) + ".baru"
+    req = urllib.request.Request(_url(info["tag"], NAMA_EXE), headers={"User-Agent": AGEN})
     h = hashlib.sha256()
     total, didapat = int(info.get("ukuran") or 0), 0
     with urllib.request.urlopen(req, timeout=30) as r, open(tujuan, "wb") as f:
@@ -139,26 +146,85 @@ def pasang(baru):
     # exe onefile yang dijalankan dari exe onefile harus mulai bersih (tidak memakai folder sementara induknya)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    try:  # Explorer menyimpan cache ikon per path: segarkan supaya ikon exe baru langsung tampil
-        subprocess.Popen(["ie4uinit.exe", "-show"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except Exception:  # noqa: BLE001
-        pass
+    segarkan_ikon()
     subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True,
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
                      | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
+def segarkan_ikon():
+    """Explorer menyimpan cache ikon per path: segarkan supaya ikon exe baru langsung tampil."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        subprocess.Popen(["ie4uinit.exe", "-show"], creationflags=TANPA_JENDELA)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _perbarui_shortcut(lama, baru):
+    """Arahkan shortcut (.lnk) di Desktop / Start Menu / taskbar yang menunjuk ke exe lama ke exe baru."""
+    ps = r"""
+$lama = $env:CAW_LAMA; $baru = $env:CAW_BARU
+$sh = New-Object -ComObject WScript.Shell
+$dirs = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory'),
+          [Environment]::GetFolderPath('StartMenu'), [Environment]::GetFolderPath('Programs'),
+          "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")
+foreach ($d in $dirs) {
+  if (-not $d -or -not (Test-Path $d)) { continue }
+  Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+      $l = $sh.CreateShortcut($_.FullName)
+      if ($l.TargetPath -ieq $lama) {
+        $l.TargetPath = $baru; $l.IconLocation = "$baru,0"; $l.Save()
+        if ($_.BaseName -ieq 'LaporanPengawasan') { Rename-Item $_.FullName 'Civil AI Workspace.lnk' -ErrorAction SilentlyContinue }
+      }
+    } catch {}
+  }
+}
+"""
+    env = dict(os.environ, CAW_LAMA=lama, CAW_BARU=baru)
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                         env=env, creationflags=TANPA_JENDELA)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def pindah_nama():
+    """Exe bernama lama (LaporanPengawasan.exe, hasil update dari build <= 28) mengganti namanya sendiri
+    jadi "Civil AI Workspace.exe". Kembalikan path baru bila diganti, selain itu None."""
+    if not bisa_dipasang():
+        return None
+    exe = sys.executable
+    if os.path.basename(exe).lower() != NAMA_LAMA.lower():
+        return None
+    baru = os.path.join(os.path.dirname(exe), NAMA_EXE)
+    try:
+        if os.path.exists(baru):
+            os.remove(baru)  # sisa salinan lama dengan nama baru
+        os.replace(exe, baru)  # exe yang sedang jalan boleh diganti nama di Windows
+    except OSError:
+        return None  # mis. folder tanpa izin tulis: tetap jalan dengan nama lama
+    sys.executable = baru
+    _perbarui_shortcut(exe, baru)
+    segarkan_ikon()
+    return baru
+
+
 def bersihkan_sisa():
-    """Hapus <exe>.lama / <exe>.baru sisa pembaruan. Aman dipanggil tiap start."""
+    """Hapus <exe>.lama / <exe>.baru sisa pembaruan (nama baru maupun lama). Aman dipanggil tiap start."""
     if not FROZEN:
         return
-    for akhiran in (".lama", ".baru"):
-        p = sys.executable + akhiran
-        try:
-            if os.path.exists(p):
-                os.remove(p)
-        except OSError:
-            pass  # exe lama mungkin belum selesai keluar; dicoba lagi saat start berikutnya
+    folder = os.path.dirname(sys.executable)
+    for nama in {os.path.basename(sys.executable), NAMA_EXE, NAMA_LAMA}:
+        for akhiran in (".lama", ".baru"):
+            p = os.path.join(folder, nama + akhiran)
+            try:
+                if os.path.exists(p):
+                    os.remove(p)
+            except OSError:
+                pass  # exe lama mungkin belum selesai keluar; dicoba lagi saat start berikutnya
 
 
 def main():
