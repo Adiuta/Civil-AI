@@ -216,7 +216,8 @@ class KantorExcel:
     def tulis(self, sh, r, c, v):
         cell = self._sh(sh).Cells(r, c)
         if v is None:
-            cell.ClearContents()
+            # sel gabungan (merge): Excel menolak ClearContents pada satu sel di dalamnya
+            (cell.MergeArea if cell.MergeCells else cell).ClearContents()
         elif isinstance(v, str) and v.startswith("="):
             cell.Formula = v
         elif isinstance(v, (dt.datetime, dt.date)):
@@ -256,10 +257,21 @@ class KantorExcel:
     def tulis_baris(self, sh, r, c1, nilai):
         """Tulis nilai/rumus berurutan mulai kolom c1 (None = kosongkan)."""
         rng = self._sh(sh).Range(self._sh(sh).Cells(r, c1), self._sh(sh).Cells(r, c1 + len(nilai) - 1))
-        rng.Formula = [["" if v is None else (v if isinstance(v, str) else v) for v in nilai]]
+        rng.Formula = [["" if v is None else _serial(v) if isinstance(v, (dt.datetime, dt.date)) else v
+                        for v in nilai]]  # tanggal sebagai serial: tanpa geser zona waktu pywin32
 
     def kosongkan(self, sh, r1, c1, r2, c2):
-        self._sh(sh).Range(self._sh(sh).Cells(r1, c1), self._sh(sh).Cells(r2, c2)).ClearContents()
+        ws = self._sh(sh)
+        rng = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2))
+        try:
+            rng.ClearContents()
+        except Exception:  # blok memotong sel gabungan: kosongkan per sel (area gabungan utuh, sekali saja)
+            for cell in rng.Cells:
+                if cell.MergeCells:
+                    if cell.Address == cell.MergeArea.Cells(1, 1).Address:
+                        cell.MergeArea.ClearContents()
+                elif cell.Formula not in ("", None):
+                    cell.ClearContents()
 
     def rumus(self, sh, r, c):
         return self._sh(sh).Cells(r, c).Formula
