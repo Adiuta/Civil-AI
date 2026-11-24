@@ -4,7 +4,7 @@
 Pembaruan otomatis "Civil AI Workspace.exe" dari repo rilis publik (kode sumber tetap private).
 
 Workflow build mengunggah ke rilis https://github.com/<REPO_RILIS>/releases/tag/laporan-pengawasan-v<VERSI>:
-    Civil AI Workspace.exe
+    Civil.AI.Workspace.exe  ("Civil AI Workspace.exe"; GitHub mengganti spasi nama aset dengan titik)
     LaporanPengawasan.exe   (salinan identik, untuk exe build <= 28 yang masih mengunduh nama lama)
     versi.json   {"versi": "2-beta", "build": 17, "sha": "...", "sha256": "...", "ukuran": 123, "waktu": "...",
                   "catatan": "..."}
@@ -36,6 +36,7 @@ else:
 AGEN = "CivilAIWorkspace-pembaru"
 NAMA_EXE = "Civil AI Workspace.exe"
 NAMA_LAMA = "LaporanPengawasan.exe"
+ASET_EXE = "Civil.AI.Workspace.exe"  # GitHub mengganti spasi di nama aset rilis dengan titik
 TANPA_JENDELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -106,7 +107,7 @@ def bisa_dipasang():
 def unduh(info, progres=None, berhenti=lambda: False):
     """Unduh exe baru ke <exe>.baru, cek ukuran & sha256. Kembalikan path file baru."""
     tujuan = (sys.executable if FROZEN else os.path.join(os.path.expanduser("~"), NAMA_EXE)) + ".baru"
-    req = urllib.request.Request(_url(info["tag"], NAMA_EXE), headers={"User-Agent": AGEN})
+    req = urllib.request.Request(_url(info["tag"], ASET_EXE), headers={"User-Agent": AGEN})
     h = hashlib.sha256()
     total, didapat = int(info.get("ukuran") or 0), 0
     with urllib.request.urlopen(req, timeout=30) as r, open(tujuan, "wb") as f:
@@ -177,7 +178,7 @@ foreach ($d in $dirs) {
       $l = $sh.CreateShortcut($_.FullName)
       if ($l.TargetPath -ieq $lama) {
         $l.TargetPath = $baru; $l.IconLocation = "$baru,0"; $l.Save()
-        if ($_.BaseName -ieq 'LaporanPengawasan') { Rename-Item $_.FullName 'Civil AI Workspace.lnk' -ErrorAction SilentlyContinue }
+        if ($_.BaseName -ieq 'LaporanPengawasan' -or $_.BaseName -ieq 'Civil.AI.Workspace') { Rename-Item $_.FullName 'Civil AI Workspace.lnk' -ErrorAction SilentlyContinue }
       }
     } catch {}
   }
@@ -192,12 +193,12 @@ foreach ($d in $dirs) {
 
 
 def pindah_nama():
-    """Exe bernama lama (LaporanPengawasan.exe, hasil update dari build <= 28) mengganti namanya sendiri
-    jadi "Civil AI Workspace.exe". Kembalikan path baru bila diganti, selain itu None."""
+    """Exe bernama lama (LaporanPengawasan.exe, hasil update dari build <= 28) atau nama unduhan rilis
+    (Civil.AI.Workspace.exe) mengganti namanya sendiri jadi "Civil AI Workspace.exe". Kembalikan path baru bila diganti, selain itu None."""
     if not bisa_dipasang():
         return None
     exe = sys.executable
-    if os.path.basename(exe).lower() != NAMA_LAMA.lower():
+    if os.path.basename(exe).lower() not in (NAMA_LAMA.lower(), ASET_EXE.lower()):
         return None
     baru = os.path.join(os.path.dirname(exe), NAMA_EXE)
     try:
@@ -217,7 +218,7 @@ def bersihkan_sisa():
     if not FROZEN:
         return
     folder = os.path.dirname(sys.executable)
-    for nama in {os.path.basename(sys.executable), NAMA_EXE, NAMA_LAMA}:
+    for nama in {os.path.basename(sys.executable), NAMA_EXE, NAMA_LAMA, ASET_EXE}:
         for akhiran in (".lama", ".baru"):
             p = os.path.join(folder, nama + akhiran)
             try:

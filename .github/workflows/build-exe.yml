@@ -118,7 +118,7 @@ jobs:
             skills/laporan-pengawasan/dist/versi.json
           body: |
             Aplikasi Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows (satu file, tanpa perlu install Python).
-            Download "Civil AI Workspace.exe" lalu klik dua kali (LaporanPengawasan.exe = salinan untuk pembaruan dari versi lama).
+            Download Civil.AI.Workspace.exe lalu klik dua kali (saat pertama dibuka namanya otomatis menjadi "Civil AI Workspace.exe"). LaporanPengawasan.exe = salinan untuk pembaruan dari versi lama.
             Laporan Excel/Word/PDF butuh Microsoft Excel & Word terpasang. PPT jalan tanpa Office.
             Narasi AI lokal butuh Ollama (opsional).
             Rollback: download exe dari rilis versi sebelumnya (lihat CHANGELOG.md). Data & pengaturan tetap aman.
@@ -142,7 +142,7 @@ jobs:
             skills/laporan-pengawasan/dist/LaporanPengawasan.exe
             skills/laporan-pengawasan/dist/versi.json
           body: |
-            Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows. Download "Civil AI Workspace.exe" lalu klik dua kali (LaporanPengawasan.exe = salinan untuk pembaruan dari versi lama).
+            Laporan Pengawasan v${{ steps.versi.outputs.versi }} untuk Windows. Download Civil.AI.Workspace.exe lalu klik dua kali (saat pertama dibuka namanya otomatis menjadi "Civil AI Workspace.exe"). LaporanPengawasan.exe = salinan untuk pembaruan dari versi lama.
             Versi ini memperbarui dirinya sendiri: tombol "Update tersedia" muncul di aplikasi saat ada build baru.
 
       - name: Peringatan rilis publik dilewati

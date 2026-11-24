@@ -1,7 +1,7 @@
 # Catatan versi — Laporan Pengawasan
 
 Nomor versi ada di file `VERSION`. Tiap versi punya rilis di halaman **Releases** GitHub
-(`laporan-pengawasan-v<VERSION>`) berisi `Civil AI Workspace.exe` (plus salinan `LaporanPengawasan.exe` untuk pembaruan dari build ≤ 28).
+(`laporan-pengawasan-v<VERSION>`) berisi `Civil AI Workspace.exe` (di halaman rilis bernama `Civil.AI.Workspace.exe` karena GitHub mengganti spasi dengan titik; plus salinan `LaporanPengawasan.exe` untuk pembaruan dari build ≤ 28).
 
 - Versi final (mis. `1`, `2`) **dikunci**: kalau tag-nya sudah ada, workflow tidak menimpanya.
 - Versi beta (mis. `2-beta`) diperbarui setiap push, untuk dicoba sebelum dijadikan final.
@@ -31,7 +31,7 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 ### Nama exe: `Civil AI Workspace.exe`
 - Build menghasilkan `Civil AI Workspace.exe`; rilis tetap memuat salinan `LaporanPengawasan.exe` (sha256 sama)
   supaya exe lama (build ≤ 28) tetap bisa update.
-- Exe yang masih bernama lama mengganti namanya sendiri saat dibuka, memperbarui shortcut Desktop/Start Menu/taskbar
+- Exe bernama lama atau `Civil.AI.Workspace.exe` (nama unduhan) mengganti namanya sendiri saat dibuka, memperbarui shortcut Desktop/Start Menu/taskbar
   yang menunjuk ke nama lama, lalu menyegarkan cache ikon Windows (`ie4uinit.exe -show`) — tidak perlu langkah manual.
 
 ### Tampilan baru (CustomTkinter) & exe mandiri teruji
