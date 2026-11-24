@@ -42,8 +42,8 @@ args = [
     "--exclude-module", "matplotlib",
     "--exclude-module", "numpy",
 ]
-if os.path.exists(os.path.join(AKAR, "BUILD")):  # info build (ditulis workflow) untuk pembaruan otomatis
-    args += data("BUILD")
+if os.path.exists(os.path.join(AKAR, "INFO_BUILD.json")):  # info build (ditulis workflow) untuk pembaruan otomatis
+    args += data("INFO_BUILD.json")
 if sys.platform.startswith("win"):
     args += ["--hidden-import", "win32com.client", "--hidden-import", "pythoncom", "--hidden-import", "pywintypes"]
     ikon = os.path.join(AKAR, "src", "ikon.ico")

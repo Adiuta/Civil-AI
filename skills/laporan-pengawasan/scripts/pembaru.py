@@ -7,7 +7,7 @@ Workflow build mengunggah ke rilis https://github.com/<REPO_RILIS>/releases/tag/
     LaporanPengawasan.exe
     versi.json   {"versi": "2-beta", "build": 17, "sha": "...", "sha256": "...", "ukuran": 123, "waktu": "...",
                   "catatan": "..."}
-Exe membawa file BUILD (json yang sama, tanpa sha256) sehingga tahu nomor build-nya sendiri.
+Exe membawa file INFO_BUILD.json (json yang sama, tanpa sha256) sehingga tahu nomor build-nya sendiri.
 
 Alur pasang (Windows, .exe):
     unduh ke <exe>.baru -> cek ukuran & sha256 -> ganti nama exe yang sedang jalan jadi <exe>.lama
@@ -47,7 +47,7 @@ def versi():
 def build_sendiri():
     """Info build yang dibawa exe; kode sumber (bukan exe) = build 0."""
     try:
-        d = json.loads(_baca("BUILD") or "{}")
+        d = json.loads(_baca("INFO_BUILD.json") or "{}")
     except ValueError:
         d = {}
     d.setdefault("versi", versi())

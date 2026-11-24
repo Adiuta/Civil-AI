@@ -39,8 +39,8 @@ jobs:
           $catatan = (git log -1 --pretty=%s).Trim()
           @{ versi = (Get-Content VERSION -Raw).Trim(); build = ${{ github.run_number }}; sha = "${{ github.sha }}";
              waktu = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'"); catatan = $catatan } |
-            ConvertTo-Json | Set-Content -Encoding utf8NoBOM BUILD
-          Get-Content BUILD
+            ConvertTo-Json | Set-Content -Encoding utf8NoBOM INFO_BUILD.json
+          Get-Content INFO_BUILD.json
 
       - name: Build exe
         run: python build_exe.py
@@ -73,7 +73,7 @@ jobs:
       - name: Tulis versi.json (dibaca exe saat cek update)
         shell: pwsh
         run: |
-          $b = Get-Content BUILD -Raw | ConvertFrom-Json
+          $b = Get-Content INFO_BUILD.json -Raw | ConvertFrom-Json
           $exe = Get-Item "dist\LaporanPengawasan.exe"
           $b | Add-Member sha256 (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           $b | Add-Member ukuran $exe.Length
