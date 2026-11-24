@@ -84,6 +84,8 @@ def cek():
         except Exception as e:  # noqa: BLE001  (rilis untuk tag ini belum ada, dsb.)
             galat = e
     if not calon:
+        if getattr(galat, "code", None) == 404:
+            raise RuntimeError(f"belum ada rilis di server update (github.com/{REPO_RILIS}/releases)")
         raise RuntimeError(f"tidak bisa menghubungi server rilis: {galat}")
     terbaru = max(calon, key=lambda d: d["build"])
     return terbaru if terbaru["build"] > sendiri["build"] else None
