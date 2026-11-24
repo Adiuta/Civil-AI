@@ -311,21 +311,7 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
                 if lb == "PEKERJAAN":
                     k.tulis(sh_rab, rr + 1, 6, None)
         # 5. Database
-        for key, rr in P["db"].items():
-            v = data.get(key)
-            if key == "tglspmk" and not v:
-                continue  # tetap rumus =+C7
-            if key in ("tglspk", "tglspmk") and isinstance(v, str) and v:
-                v = _tgl(v) or v
-            if key in ("nilaispk", "waktu") and isinstance(v, str) and v.strip():
-                try:
-                    v = float(v.replace(".", "").replace(",", ".")) if key == "nilaispk" else v.strip()
-                except ValueError:
-                    pass
-            k.tulis("Database", rr, 3, v if v not in (None, "") else None)
-        for rr, key in zip(P["db_opd"], ("opd1", "opd2", "opd3")):
-            if data.get(key):
-                k.tulis("Database", rr, 2, data[key])
+        isi_database(k, P, data)
         tahap("Database")
         if "backup0" in bagian and not rab.get("backup"):
             _backup_sederhana(k, baris, a0)
@@ -355,6 +341,25 @@ def _tgl(s):
     import buat_laporan as bl
     t = bl.parse_tgl(s)
     return dt.datetime(t.year, t.month, t.day) if t else None
+
+
+def isi_database(k, P, data):
+    """Tulis data kontrak (form) ke sheet Database template."""
+    for key, rr in P["db"].items():
+        v = data.get(key)
+        if key == "tglspmk" and not v:
+            continue  # tetap rumus =+C7
+        if key in ("tglspk", "tglspmk") and isinstance(v, str) and v:
+            v = _tgl(v) or v
+        if key in ("nilaispk", "waktu") and isinstance(v, str) and v.strip():
+            try:
+                v = float(v.replace(".", "").replace(",", ".")) if key == "nilaispk" else v.strip()
+            except ValueError:
+                pass
+        k.tulis("Database", rr, 3, v if v not in (None, "") else None)
+    for rr, key in zip(P["db_opd"], ("opd1", "opd2", "opd3")):
+        if data.get(key):
+            k.tulis("Database", rr, 2, data[key])
 
 
 def _backup_sederhana(k, baris, a0):

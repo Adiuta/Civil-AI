@@ -21,6 +21,14 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Buat Kurva S (`scripts/kurva_s.py`, `scripts/jadwal.py`)
+- Tombol **Buat Kurva S** aktif: pilih file berisi MC-0 → Scan → pilih sheet MC-0 (MC O disarankan otomatis) → tgl SPMK & waktu terisi dari sheet Database (bisa diubah) → **jadwal otomatis** → koreksi di tabel app (mulai minggu & durasi, bisa banyak baris sekaligus) dengan pratinjau kurva S → Generate.
+- Minggu = minggu kalender **Senin–Minggu** (minggu I dari tgl SPMK s/d hari Minggu pertama, minggu terakhir s/d akhir kontrak), sama dengan laporan mingguan/harian.
+- Jadwal otomatis meniru kurva S Bebandem: tahap kerja dikenali dari nama item (persiapan, bongkar, tanah, pondasi, struktur, dinding, rangka atap, penutup atap, kusen, plafon, plester, lantai, instalasi, cat, akhir); persiapan di minggu 1 (SMKK 2 minggu); tiap bangunan (grup RAB) urut tahap, bangunan berikutnya mulai beberapa minggu kemudian; jendela tiap tahap bersambung tanpa minggu kosong.
+- Sheet **TS** dari template: baris mengikuti MC-0, kolom minggu disisip/dihapus sesuai jumlah minggu (rumus rencana/kumulatif, grafik kurva S & batang masa pemeliharaan ikut menyesuaikan), teks SPK / akhir SPK / masa pemeliharaan dari data, kolom NILAI (dulu #REF!) diisi, bobot total tepat 100. Bobot per minggu = angka biasa (bisa diedit di Excel). Kop & tanda tangan dibekukan jadi nilai sehingga TS bisa disimpan sebagai file baru atau ditambahkan ke file MC-0.
+- Baca MC-0: judul KONTRAK / MC.O / PERHITUNGAN TAMBAH KURANG / JMLH dikenali; volume & jumlah diambil dari kelompok MC.O (bukan kontrak).
+- Perbaikan: baris "II.1 Pekerjaan …" kini sub-grup (dulu terbaca grup karena diawali kata PEKERJAAN); "Tambahkan ke file yang sama" lewat LibreOffice kini membawa pengaturan halaman (kertas, muat 1 halaman); objek template tidak lagi tergandakan saat baris pola disalin; error unduhan di jendela Update kini tampil dengan benar.
+
 ### Scan RAB: lampiran BA klarifikasi/negosiasi (beberapa kelompok harga)
 - Sheet dengan beberapa kelompok harga berdampingan (mis. **HPS | PENAWARAN TERKOREKSI | HASIL NEGOSIASI**, masing-masing H.Satuan / Total sblm pajak / Pajak / Jml harga) kini terbaca. Nama kelompok diambil dari judul gabungan di atasnya.
 - Jendela pilih sheet menampilkan **Kolom harga yang dipakai** + total tiap kelompok (bawaan: paling kanan = hasil akhir). Yang dipakai: harga satuan & jumlah **sebelum pajak**; tarif PPN dibaca dari judul kolom Pajak (0,11 / 11,00).

@@ -1,0 +1,296 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Jadwal pelaksanaan (time schedule) & kurva S rencana dari MC-0.
+
+- minggu_kalender(): minggu Senin–Minggu kalender. Minggu I = tgl mulai (SPMK) s/d hari Minggu pertama
+  (bisa < 7 hari), minggu terakhir s/d akhir kontrak (tgl mulai + waktu - 1).
+- tahap(): tahap kerja item dari namanya (persiapan, bongkar, tanah, pondasi, struktur, dinding, rangka atap,
+  penutup atap, kusen, plafon, plester, lantai, instalasi, cat, akhir).
+- susun(): jadwal otomatis meniru pola kurva S buatan pengawas (laporan Bebandem):
+    * persiapan di minggu 1 (SMKK/K3 2 minggu), pembersihan akhir di minggu terakhir;
+    * tiap bangunan (grup RAB) dikerjakan urut tahap, bangunan berikutnya mulai beberapa minggu kemudian
+      (tumpang-tindih) dan semuanya selesai di akhir kontrak;
+    * rentang bangunan dibagi ke tahap-tahapnya (bersambung, tanpa minggu kosong), panjang jendela tahap
+      sebanding campuran bobot & jumlah item; item kecil 1 minggu disebar di jendelanya, item dominan
+      (>= 50 % bobot tahapnya) mengisi seluruh jendela.
+- bagi(): bobot item dibagi rata ke minggu-minggunya (3 desimal, sisa pembulatan ke minggu terakhir).
+
+CLI:  python jadwal.py MC0.xlsx [--sheet "MC O"] [--mulai 2026-06-05 --waktu 90]
+"""
+import datetime as dt
+import math
+import re
+
+ROMAWI = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV",
+          "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII",
+          "XXIX", "XXX"]
+
+# urutan pelaksanaan (indeks = urutan di lapangan)
+TAHAP = ("persiapan", "bongkar", "tanah", "pondasi", "struktur", "dinding", "rangka atap", "penutup atap",
+         "kusen", "plafon", "plester", "lantai", "instalasi", "cat", "akhir")
+
+# urutan PENCOCOKAN (yang lebih khusus dulu): mis. "Pengecatan Kolom" = cat, bukan struktur
+_POLA = (
+    ("akhir", r"PEMBERSIHAN AKHIR|DEMOBILISASI|SERAH TERIMA|AS ?BUILT"),
+    ("persiapan", r"PERSIAPAN|PAPAN NAMA|DIREKSI ?KEET|MOBILISASI|BOUWPLANK|PENGUKURAN|SMKK|\bK3\b|P3K|\bAPD\b|"
+                  r"RAMBU|ROMPI|HELM|SEPATU|PAGAR SEMENTARA|AIR KERJA|LISTRIK KERJA|DOKUMENTASI|ADMINISTRASI|"
+                  r"ASURANSI|GUDANG|LOS KERJA|PEMBERSIHAN LOKASI|PEMBERSIHAN LAHAN"),
+    ("bongkar", r"BONGKAR|PEMBONGKARAN|STRIPPING|BOBOK"),
+    ("cat", r"\bCAT\b|PENGECATAN|PELITUR|POLITUR|COATING|\bMENI\b|VERNIS|WATER ?PROOF|PLAMIR|NO ?DROP"),
+    ("plester", r"PLESTER|ACIAN|BENANGAN|SPONENGAN"),
+    ("instalasi", r"INSTALASI|LISTRIK|LAMPU|STOP ?KONTAK|SAKLAR|\bPIPA|AIR BERSIH|AIR KOTOR|SANITAIR|KLOSET|"
+                  r"CLOSET|WASTAFEL|\bKRAN|SEPTIC|SEPTIK|RESAPAN|\bMCB|PANEL|KABEL|\bTITIK|FLOOR ?DRAIN|SHOWER|"
+                  r"PENANGKAL PETIR|TANDON"),
+    ("kusen", r"KUSEN|PINTU|JENDELA|VENTILASI|BOUVENLICHT|BOVENLIGHT|\bKACA|ENGSEL|KUNCI|GRENDEL|\bJARO|"
+              r"DAUN|HANDLE|TERALIS|RAILING|\bKAWAT"),
+    ("plafon", r"PLAFON|PLAFOND|PLAPON|LIST PROFIL|LIS PROFIL|HOLLOW|GYPSUM|GIPSUM"),
+    ("lantai", r"KERAMIK|GRANIT|RABATAN|PAVING|PLINT|TEGEL|LANTAI|CONBLOCK|ROLLAG"),
+    ("penutup atap", r"GENTENG|GENTENG|SPANDEK|SPANDEX|\bSENG\b|BUBUNGAN|TALANG|LISTPLANK|LISPLANK|LIST PLANK|"
+                     r"MURDA|CELEDU|PENUTUP ATAP|ATAP SENG|ATAP GENTENG|ATAP SPANDEK|ONDULINE|ASBES|POLYCARBONATE|"
+                     r"\bALANG|LISTPLANG"),
+    ("rangka atap", r"KUDA|RANGKA ATAP|\bKAP\b|BAJA RINGAN|GORDING|USUK|\bRENG\b|\bNOK\b|JURAI|RANGKA"),
+    ("tanah", r"GALIAN|URUGAN|URUG|TIMBUNAN|PEMADATAN|LANTAI KERJA|\bTANAH"),
+    ("pondasi", r"PONDASI|FONDASI|FOOT ?PLAT|SLOOF|SLOF|PANCANG|BORE ?PILE|STROUS|BATU KALI|AANSTAMPING"),
+    ("struktur", r"KOLOM|BALOK|\bRING\b|RINGBALK|\bPLAT\b|PLAT LANTAI|BETON|BEKISTING|PEMBESIAN|\bBESI\b|"
+                 r"\bCOR\b|TANGGA|\bDAK\b|STRUKTUR|\bFC\b|K-?\d{3}"),
+    ("dinding", r"PASANGAN|\bBATA\b|BATAKO|HEBEL|DINDING|BATU CANDI|\bPARAS|KARANG|SIMBAR|ORNAMEN|PAGAR|"
+                r"TEMBOK|ROSTER|ANGKUR"),
+)
+_RE = [(t, re.compile(p)) for t, p in _POLA]
+
+
+def tahap(nama, cadangan=None):
+    """Tahap kerja dari nama item (atau nama induk/sub-grup bila item tidak dikenali)."""
+    t = " ".join(str(nama or "").upper().split())
+    for k, rx in _RE:
+        if rx.search(t):
+            return k
+    return cadangan
+
+
+# ----------------------------------------------------------------- kalender
+def ke_tanggal(v):
+    """Terima date/datetime/serial Excel/teks 'dd/mm/yyyy', 'yyyy-mm-dd', '5 Juni 2026'."""
+    if v in (None, ""):
+        return None
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, dt.date):
+        return v
+    if isinstance(v, (int, float)):
+        return (dt.datetime(1899, 12, 30) + dt.timedelta(days=float(v))).date() if v > 1000 else None
+    t = str(v).strip()
+    for f in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%y"):
+        try:
+            return dt.datetime.strptime(t, f).date()
+        except ValueError:
+            pass
+    bulan = {"JAN": 1, "FEB": 2, "PEB": 2, "MAR": 3, "APR": 4, "MEI": 5, "MAY": 5, "JUN": 6, "JUL": 7, "AGU": 8,
+             "AGS": 8, "AUG": 8, "SEP": 9, "OKT": 10, "OCT": 10, "NOP": 11, "NOV": 11, "DES": 12, "DEC": 12}
+    m = re.match(r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})", t)
+    if m and m.group(2)[:3].upper() in bulan:
+        return dt.date(int(m.group(3)), bulan[m.group(2)[:3].upper()], int(m.group(1)))
+    return None
+
+
+def minggu_kalender(mulai, hari):
+    """[(no, tgl_awal, tgl_akhir)] minggu Senin–Minggu dari tgl mulai selama `hari` hari kalender."""
+    mulai = ke_tanggal(mulai)
+    hari = int(hari)
+    if not mulai or hari <= 0:
+        return []
+    akhir = mulai + dt.timedelta(days=hari - 1)
+    hasil, a = [], mulai
+    while a <= akhir:
+        b = min(a + dt.timedelta(days=6 - a.weekday()), akhir)  # sampai hari Minggu
+        hasil.append((len(hasil) + 1, a, b))
+        a = b + dt.timedelta(days=1)
+    return hasil
+
+
+# ----------------------------------------------------------------- baris jadwal dari MC-0 / RAB
+def baris_dari_rab(rab):
+    """Baris time schedule dari hasil baca_rab.baca() sheet MC-0/RAB:
+    [{jenis, no, uraian, sat, vol, jumlah, bobot, grup, tahap}] (grup = indeks bangunan, 0 = persiapan/umum)."""
+    hasil, g, sg, n_item = [], 0, 0, 0
+    grup_nama, konteks = "", None
+    for b in rab["baris"]:
+        j = b["jenis"]
+        if j == "grup":
+            g += 1
+            sg, n_item, konteks = 0, 0, tahap(b["uraian"])
+            grup_nama = b["uraian"]
+            hasil.append({"jenis": "grup", "no": ROMAWI[g] if g < len(ROMAWI) else str(g), "uraian": b["uraian"],
+                          "grup": g})
+        elif j == "subgrup":
+            sg += 1
+            n_item = 0
+            konteks = tahap(b["uraian"], tahap(grup_nama))
+            hasil.append({"jenis": "subgrup", "no": f"{ROMAWI[g] if g else ''}.{sg}", "uraian": b["uraian"],
+                          "grup": g})
+        elif j == "induk":
+            n_item += 1
+            konteks = tahap(b["uraian"], konteks)
+            hasil.append({"jenis": "induk", "no": str(n_item), "uraian": b["uraian"], "grup": g,
+                          "tahap": konteks})
+        elif j in ("item", "subitem"):
+            if j == "item":
+                n_item += 1
+            t = tahap(b["uraian"], konteks)
+            hasil.append({"jenis": j, "no": str(n_item) if j == "item" else "-", "uraian": b["uraian"],
+                          "sat": b.get("sat"), "vol": b.get("vol"), "harga": b.get("harga"),
+                          "jumlah": b.get("jumlah") if b.get("jumlah") is not None else
+                          (b.get("vol") or 0) * (b.get("harga") or 0), "grup": g, "tahap": t})
+            if j == "item":
+                konteks = t if t else konteks
+    total = sum(x["jumlah"] or 0 for x in hasil if x["jenis"] in ("item", "subitem"))
+    items = [x for x in hasil if x["jenis"] in ("item", "subitem")]
+    for x in items:
+        x["bobot"] = round((x["jumlah"] or 0) / total * 100, 3) if total else 0.0
+        x["tahap"] = x.get("tahap") or "struktur"
+    if items and total:  # sisa pembulatan ke item terbesar supaya total bobot tepat 100
+        besar = max(items, key=lambda x: x["bobot"])
+        besar["bobot"] = round(besar["bobot"] + 100 - sum(x["bobot"] for x in items), 3)
+    # grup persiapan (mis. "PEKERJAAN PERSIAPAN") bukan bangunan
+    for x in hasil:
+        if x["jenis"] == "grup" and tahap(x["uraian"]) == "persiapan":
+            for y in hasil:
+                if y.get("grup") == x["grup"] and y["jenis"] in ("item", "subitem"):
+                    y["tahap"] = "persiapan" if y["tahap"] not in ("akhir",) else y["tahap"]
+    return hasil
+
+
+def durasi(bobot, n_minggu):
+    d = 1 if bobot < 12 else 2 if bobot < 24 else 3
+    return max(1, min(d, n_minggu))
+
+
+def susun(baris, n_minggu):
+    """Isi 'mulai' (minggu ke-, 1-based) & 'durasi' tiap item secara otomatis. Mengubah `baris` di tempat."""
+    items = [x for x in baris if x["jenis"] in ("item", "subitem") and (x.get("bobot") or 0) > 0]
+    N = max(1, n_minggu)
+    awal_kerja = 2 if N >= 4 else 1
+    # bangunan = grup yang punya item non-persiapan
+    bangunan = []
+    for x in items:
+        if x["tahap"] not in ("persiapan", "akhir") and x["grup"] not in bangunan:
+            bangunan.append(x["grup"])
+    G = max(1, len(bangunan))
+    rentang = N - awal_kerja + 1
+    jeda = int(rentang * 0.4 / (G - 1)) if G > 1 else 0
+    for x in items:
+        if x["tahap"] == "persiapan":
+            x["mulai"], x["durasi"] = 1, (min(2, N) if re.search(r"SMKK|\bK3\b|KESELAMATAN", x["uraian"].upper())
+                                          else 1)
+        elif x["tahap"] == "akhir":
+            x["mulai"], x["durasi"] = N, 1
+    for i, g in enumerate(bangunan):
+        mulai_g = min(awal_kerja + i * jeda, N)
+        L = N - mulai_g + 1
+        isi = [x for x in items if x["grup"] == g and x["tahap"] not in ("persiapan", "akhir")]
+        # jendela tiap tahap: bersambung tanpa celah, panjang ~ campuran bobot & jumlah item
+        ada = [t for t in TAHAP if any(x["tahap"] == t for x in isi)]
+        T = sum(x["bobot"] for x in isi) or 1
+        n = len(isi) or 1
+        berat = {t: 0.5 * sum(x["bobot"] for x in isi if x["tahap"] == t) / T +
+                 0.5 * sum(1 for x in isi if x["tahap"] == t) / n for t in ada}
+        kum = 0.0
+        for t in ada:
+            a0 = int(kum * L)
+            kum += berat[t]
+            a1 = max(a0, math.ceil(kum * L - 1e-9) - 1)
+            ws, Ls = mulai_g + a0, a1 - a0 + 1
+            anggota = [x for x in isi if x["tahap"] == t]
+            for j, x in enumerate(anggota):
+                d = min(durasi(x["bobot"], Ls), Ls)
+                if x["bobot"] >= 0.5 * sum(y["bobot"] for y in anggota):
+                    d = Ls  # item dominan di tahapnya mengisi seluruh jendela tahap
+                m = ws + (j * Ls) // len(anggota)
+                x["mulai"], x["durasi"] = max(ws, min(m, ws + Ls - d)), d
+    for x in items:  # jaga-jaga (mis. tanpa bangunan)
+        x.setdefault("mulai", 1)
+        x.setdefault("durasi", 1)
+    return baris
+
+
+def bagi(bobot, mulai, d, n_minggu):
+    """{minggu: bobot} dibagi rata, 3 desimal, sisa pembulatan ke minggu terakhir."""
+    mulai = max(1, min(int(mulai), n_minggu))
+    d = max(1, min(int(d), n_minggu - mulai + 1))
+    per = math.floor(bobot / d * 1000) / 1000
+    hasil = {mulai + i: per for i in range(d)}
+    hasil[mulai + d - 1] = round(bobot - per * (d - 1), 3)
+    return hasil
+
+
+def rencana(baris, n_minggu):
+    """(per_minggu, kumulatif) dalam % dari jadwal baris."""
+    per = [0.0] * n_minggu
+    for x in baris:
+        if x["jenis"] in ("item", "subitem") and x.get("bobot") and x.get("mulai"):
+            for w, v in bagi(x["bobot"], x["mulai"], x["durasi"], n_minggu).items():
+                per[w - 1] += v
+    kum, s = [], 0.0
+    for v in per:
+        s += v
+        kum.append(round(s, 3))
+    return [round(v, 3) for v in per], kum
+
+
+# ----------------------------------------------------------------- data kontrak dari sheet Database
+def data_database(path):
+    """Data kontrak dari sheet 'Database' (format template laporan fisik) di file yang sama, bila ada."""
+    import openpyxl
+    try:
+        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    except Exception:  # noqa: BLE001
+        return {}
+    nama = next((n for n in wb.sheetnames if n.strip().upper() == "DATABASE"), None)
+    if not nama:
+        return {}
+    import laporan_lengkap as ll
+    label = {lb: key for lb, key in ll.DB_LABEL}
+    data, sebelum = {}, None
+    for row in wb[nama].iter_rows(min_row=1, max_row=44, max_col=3, values_only=True):
+        lb = " ".join(str(row[1] or "").split()).upper()
+        v = row[2]
+        key = label.get(lb)
+        if lb == "DIREKTUR":
+            key = "dirkontraktor" if sebelum == "kontraktor" else "dirkonsultan"
+        if key in ("kontraktor", "konsultan"):
+            sebelum = key
+        if key and key not in data and v not in (None, ""):
+            data[key] = v
+    return data
+
+
+def main():
+    import argparse
+    import baca_rab as br
+    ap = argparse.ArgumentParser(description="Jadwal otomatis (time schedule) dari MC-0")
+    ap.add_argument("mc0")
+    ap.add_argument("--sheet", default="")
+    ap.add_argument("--mulai", default="")
+    ap.add_argument("--waktu", type=int, default=0)
+    a = ap.parse_args()
+    db = data_database(a.mc0)
+    mulai = ke_tanggal(a.mulai) or ke_tanggal(db.get("tglspmk")) or ke_tanggal(db.get("tglspk"))
+    waktu = a.waktu or int(float(db.get("waktu") or 0))
+    mg = minggu_kalender(mulai, waktu)
+    if not mg:
+        raise SystemExit("Tanggal mulai (SPMK) & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
+    rab = br.baca(a.mc0, sheet=a.sheet or None)
+    baris = susun(baris_dari_rab(rab), len(mg))
+    print(f"{len(mg)} minggu: " + ", ".join(f"{n}:{x:%d/%m}-{y:%d/%m}" for n, x, y in mg))
+    for x in baris:
+        if x["jenis"] in ("item", "subitem"):
+            print(f"  {x['no']:>3} {x['uraian'][:44]:44} {x['bobot']:7.3f}  {x['tahap']:12} "
+                  f"mg {x['mulai']}-{x['mulai'] + x['durasi'] - 1}")
+    per, kum = rencana(baris, len(mg))
+    print("rencana  ", per)
+    print("kumulatif", kum)
+
+
+if __name__ == "__main__":
+    main()

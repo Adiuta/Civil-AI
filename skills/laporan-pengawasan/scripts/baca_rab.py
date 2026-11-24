@@ -33,12 +33,13 @@ def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def cari_sheet_rab(wb):
-    """Sheet RAB utama: nama diawali 'RAB' (bukan REKAP/BACKUP), terlihat, punya kepala VOLUME/SAT/HARGA."""
+def cari_sheet_rab(wb, awalan=("RAB",)):
+    """Sheet RAB utama: nama diawali 'RAB' (bukan REKAP/BACKUP), terlihat, punya kepala VOLUME/SAT/HARGA.
+    awalan lain mis. ('MC O', 'MC-0') untuk mencari sheet MC-0."""
     calon = []
     for ws in wb.worksheets:
         nm = ws.title.strip().upper()
-        if not nm.startswith("RAB") or ws.sheet_state != "visible":
+        if not nm.startswith(tuple(a.upper() for a in awalan)) or ws.sheet_state != "visible":
             continue
         kepala = _kepala(ws)
         if kepala:
@@ -58,6 +59,8 @@ KATA_JUDUL = re.compile(r"^(NO\.?|NOMOR|N0|URAIAN|PEKERJAAN|JENIS|ITEM|SAT\.?|SA
                         r"PAJAK|PPN|SBLM|SEBELUM|SESUDAH|STLH|SETELAH|TERMASUK|TMSK|INCL|EXCL|TANPA|HRG|SATUA|"
                         r"HPS|OE|PENAWARAN|TERKOREKSI|KOREKSI|NEGOSIASI|NEGO|KLARIFIKASI|HASIL|KONTRAK|KESEPAKATAN|"
                         r"KUANTITAS|QTY|NILAI|PRICE|UNIT|AMOUNT|DESKRIPSI|DESCRIPTION|"
+                        # MC-0 / MC-100: KONTRAK | MC.O | PERHITUNGAN TAMBAH KURANG, JMLH HARGA
+                        r"MC|MC\.?[O0]|MC\.?100|PERHITUNGAN|TAMBAH|KURANG|JMLH|RENCANA|ADDENDUM|CCO|AKHIR|AWAL|"
                         r"\(|\)|[A-Z]|\d{1,3}([.,]\d+)?%?)$")
 
 
@@ -155,25 +158,30 @@ def _kepala(ws):
         kelompok = []
         for i, ch in enumerate(sorted(harga)):
             batas = sorted(harga)[i + 1] if i + 1 < len(harga) else maks_c + 1
-            jml = [c for c in jumlah if ch < c < batas]
-            pjk = [c for c in pajak if ch < c < batas]
+            nama = next((grup[c] for c in range(ch, -1, -1) if c in grup and
+                         all(c2 not in harga or c2 == ch for c2 in range(c, ch + 1))), "")
+
+            def milik(c):  # kolom di bawah judul kelompok yang sama (bukan kelompok lain di kanannya)
+                return not nama or grup.get(c) in (nama, None)
+            jml = [c for c in jumlah if ch < c < batas and milik(c)]
+            pjk = [c for c in pajak if ch < c < batas and milik(c)]
             # jumlah sebelum pajak: berlabel SBLM/SEBELUM/EXCL/TANPA, atau yang tidak menyebut pajak
             sblm = [c for c in jml if re.search(r"SBLM|SEBELUM|EXCL|TANPA", label[c])] or \
                 [c for c in jml if not re.search(r"PAJAK|PPN|TERMASUK|INCL", label[c])]
             if pjk and len(jml) > 1 and not any(re.search(r"SBLM|SEBELUM|EXCL|TANPA", label[c]) for c in jml):
                 sblm = [c for c in jml if c < pjk[0]] or sblm  # Total | Pajak | Jml: total sebelum kolom pajak
             tarif = next((angka[c] for c in pjk if c in angka), None)
-            nama = next((grup[c] for c in range(ch, -1, -1) if c in grup and
-                         all(c2 not in harga or c2 == ch for c2 in range(c, ch + 1))), "")
-            kelompok.append({"nama": nama or label[ch].title(), "harga": ch, "jumlah": (sblm or jml or [None])[0],
+            # volume milik kelompok (mis. VOLUME di bawah judul 'MC.O'), bila judul kelompok menaunginya
+            vol_g = next((c for c in sorted(label) if nama and grup.get(c) == nama and c < ch and
+                          ("VOLUME" in label[c] or label[c].replace(" ", "") in ("VOL", "VOL."))), None)
+            kelompok.append({"nama": nama or label[ch].title(), "harga": ch, "vol": vol_g,
+                             "jumlah": (sblm or jml or [None])[0],
                              "jumlah_pajak": next((c for c in jml if c not in sblm[:1]), None),
                              "pajak": pjk[0] if pjk else None,
                              "tarif": (tarif / 100 if tarif and tarif > 1 else tarif) or None})
-        pilih = kelompok[-1] if len(kelompok) > 1 else kelompok[0]  # bawaan: paling kanan (hasil akhir)
-        k["harga"] = pilih["harga"]
-        if pilih["jumlah"]:
-            k["jumlah"] = pilih["jumlah"]
+        k["vol_umum"] = k["vol"]
         k["kelompok"] = kelompok
+        pakai_kelompok(k, len(kelompok) - 1)  # bawaan: paling kanan (hasil akhir)
         k["baris"] = bawah
         k["baris_kepala"] = r
         k["label"] = label
@@ -204,6 +212,7 @@ def pakai_kelompok(k, i):
     """Ganti kolom harga/jumlah ke kelompok harga ke-i (mis. HPS / penawaran / negosiasi)."""
     g = k["kelompok"][i]
     k["harga"] = g["harga"]
+    k["vol"] = g.get("vol") or k.get("vol_umum") or k["vol"]
     if g["jumlah"]:
         k["jumlah"] = g["jumlah"]
     else:
@@ -291,12 +300,12 @@ def siapkan_xlsx(path):
     return tujuan
 
 
-def daftar_sheet(path):
+def daftar_sheet(path, awalan=("RAB",)):
     """Semua sheet di file + apakah tabel RAB (kepala VOLUME/SAT/HARGA) terdeteksi, untuk dipilih pengguna.
     Kembalikan (path_xlsx_siap, [ {nama, terlihat, tabel, item, saran} ]); 'saran' = pilihan otomatis."""
     siap = siapkan_xlsx(path)
     wb = openpyxl.load_workbook(siap, data_only=True)
-    otomatis, _ = cari_sheet_rab(wb)
+    otomatis, _ = cari_sheet_rab(wb, awalan)
     hasil = []
     for ws in wb.worksheets:
         k = _kepala(ws)
@@ -437,11 +446,11 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
             continue  # baris nomor kolom (1 2 3 ...)
         if not sat and harga is None:
             kode_no = no.upper()
-            if re.match(r"^[A-Z]{1,4}\.?$", kode_no) or re.match(r"^[IVX]+\.?$", kode_no) or up.startswith(
+            if re.match(r"^[A-Z]\.[IVX]+\.[A-Z]\.?$", kode_no) or re.match(r"^[IVX]+\.\d+\.?$", kode_no):
+                jenis = "subgrup"  # dicek dulu: 'II.1 Pekerjaan ...' adalah sub-grup, bukan grup
+            elif re.match(r"^[A-Z]{1,4}\.?$", kode_no) or re.match(r"^[IVX]+\.?$", kode_no) or up.startswith(
                     "PEKERJAAN") and kode_no.count(".") <= 1 and not kode_no[:1].isdigit():
                 jenis = "grup"
-            elif re.match(r"^[A-Z]\.[IVX]+\.[A-Z]\.?$", kode_no) or re.match(r"^[IVX]+\.\d+\.?$", kode_no):
-                jenis = "subgrup"
             else:
                 jenis = "induk"
             if jenis == "induk":

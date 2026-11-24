@@ -600,7 +600,7 @@ class JendelaUpdate(tk.Toplevel):
             baru = pembaru.unduh(self.info, self._progres, lambda: self.batal)
             self.after(0, lambda: self._pasang(baru))
         except Exception as e:  # noqa: BLE001
-            self.after(0, lambda: self._gagal(e))
+            self.after(0, lambda e=e: self._gagal(e))  # e dihapus Python setelah blok except
 
     def _gagal(self, e):
         self.grab_release()
@@ -630,16 +630,16 @@ class JendelaUpdate(tk.Toplevel):
 class PilihSheet(tk.Toplevel):
     """Tanya sheet mana yang dipakai sebagai RAB. self.hasil = nama sheet atau None (batal)."""
 
-    def __init__(self, induk, nama_file, daftar, terakhir=""):
+    def __init__(self, induk, nama_file, daftar, terakhir="", jenis="RAB"):
         super().__init__(induk)
         self.hasil = None
-        self.title("Pilih sheet RAB")
+        self.title(f"Pilih sheet {jenis}")
         self.transient(induk)
         f = ttk.Frame(self, padding=12)
         f.pack(fill="both", expand=True)
-        ttk.Label(f, text=f"Sheet mana di '{nama_file}' yang dipakai sebagai RAB?",
+        ttk.Label(f, text=f"Sheet mana di '{nama_file}' yang dipakai sebagai {jenis}?",
                   font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
-        ttk.Label(f, text="✓ = tabel RAB (kolom volume / satuan / harga) terdeteksi. Pilihan otomatis sudah "
+        ttk.Label(f, text="✓ = tabel (kolom volume / satuan / harga) terdeteksi. Pilihan otomatis sudah "
                           "ditandai; ganti bila salah.", style="Kecil.TLabel").pack(anchor="w", pady=(2, 6))
         self.daftar, self.terakhir = daftar, terakhir
         self.tv = ttk.Treeview(f, columns=("nama", "tabel", "item"), show="headings", height=12,
@@ -721,6 +721,320 @@ class PilihSheet(tk.Toplevel):
         self.hasil = str(self.tv.item(sel[0], "values")[0])
         self.kelompok = self.v_kel.get() if self.v_kel.get() >= 0 else None
         self.destroy()
+
+
+class JendelaKurvaS(tk.Toplevel):
+    """Buat Kurva S dari MC-0: pilih file → scan → pilih sheet MC-0 → jadwal otomatis (bisa dikoreksi) → TS."""
+    AWALAN_MC0 = ("MC O", "MC-0", "MC 0", "MC0", "MC.0", "MC.O", "MC-O")
+
+    def __init__(self, app):
+        super().__init__(app)
+        import jadwal as jd
+        self.app, self.jd = app, jd
+        self.baris, self.minggu, self.data = [], [], {}
+        c = app.cfg.get("kurva", {})
+        self.title("Buat Kurva S (dari MC-0)")
+        self.transient(app)
+        self.geometry("1180x760")
+        f = ttk.Frame(self, padding=10)
+        f.pack(fill="both", expand=True)
+        # file
+        ff = ttk.Frame(f)
+        ff.pack(fill="x")
+        ttk.Label(ff, text="File MC-0", width=12).pack(side="left")
+        self.v_file = tk.StringVar(value=c.get("file", ""))
+        ttk.Entry(ff, textvariable=self.v_file).pack(side="left", fill="x", expand=True, padx=6)
+        ttk.Button(ff, text="Pilih…", command=self._pilih).pack(side="left")
+        self.b_scan = ttk.Button(ff, text="Scan", style="Aksi.TButton", command=self.scan)
+        self.b_scan.pack(side="left", padx=(6, 0))
+        self.l_info = ttk.Label(f, text="Pilih file Excel berisi sheet MC-0 lalu Scan.", style="Kecil.TLabel")
+        self.l_info.pack(anchor="w", pady=(2, 6))
+        # waktu
+        fw = ttk.LabelFrame(f, text="Waktu pelaksanaan", padding=6)
+        fw.pack(fill="x")
+        self.v_mulai = tk.StringVar(value=c.get("mulai", ""))
+        self.v_waktu = tk.StringVar(value=c.get("waktu", ""))
+        self.v_pel = tk.StringVar(value=c.get("pemeliharaan", "180"))
+        for lb, var, w in (("Tgl SPMK (dd/mm/yyyy)", self.v_mulai, 14), ("Waktu (hari kalender)", self.v_waktu, 8),
+                           ("Masa pemeliharaan (hari)", self.v_pel, 8)):
+            ttk.Label(fw, text=lb).pack(side="left")
+            ttk.Entry(fw, textvariable=var, width=w).pack(side="left", padx=(4, 14))
+        ttk.Button(fw, text="Susun ulang otomatis", command=self.susun).pack(side="left")
+        self.l_minggu = ttk.Label(fw, text="", style="Kecil.TLabel")
+        self.l_minggu.pack(side="left", padx=10)
+        # tabel + pratinjau
+        tengah = ttk.Frame(f)
+        tengah.pack(fill="both", expand=True, pady=6)
+        kol = ("no", "uraian", "bobot", "tahap", "mulai", "durasi", "minggu")
+        self.tv = ttk.Treeview(tengah, columns=kol, show="headings", selectmode="extended")
+        for k_, lb, w, a in (("no", "No", 45, "center"), ("uraian", "Uraian pekerjaan", 330, "w"),
+                             ("bobot", "Bobot %", 70, "e"), ("tahap", "Tahap", 95, "w"),
+                             ("mulai", "Mulai mg", 70, "center"), ("durasi", "Durasi", 60, "center"),
+                             ("minggu", "Minggu ke", 80, "center")):
+            self.tv.heading(k_, text=lb)
+            self.tv.column(k_, width=w, anchor=a, stretch=k_ == "uraian")
+        self.tv.tag_configure("judul", font=("Segoe UI", 9, "bold"))
+        sb = ttk.Scrollbar(tengah, orient="vertical", command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        self.tv.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        self.tv.bind("<<TreeviewSelect>>", lambda e: self._pilih_baris())
+        kanan = ttk.Frame(tengah)
+        kanan.pack(side="left", fill="y", padx=(8, 0))
+        ttk.Label(kanan, text="Pratinjau kurva S rencana", font=("Segoe UI", 9, "bold"),
+                  foreground="#1F3864").pack(anchor="w")
+        self.kanvas = tk.Canvas(kanan, width=360, height=260, bg="white", highlightthickness=1,
+                                highlightbackground="#D0D5DD")
+        self.kanvas.pack()
+        self.l_kum = ttk.Label(kanan, text="", style="Kecil.TLabel", wraplength=360, justify="left")
+        self.l_kum.pack(anchor="w", pady=(4, 0))
+        ed = ttk.LabelFrame(kanan, text="Ubah baris terpilih", padding=6)
+        ed.pack(fill="x", pady=(10, 0))
+        self.v_ed_mulai, self.v_ed_dur = tk.IntVar(value=1), tk.IntVar(value=1)
+        ttk.Label(ed, text="Mulai minggu").grid(row=0, column=0, sticky="w")
+        self.sp_mulai = ttk.Spinbox(ed, from_=1, to=99, width=5, textvariable=self.v_ed_mulai)
+        self.sp_mulai.grid(row=0, column=1, padx=4)
+        ttk.Label(ed, text="Durasi (minggu)").grid(row=0, column=2, sticky="w", padx=(8, 0))
+        self.sp_dur = ttk.Spinbox(ed, from_=1, to=99, width=5, textvariable=self.v_ed_dur)
+        self.sp_dur.grid(row=0, column=3, padx=4)
+        ttk.Button(ed, text="Terapkan", command=self._terapkan).grid(row=1, column=0, columnspan=4, sticky="ew",
+                                                                     pady=(6, 0))
+        ttk.Label(ed, text="Bisa pilih banyak baris sekaligus (Ctrl/Shift). Setelah jadi, angka bobot per minggu "
+                           "di sheet TS tetap bisa diedit di Excel.", style="Kecil.TLabel", wraplength=330,
+                  justify="left").grid(row=2, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        # simpan
+        fs = ttk.Frame(f)
+        fs.pack(fill="x")
+        self.v_simpan = tk.StringVar(value=c.get("simpan", "baru"))
+        ttk.Radiobutton(fs, text="File baru di folder:", value="baru", variable=self.v_simpan).pack(side="left")
+        self.v_out = tk.StringVar(value=c.get("output", ""))
+        ttk.Entry(fs, textvariable=self.v_out, width=45).pack(side="left", padx=4)
+        ttk.Button(fs, text="Pilih…", command=lambda: app.pilih_folder(self.v_out, "Folder hasil")).pack(side="left")
+        ttk.Radiobutton(fs, text="Tambahkan sheet TS ke file MC-0 (dicadangkan dulu)", value="sama",
+                        variable=self.v_simpan).pack(side="left", padx=(14, 0))
+        ttk.Button(fs, text="Generate", style="Aksi.TButton", command=self.generate).pack(side="right")
+        for v in (self.v_mulai, self.v_waktu):
+            v.trace_add("write", lambda *_: self.after_idle(self._kalender))
+
+    # ---------------------------------------------------------------- file & scan
+    def _pilih(self):
+        p = filedialog.askopenfilename(parent=self, filetypes=[("Excel", "*.xlsx *.xlsm *.xls")])
+        if p:
+            self.v_file.set(os.path.normpath(p))
+
+    def scan(self):
+        path = self.v_file.get().strip()
+        if not os.path.isfile(path):
+            messagebox.showerror(self.title(), "Pilih file MC-0 dulu.", parent=self)
+            return
+        self.b_scan.configure(state="disabled")
+        self.l_info.configure(text="Memeriksa sheet di file …")
+        hasil = {}
+
+        def kerja():
+            try:
+                import baca_rab as br
+                hasil["daftar"] = br.daftar_sheet(path, self.AWALAN_MC0)[1]
+            except BaseException as e:  # noqa: BLE001
+                hasil["err"] = str(e)
+        th = threading.Thread(target=kerja, daemon=True)
+        th.start()
+
+        def tunggu():
+            if th.is_alive():
+                self.after(300, tunggu)
+                return
+            self.b_scan.configure(state="normal")
+            if "err" in hasil:
+                self.l_info.configure(text="Gagal membaca file — lihat pesan.")
+                messagebox.showerror(self.title(), hasil["err"], parent=self)
+                return
+            dlg = PilihSheet(self, os.path.basename(path), hasil["daftar"],
+                             self.app.cfg.get("kurva", {}).get("sheet", ""), jenis="MC-0")
+            if dlg.hasil:
+                self._baca(path, dlg.hasil, getattr(dlg, "kelompok", None))
+            else:
+                self.l_info.configure(text="Scan dibatalkan: sheet MC-0 belum dipilih.")
+        tunggu()
+
+    def _baca(self, path, sheet, kelompok):
+        self.b_scan.configure(state="disabled")
+        self.l_info.configure(text=f"Membaca sheet '{sheet}' …")
+        hasil = {}
+
+        def kerja():
+            try:
+                import baca_rab as br
+                rab = br.baca(path, sheet=sheet, kelompok=kelompok)
+                hasil["baris"] = self.jd.baris_dari_rab(rab)
+                hasil["data"] = self.jd.data_database(path)
+            except BaseException as e:  # noqa: BLE001
+                hasil["err"] = str(e)
+        th = threading.Thread(target=kerja, daemon=True)
+        th.start()
+
+        def tunggu():
+            if th.is_alive():
+                self.after(300, tunggu)
+                return
+            self.b_scan.configure(state="normal")
+            if "err" in hasil:
+                self.l_info.configure(text="Gagal membaca MC-0 — lihat pesan.")
+                messagebox.showerror(self.title(), hasil["err"], parent=self)
+                return
+            self.sheet = sheet
+            self.baris = hasil["baris"]
+            # data kontrak: Database di file MC-0, sisanya dari form Laporan Fisik di app
+            data = dict(self.app.cfg.get("lengkap", {}).get("data", {}))
+            data.update({k: v for k, v in hasil["data"].items() if v not in (None, "")})
+            self.data = data
+            mulai = self.jd.ke_tanggal(data.get("tglspmk")) or self.jd.ke_tanggal(data.get("tglspk"))
+            if mulai:
+                self.v_mulai.set(mulai.strftime("%d/%m/%Y"))
+            if data.get("waktu"):
+                try:
+                    self.v_waktu.set(str(int(float(str(data["waktu"]).split()[0]))))
+                except ValueError:
+                    pass
+            n = sum(1 for b in self.baris if b["jenis"] in ("item", "subitem"))
+            self.l_info.configure(text=f"Sheet '{sheet}': {n} item, total bobot "
+                                       f"{sum(b.get('bobot', 0) for b in self.baris):.3f} %"
+                                       + ("" if hasil["data"] else "  •  sheet Database tidak ada: data kontrak "
+                                          "diambil dari form Laporan Fisik"))
+            self.susun()
+        tunggu()
+
+    # ---------------------------------------------------------------- jadwal
+    def _kalender(self):
+        self.minggu = self.jd.minggu_kalender(self.v_mulai.get().strip(), self._int(self.v_waktu.get()))
+        if self.minggu:
+            a, b = self.minggu[0][1], self.minggu[-1][2]
+            self.l_minggu.configure(text=f"{len(self.minggu)} minggu ({a:%d/%m} – {b:%d/%m/%Y})")
+        else:
+            self.l_minggu.configure(text="isi tgl SPMK & waktu")
+        return self.minggu
+
+    @staticmethod
+    def _int(v):
+        try:
+            return int(float(str(v).strip()))
+        except ValueError:
+            return 0
+
+    def susun(self):
+        if not self.baris:
+            return
+        if not self._kalender():
+            messagebox.showwarning(self.title(), "Isi tanggal SPMK (dd/mm/yyyy) dan waktu pelaksanaan (hari).",
+                                   parent=self)
+            return
+        for b in self.baris:
+            b.pop("mulai", None)
+            b.pop("durasi", None)
+        self.jd.susun(self.baris, len(self.minggu))
+        self._isi_tabel()
+
+    def _isi_tabel(self):
+        sel = self.tv.selection()
+        self.tv.delete(*self.tv.get_children())
+        for i, b in enumerate(self.baris):
+            item = b["jenis"] in ("item", "subitem")
+            mg = ""
+            if item and b.get("mulai"):
+                akhir = b["mulai"] + b["durasi"] - 1
+                mg = str(b["mulai"]) if akhir == b["mulai"] else f"{b['mulai']}–{akhir}"
+            ur = ("    - " if b["jenis"] == "subitem" else "") + b["uraian"]
+            self.tv.insert("", "end", iid=str(i), tags=() if item else ("judul",), values=(
+                b["no"], ur, f"{b['bobot']:.3f}" if item else "", b.get("tahap", "") if item else "",
+                b.get("mulai", "") if item else "", b.get("durasi", "") if item else "", mg))
+        for s_ in sel:
+            if self.tv.exists(s_):
+                self.tv.selection_add(s_)
+        self._gambar()
+
+    def _pilih_baris(self):
+        sel = [self.baris[int(i)] for i in self.tv.selection() if self.baris[int(i)].get("mulai")]
+        if sel:
+            self.v_ed_mulai.set(sel[0]["mulai"])
+            self.v_ed_dur.set(sel[0]["durasi"])
+
+    def _terapkan(self):
+        N = len(self.minggu)
+        m, d = self._int(self.sp_mulai.get()), self._int(self.sp_dur.get())
+        if not N or m < 1 or d < 1:
+            return
+        m = min(m, N)
+        d = min(d, N - m + 1)
+        for i in self.tv.selection():
+            b = self.baris[int(i)]
+            if b["jenis"] in ("item", "subitem"):
+                b["mulai"], b["durasi"] = m, d
+        self._isi_tabel()
+
+    def _gambar(self):
+        cv = self.kanvas
+        cv.delete("all")
+        N = len(self.minggu)
+        if not N:
+            return
+        per, kum = self.jd.rencana(self.baris, N)
+        W, H, ki, ka, at, ba = 360, 260, 34, 8, 10, 26
+        lw, lh = W - ki - ka, H - at - ba
+        for p in (0, 25, 50, 75, 100):
+            y = at + lh - lh * p / 100
+            cv.create_line(ki, y, W - ka, y, fill="#EEEEEE")
+            cv.create_text(ki - 4, y, text=f"{p}%", anchor="e", font=("Segoe UI", 7), fill="#7F7F7F")
+        bw = lw / N
+        maks = max(per) or 1
+        for i, v in enumerate(per):
+            x0 = ki + i * bw + 1
+            cv.create_rectangle(x0, at + lh - lh * v / max(maks, 25), x0 + bw - 2, at + lh, fill="#BDD7EE",
+                                outline="")
+            if N <= 26 or i % 2 == 0:
+                cv.create_text(x0 + bw / 2 - 1, at + lh + 9, text=str(i + 1), font=("Segoe UI", 7), fill="#595959")
+        titik = [(ki, at + lh)] + [(ki + (i + 1) * bw, at + lh - lh * min(v, 100) / 100) for i, v in enumerate(kum)]
+        cv.create_line(*[c for p in titik for c in p], fill="#1F3864", width=2, smooth=True)
+        cv.create_text(W / 2, H - 4, text="minggu ke- (batang = rencana per minggu)", font=("Segoe UI", 7),
+                       fill="#7F7F7F")
+        self.l_kum.configure(text="Kumulatif: " + "  ".join(f"{i + 1}:{v:.1f}" for i, v in enumerate(kum)))
+
+    # ---------------------------------------------------------------- generate
+    def generate(self):
+        if not self.baris:
+            messagebox.showerror(self.title(), "Scan file MC-0 dulu.", parent=self)
+            return
+        if not self._kalender():
+            messagebox.showerror(self.title(), "Isi tanggal SPMK dan waktu pelaksanaan.", parent=self)
+            return
+        N = len(self.minggu)
+        if any(b.get("mulai") and b["mulai"] + b["durasi"] - 1 > N for b in self.baris):
+            self.susun()
+        path = self.v_file.get().strip()
+        data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in self.data.items()}
+        data["waktu"] = self.v_waktu.get().strip()
+        mulai = self.jd.ke_tanggal(self.v_mulai.get().strip())
+        data["tglspmk"] = mulai.isoformat()
+        jdw = {"minggu": [[n, a.isoformat(), b.isoformat()] for n, a, b in self.minggu], "baris": self.baris,
+               "data": data, "pemeliharaan": self._int(self.v_pel.get()) or 180}
+        os.makedirs(DATA_APP, exist_ok=True)
+        pj = os.path.join(DATA_APP, "jadwal_kurva.json")
+        with open(pj, "w", encoding="utf-8") as f:
+            json.dump(jdw, f, ensure_ascii=False, indent=1, default=str)
+        nama = re.sub(r'[\\/:*?"<>|]+', " ", str(data.get("pekerjaan") or "PROYEK"))[:80].strip()
+        out = self.v_out.get().strip() or os.path.dirname(path)
+        gabung = self.v_simpan.get() == "sama"
+        hasil = os.path.join(DATA_APP if gabung else out, f"KURVA S - {nama}.xlsx")
+        self.app.cfg["kurva"] = {"file": path, "sheet": getattr(self, "sheet", ""), "mulai": self.v_mulai.get(),
+                                 "waktu": self.v_waktu.get(), "pemeliharaan": self.v_pel.get(),
+                                 "simpan": self.v_simpan.get(), "output": self.v_out.get()}
+        self.app._simpan()
+        a = [os.path.join(HERE, "kurva_s.py"), "--jadwal", pj, "--output", hasil]
+        if gabung:
+            a += ["--gabung-ke", path]
+            hasil = path
+        judul = self.title()
+        self.destroy()
+        self.app.jalankan(a, judul, hasil=hasil)
 
 
 class JendelaLengkap(tk.Toplevel):
@@ -1396,8 +1710,8 @@ class App(tk.Tk):
     # kartu dashboard Laporan Fisik: (kunci, judul, masukan, keterangan, aktif)
     KARTU_FISIK = (
         ("mc0", "Buat MC-0", "RAB", "Pilih file → scan → pilih sheet RAB (analisa dicek, kuning) → Database, RAB, MC-0", True),
-        ("kurva", "Buat Kurva S", "MC-0", "Time schedule & kurva S rencana (jadwal otomatis / file jadwal) + cover",
-         False),
+        ("kurva", "Buat Kurva S", "MC-0", "Time schedule & kurva S rencana: jadwal otomatis per tahap kerja, "
+         "bisa dikoreksi sebelum jadi", True),
         ("mingguan", "Buat Laporan Mingguan", "MC-0", "Kerangka mingguan per minggu; progres lewat form app atau "
          "langsung di Excel + cover", False),
         ("bulanan", "Buat Laporan Bulanan", "Laporan Mingguan", "Rekap progres per bulan + cover", False),
@@ -1438,6 +1752,8 @@ class App(tk.Tk):
     def buat_fisik(self, jenis):
         if jenis == "mc0":
             JendelaLengkap(self, self.cfg.get("lengkap", {}).get("output", ""), mode="mc0")
+        elif jenis == "kurva":
+            JendelaKurvaS(self)
         elif jenis == "harian":
             JendelaMasukan(self, jenis)
 

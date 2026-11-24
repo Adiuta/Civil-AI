@@ -78,6 +78,58 @@ class KantorExcel:
     def salin_baris(self, sh_src, r_src, sh_dst, r_dst, n=1):
         self._sh(sh_src).Rows(f"{r_src}:{r_src + n - 1}").Copy(self._sh(sh_dst).Rows(f"{r_dst}:{r_dst + n - 1}"))
 
+    def tampilkan_baris(self, sh, r1, r2):
+        self._sh(sh).Rows(f"{r1}:{r2}").Hidden = False
+
+    def tampilkan_kolom(self, sh, c1, c2, lebar_dari=None):
+        """Munculkan kolom c1..c2; lebar disamakan dengan kolom `lebar_dari` bila diisi."""
+        kol = self._kolom(sh, c1, c2 - c1 + 1)
+        kol.Hidden = False
+        if lebar_dari:
+            kol.ColumnWidth = self._kolom(sh, lebar_dari, 1).ColumnWidth
+
+    def _kolom(self, sh, c, n):
+        ws = self._sh(sh)
+        return ws.Range(ws.Cells(1, c), ws.Cells(1, c + n - 1)).EntireColumn
+
+    def sisip_kolom(self, sh, c, n):
+        if n > 0:
+            self._kolom(sh, c, n).Insert()
+
+    def hapus_kolom(self, sh, c, n):
+        if n > 0:
+            self._kolom(sh, c, n).Delete()
+
+    def salin_kolom(self, sh, c_src, c_dst, n=1, r1=None, r2=None):
+        """Salin isi & format kolom c_src (baris r1..r2, kosong = seluruh kolom) ke n kolom mulai c_dst."""
+        ws = self._sh(sh)
+        lebar = self._kolom(sh, c_src, 1).ColumnWidth
+        for i in range(n):
+            if r1:
+                ws.Range(ws.Cells(r1, c_src), ws.Cells(r2, c_src)).Copy(ws.Cells(r1, c_dst + i))
+            else:
+                self._kolom(sh, c_src, 1).Copy(self._kolom(sh, c_dst + i, 1))
+            self._kolom(sh, c_dst + i, 1).ColumnWidth = lebar
+
+    def posisi_kolom(self, sh, c):
+        """Tepi kiri kolom c (point)."""
+        return self._sh(sh).Cells(1, c).Left
+
+    def bentuk(self, sh, nama):
+        """(kiri, atas, lebar, tinggi) objek (point)."""
+        s_ = self._sh(sh).Shapes.Item(nama)
+        return s_.Left, s_.Top, s_.Width, s_.Height
+
+    def atur_lebar_bentuk(self, sh, nama, lebar):
+        self._sh(sh).Shapes.Item(nama).Width = max(10, lebar)
+
+    def baca_rumus_blok(self, sh, r1, c1, r2, c2):
+        ws = self._sh(sh)
+        v = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2)).Formula
+        if not isinstance(v, tuple):
+            v = ((v,),)
+        return [list(x) for x in v]
+
     def tulis(self, sh, r, c, v):
         cell = self._sh(sh).Cells(r, c)
         if v is None:
@@ -161,6 +213,18 @@ class KantorExcel:
                 self.wb.BreakLink(ln, 1)
             except Exception:
                 pass
+
+    def nama_bentuk(self, sh):
+        shp = self._sh(sh).Shapes
+        return [shp.Item(i).Name for i in range(1, shp.Count + 1)]
+
+    def hapus_bentuk_kecuali(self, sh, nama):
+        """Hapus objek gambar/bentuk yang tidak ada di daftar nama (mis. salinan ikut tersalin bersama baris)."""
+        shp = self._sh(sh).Shapes
+        buang = [shp.Item(i).Name for i in range(1, shp.Count + 1) if shp.Item(i).Name not in nama]
+        for nm in buang:
+            shp.Item(nm).Delete()
+        return len(buang)
 
     def gambar(self, sh):
         """[(indeks, kiri, atas, lebar, tinggi)] dalam point."""
@@ -332,6 +396,87 @@ class KantorLibre:
         if n > 0:
             self._sh(sh).Rows.removeByIndex(r - 1, n)
 
+    def tampilkan_baris(self, sh, r1, r2):
+        rows = self._sh(sh).getCellRangeByPosition(0, r1 - 1, 0, r2 - 1).Rows
+        rows.IsVisible = True
+
+    def tampilkan_kolom(self, sh, c1, c2, lebar_dari=None):
+        cols = self._sh(sh).Columns
+        lebar = cols.getByIndex(lebar_dari - 1).Width if lebar_dari else None
+        for c in range(c1, c2 + 1):
+            col = cols.getByIndex(c - 1)
+            col.IsVisible = True
+            if lebar:
+                col.Width = lebar
+
+    def sisip_kolom(self, sh, c, n):
+        if n > 0:
+            self._sh(sh).Columns.insertByIndex(c - 1, n)
+
+    def hapus_kolom(self, sh, c, n):
+        if n > 0:
+            self._sh(sh).Columns.removeByIndex(c - 1, n)
+
+    def salin_kolom(self, sh, c_src, c_dst, n=1, r1=None, r2=None):
+        """Salin isi & format kolom c_src (baris r1..r2, kosong = seluruh kolom) ke n kolom mulai c_dst."""
+        ws = self._sh(sh)
+        a, b = (r1 - 1, r2 - 1) if r1 else (0, 1048575)
+        src = ws.getCellRangeByPosition(c_src - 1, a, c_src - 1, b).getRangeAddress()
+        lebar = ws.Columns.getByIndex(c_src - 1).Width
+        for i in range(n):
+            ws.copyRange(ws.getCellByPosition(c_dst - 1 + i, a).getCellAddress(), src)
+            ws.Columns.getByIndex(c_dst - 1 + i).Width = lebar
+
+    def posisi_kolom(self, sh, c):
+        """Tepi kiri kolom c (1/100 mm; kolom tersembunyi berlebar 0)."""
+        return self._tanpa_kunci(lambda: self._sh(sh).getCellByPosition(c - 1, 0).Position.X)
+
+    def _bentuk(self, sh, nama):
+        dp = self._sh(sh).DrawPage
+        return next(dp.getByIndex(i) for i in range(dp.Count) if dp.getByIndex(i).Name == nama)
+
+    def _tanpa_kunci(self, fungsi):
+        """Selama dokumen dikunci (lockControllers/addActionLock, demi kecepatan) posisi objek belum dihitung
+        dan ukuran grafik tidak bisa diubah: lepas kunci sebentar."""
+        n_aksi = n_ktrl = 0
+        while self.doc.isActionLocked():
+            self.doc.removeActionLock()
+            n_aksi += 1
+        while self.doc.hasControllersLocked():
+            self.doc.unlockControllers()
+            n_ktrl += 1
+        try:
+            return fungsi()
+        finally:
+            for _ in range(n_ktrl):
+                self.doc.lockControllers()
+            for _ in range(n_aksi):
+                self.doc.addActionLock()
+
+    def bentuk(self, sh, nama):
+        def baca():
+            s_ = self._bentuk(sh, nama)
+            return s_.Position.X, s_.Position.Y, s_.Size.Width, s_.Size.Height
+        for _ in range(5):  # objek grafik (OLE) dimuat malas: bacaan pertama bisa (0, 0, 100, 100)
+            b = self._tanpa_kunci(baca)
+            if b[2:] != (100, 100):
+                return b
+            time.sleep(0.3)
+        return b
+
+    def atur_lebar_bentuk(self, sh, nama, lebar):
+        def atur():
+            s_ = self._bentuk(sh, nama)
+            z = s_.Size
+            z.Width = max(100, int(lebar))
+            s_.Size = z
+        self._tanpa_kunci(atur)
+
+    def baca_rumus_blok(self, sh, r1, c1, r2, c2):
+        """Rumus (sintaks UNO) / nilai sebagai teks; dipakai untuk tahu sel mana yang berisi rumus."""
+        data = self._sh(sh).getCellRangeByPosition(c1 - 1, r1 - 1, c2 - 1, r2 - 1).getFormulaArray()
+        return [[(None if v == "" else v) for v in baris] for baris in data]
+
     def salin_baris(self, sh_src, r_src, sh_dst, r_dst, n=1):
         src = self._sh(sh_src).getCellRangeByName(f"A{r_src}:AMJ{r_src + n - 1}").getRangeAddress()
         dst = self._sh(sh_dst).getCellByPosition(0, r_dst - 1).getCellAddress()
@@ -423,6 +568,7 @@ class KantorLibre:
                 if baru != nm:
                     self._sh(baru).Name = nm
                 self._sh(nm).IsVisible = True
+                self._salin_gaya_halaman(src, nm)
             # nama range sumber (mis. pekerjaan, nospk) yang menunjuk sheet yang ikut disalin
             tujuan_nr = self.doc.NamedRanges
             for i in range(src.NamedRanges.Count):
@@ -450,9 +596,34 @@ class KantorLibre:
             if nm != nama_dst:
                 self._sh(nm).Name = nama_dst
             self._sh(nama_dst).IsVisible = True
+            self._salin_gaya_halaman(src, nama_src, nama_dst)
         finally:
             src.close(True)
         self._nilai_rujukan_luar(nama_dst)
+
+    def _salin_gaya_halaman(self, src, nama_src, nama_dst=None):
+        """importSheet tidak membawa gaya halaman (kertas, orientasi, muat 1 halaman, margin): salin ke gaya
+        halaman baru khusus sheet ini supaya sheet lain di file tujuan tidak ikut berubah."""
+        nama_dst = nama_dst or nama_src
+        try:
+            g_src = src.StyleFamilies.getByName("PageStyles").getByName(src.Sheets.getByName(nama_src).PageStyle)
+            gaya = self.doc.StyleFamilies.getByName("PageStyles")
+            nama_gaya = "PS " + nama_dst
+            if not gaya.hasByName(nama_gaya):
+                gaya.insertByName(nama_gaya, self.doc.createInstance("com.sun.star.style.PageStyle"))
+            g = gaya.getByName(nama_gaya)
+            from com.sun.star.beans.PropertyAttribute import READONLY
+            for p_ in g_src.PropertySetInfo.Properties:
+                if p_.Attributes & READONLY or p_.Name in ("Name", "DisplayName", "FollowStyle", "IsPhysical",
+                                                            "Hidden", "ParentStyle"):
+                    continue
+                try:
+                    g.setPropertyValue(p_.Name, g_src.getPropertyValue(p_.Name))
+                except Exception:
+                    pass
+            self._sh(nama_dst).PageStyle = nama_gaya
+        except Exception:
+            pass
 
     def _nilai_rujukan_luar(self, nama_dst):
         """Rumus yang merujuk file lain: bila sheet yang dirujuk ada di workbook ini -> rujukan lokal; selain itu
@@ -483,6 +654,19 @@ class KantorLibre:
                 self.doc.SheetLinks.removeByName(nm)
         except Exception:
             pass
+
+    def nama_bentuk(self, sh):
+        dp = self._sh(sh).DrawPage
+        return [dp.getByIndex(i).Name for i in range(dp.Count)]
+
+    def hapus_bentuk_kecuali(self, sh, nama):
+        """Hapus objek gambar/bentuk yang tidak ada di daftar nama (copyRange LibreOffice ikut menyalin objek
+        yang menempel di sel baris pola)."""
+        dp = self._sh(sh).DrawPage
+        buang = [dp.getByIndex(i) for i in range(dp.Count) if dp.getByIndex(i).Name not in nama]
+        for s_ in buang:
+            dp.remove(s_)
+        return len(buang)
 
     def gambar(self, sh):
         dp = self._sh(sh).DrawPage
