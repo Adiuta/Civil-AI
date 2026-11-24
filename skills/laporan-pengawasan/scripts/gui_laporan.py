@@ -631,16 +631,18 @@ class JendelaUpdate(ui.Jendela):
         os._exit(0)
 
 
-def arg_logo(app, kop_kontraktor=""):
-    """Argumen CLI logo OPD / konsultan / kop kontraktor dari pengaturan app (untuk sampul)."""
-    a = []
-    for key, opsi in (("logo_opd", "--logo-opd"), ("logo_perusahaan", "--logo-konsultan")):
-        p = app.v_logo.get(key).get().strip() if key in getattr(app, "v_logo", {}) else ""
+KOP = (("kop_dinas", "Kop dinas", "--kop-dinas"), ("kop_kontraktor", "Kop kontraktor", "--kop-kontraktor"),
+       ("kop_pengawas", "Kop pengawas", "--kop-pengawas"))
+
+
+def arg_logo(app, kop=None):
+    """Argumen CLI gambar kop dinas / kontraktor / pengawas untuk sampul (disimpan per proyek di form Buat MC-0).
+    Tanpa gambar, sampul memakai nama dari data kontrak."""
+    a, c = [], app.cfg.get("lengkap", {})
+    for key, _, opsi in KOP:
+        p = (kop or {}).get(key, c.get(key, "")) or ""
         if p and os.path.exists(p):
             a += [opsi, p]
-    kop = kop_kontraktor or app.cfg.get("lengkap", {}).get("kop_kontraktor", "")
-    if kop and os.path.exists(kop):
-        a += ["--kop-kontraktor", kop]
     return a
 
 
@@ -772,7 +774,7 @@ class JendelaKurvaS(ui.Jendela):
         self.v_mulai = tk.StringVar(value=c.get("mulai", ""))
         self.v_waktu = tk.StringVar(value=c.get("waktu", ""))
         self.v_pel = tk.StringVar(value=c.get("pemeliharaan", "180"))
-        for lb, var, w in (("Tgl SPMK (dd/mm/yyyy)", self.v_mulai, 14), ("Waktu (hari kalender)", self.v_waktu, 8),
+        for lb, var, w in (("Tgl SPK (dd/mm/yyyy)", self.v_mulai, 14), ("Waktu (hari kalender)", self.v_waktu, 8),
                            ("Masa pemeliharaan (hari)", self.v_pel, 8)):
             ttk.Label(fw, text=lb).pack(side="left")
             ttk.Entry(fw, textvariable=var, width=w).pack(side="left", padx=(4, 14))
@@ -905,7 +907,7 @@ class JendelaKurvaS(ui.Jendela):
             data = dict(self.app.cfg.get("lengkap", {}).get("data", {}))
             data.update({k: v for k, v in hasil["data"].items() if v not in (None, "")})
             self.data = data
-            mulai = self.jd.ke_tanggal(data.get("tglspmk")) or self.jd.ke_tanggal(data.get("tglspk"))
+            mulai = self.jd.ke_tanggal(data.get("tglspk")) or self.jd.ke_tanggal(data.get("tglspmk"))
             if mulai:
                 self.v_mulai.set(mulai.strftime("%d/%m/%Y"))
             if data.get("waktu"):
@@ -928,7 +930,7 @@ class JendelaKurvaS(ui.Jendela):
             a, b = self.minggu[0][1], self.minggu[-1][2]
             self.l_minggu.configure(text=f"{len(self.minggu)} minggu ({a:%d/%m} – {b:%d/%m/%Y})")
         else:
-            self.l_minggu.configure(text="isi tgl SPMK & waktu")
+            self.l_minggu.configure(text="isi tgl SPK & waktu")
         return self.minggu
 
     @staticmethod
@@ -942,7 +944,7 @@ class JendelaKurvaS(ui.Jendela):
         if not self.baris:
             return
         if not self._kalender():
-            messagebox.showwarning(self.title(), "Isi tanggal SPMK (dd/mm/yyyy) dan waktu pelaksanaan (hari).",
+            messagebox.showwarning(self.title(), "Isi tanggal SPK (dd/mm/yyyy) dan waktu pelaksanaan (hari).",
                                    parent=self)
             return
         for b in self.baris:
@@ -1021,7 +1023,7 @@ class JendelaKurvaS(ui.Jendela):
             messagebox.showerror(self.title(), "Scan file MC-0 dulu.", parent=self)
             return
         if not self._kalender():
-            messagebox.showerror(self.title(), "Isi tanggal SPMK dan waktu pelaksanaan.", parent=self)
+            messagebox.showerror(self.title(), "Isi tanggal SPK dan waktu pelaksanaan.", parent=self)
             return
         N = len(self.minggu)
         if any(b.get("mulai") and b["mulai"] + b["durasi"] - 1 > N for b in self.baris):
@@ -1030,7 +1032,7 @@ class JendelaKurvaS(ui.Jendela):
         data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in self.data.items()}
         data["waktu"] = self.v_waktu.get().strip()
         mulai = self.jd.ke_tanggal(self.v_mulai.get().strip())
-        data["tglspmk"] = mulai.isoformat()
+        data["tglspk"] = mulai.isoformat()  # minggu I dihitung dari tanggal SPK
         jdw = {"minggu": [[n, a.isoformat(), b.isoformat()] for n, a, b in self.minggu], "baris": self.baris,
                "data": data, "pemeliharaan": self._int(self.v_pel.get()) or 180}
         os.makedirs(DATA_APP, exist_ok=True)
@@ -1415,15 +1417,23 @@ class JendelaLengkap(ui.Jendela):
                 ttk.Entry(lf, textvariable=self.v[key], width=34).grid(row=i * 2 + 1, column=0, sticky="ew",
                                                                       pady=(0, 3))
             kanvas.columnconfigure(j, weight=1)
-        fk = ttk.Frame(t2)
-        fk.pack(fill="x", pady=(8, 0))
-        ttk.Label(fk, text="Kop kontraktor (gambar, untuk COVER)").pack(side="left")
-        self.v_kop = tk.StringVar(value=c.get("kop_kontraktor", ""))
-        ttk.Entry(fk, textvariable=self.v_kop, width=60).pack(side="left", padx=6)
-        ttk.Button(fk, text="Pilih…", command=lambda: self._pilih(self.v_kop, gambar=True)).pack(side="left")
-        ttk.Label(t2, text="Logo OPD & logo konsultan diambil dari tab Data kontrak & logo (Laporan Pengawasan). "
-                           "Kegiatan/pekerjaan/lokasi terisi otomatis dari kop RAB saat Scan.",
-                  style="Kecil.TLabel").pack(anchor="w", pady=(6, 0))
+        fk = ttk.LabelFrame(kanvas, text="Kop untuk COVER (gambar dari PC)", padding=6)
+        fk.grid(row=1, column=0, columnspan=len(self.FORM), sticky="ew", padx=4, pady=(8, 0))
+        self.v_kop = {}
+        for i, (key, lb, _) in enumerate(KOP):
+            ttk.Label(fk, text=lb, width=16).grid(row=i, column=0, sticky="w")
+            self.v_kop[key] = tk.StringVar(value=c.get(key, ""))
+            ttk.Entry(fk, textvariable=self.v_kop[key]).grid(row=i, column=1, sticky="ew", padx=6, pady=2)
+            ttk.Button(fk, text="Pilih…", command=lambda v=self.v_kop[key]: self._pilih(v, gambar=True)).grid(
+                row=i, column=2, pady=2)
+            ttk.Button(fk, text="Hapus", command=lambda v=self.v_kop[key]: v.set("")).grid(row=i, column=3,
+                                                                                         padx=(4, 0), pady=2)
+        fk.columnconfigure(1, weight=1)
+        ttk.Label(kanvas, text="Kop kosong = cover memakai nama dari data kontrak (kontraktor / konsultan pengawas; "
+                               "kop dinas dari isian Kop: pemerintah / dinas / alamat). Isian data kontrak yang "
+                               "kosong dibiarkan kosong di laporan. Kegiatan/pekerjaan/lokasi terisi otomatis dari "
+                               "kop RAB saat Scan.", style="Kecil.TLabel", wraplength=900, justify="left").grid(
+            row=2, column=0, columnspan=len(self.FORM), sticky="w", padx=4, pady=(6, 0))
         # ---------- tab 3
         self.vb = {}
         if mode == "mc0":
@@ -1616,7 +1626,8 @@ class JendelaLengkap(ui.Jendela):
         bagian = [k for k, v in self.vb.items() if v.get()]
         self.app.cfg["lengkap"] = {"rab": self.v_rab.get().strip(), "analisa": self.v_ana.get().strip(),
                                    "data": data, "bagian": bagian, "kuning": self.v_kuning.get(), "output": out,
-                                   "kop_kontraktor": self.v_kop.get().strip(), "simpan": self.v_simpan.get(),
+                                   **{k_: v.get().strip() for k_, v in self.v_kop.items()},
+                                   "simpan": self.v_simpan.get(),
                                    "file_kontrak": self.v_dk.get().strip()}
         self.app._simpan()
         a = [os.path.join(HERE, "laporan_lengkap.py"), "--rab", self.v_rab.get().strip(), "--output", hasil,
@@ -1625,12 +1636,7 @@ class JendelaLengkap(ui.Jendela):
             a += ["--kelompok", str(self.kelompok + 1)]
         if self.v_ana.get().strip():
             a += ["--analisa", self.v_ana.get().strip()]
-        for key, opsi in (("logo_opd", "--logo-opd"), ("logo_perusahaan", "--logo-konsultan")):
-            p = self.app.v_logo.get(key).get().strip() if key in getattr(self.app, "v_logo", {}) else ""
-            if p and os.path.exists(p):
-                a += [opsi, p]
-        if self.v_kop.get().strip():
-            a += ["--kop-kontraktor", self.v_kop.get().strip()]
+        a += arg_logo(self.app, {k_: v.get().strip() for k_, v in self.v_kop.items()})
         if not self.v_kuning.get():
             a.append("--tanpa-kuning")
         if gabung:

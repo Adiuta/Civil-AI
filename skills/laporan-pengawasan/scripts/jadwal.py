@@ -81,6 +81,8 @@ def ke_tanggal(v):
     if isinstance(v, (int, float)):
         return (dt.datetime(1899, 12, 30) + dt.timedelta(days=float(v))).date() if v > 1000 else None
     t = str(v).strip()
+    if re.match(r"\d{4}-\d{2}-\d{2}[T ]", t):  # ISO dengan jam (datetime.isoformat())
+        t = t[:10]
     for f in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%y"):
         try:
             return dt.datetime.strptime(t, f).date()
@@ -405,11 +407,11 @@ def main():
     ap.add_argument("--waktu", type=int, default=0)
     a = ap.parse_args()
     db = data_database(a.mc0)
-    mulai = ke_tanggal(a.mulai) or ke_tanggal(db.get("tglspmk")) or ke_tanggal(db.get("tglspk"))
+    mulai = ke_tanggal(a.mulai) or ke_tanggal(db.get("tglspk")) or ke_tanggal(db.get("tglspmk"))
     waktu = a.waktu or int(float(db.get("waktu") or 0))
     mg = minggu_kalender(mulai, waktu)
     if not mg:
-        raise SystemExit("Tanggal mulai (SPMK) & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
+        raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
     rab = br.baca(a.mc0, sheet=a.sheet or None)
     baris = susun(baris_dari_rab(rab), len(mg))
     print(f"{len(mg)} minggu: " + ", ".join(f"{n}:{x:%d/%m}-{y:%d/%m}" for n, x, y in mg))

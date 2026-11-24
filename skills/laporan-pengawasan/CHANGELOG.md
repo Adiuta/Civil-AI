@@ -21,6 +21,18 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Format Database & COVER baru (dari file MC-0 pengguna)
+- **COVER** semua laporan memakai template baru `template/TEMPLATE COVER.xlsx` (kop dinas, judul, pekerjaan,
+  no. SPK, tanggal SPK, kop kontraktor, kop pengawas). Mingguan/Bulanan: "MINGGU/BULAN KE - III ( TIGA )",
+  "PERIODE :", tanggal awal s/d akhir. Sampul tetap ditumpuk di satu sheet COVER.
+- **Tiga kop gambar** (dinas, kontraktor, pengawas) dipilih dari PC di form Buat MC-0 (tab Data kontrak), dipakai
+  semua menu. Tanpa gambar: kotak diisi nama kontraktor / konsultan; kop dinas dari isian Kop pemerintah/dinas/alamat.
+- **Database**: tabel minggu & bulan berupa rumus — minggu I = tanggal SPK s/d hari Minggu pertama, lalu
+  Senin–Minggu, minggu terakhir s/d akhir kontrak; bulan = 4 minggu. Semua menu menghitung minggu dari **tanggal SPK**.
+- Data kontrak kosong **tetap kosong**: jabatan OPD (tidak lagi "Kepala Dinas Koperasi…" dari template), NIP
+  (tidak lagi "0"), pagu (tidak lagi 100.000.000 contoh) & sisa pagu, tanggal SPMK (tidak lagi disamakan SPK).
+- Tanggal yang ditulis lewat Excel tidak lagi bergeser (17/11 tertulis 16/11 16:00 karena zona waktu WITA).
+
 ### Perbaikan Buat MC-0
 - Error `No module named 'win32timezone'` saat menulis tanggal ke Excel (exe): modul ikut dibundel & dicek `--cek`.
 - Tab *2. Data kontrak* bisa digulir (scroll) — isian bawah (Pagu, Kop alamat, …) tidak terpotong lagi.

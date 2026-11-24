@@ -250,8 +250,9 @@ def main():
                     help="Mingguan Add: dari TS Add (CCO), mulai minggu addendum; s/d lalu dari sheet Mingguan")
     ap.add_argument("--gabung-ke", default="")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
-    ap.add_argument("--logo-opd", default="")
-    ap.add_argument("--logo-konsultan", default="")
+    ap.add_argument("--kop-dinas", "--logo-opd", dest="logo_opd", default="", help="gambar kop dinas (cover)")
+    ap.add_argument("--kop-pengawas", "--logo-konsultan", dest="logo_konsultan", default="",
+                    help="gambar kop konsultan pengawas (cover)")
     ap.add_argument("--kop-kontraktor", default="")
     a = ap.parse_args()
     ts = jd.baca_ts(a.file, a.sheet_ts or None, add=a.add)

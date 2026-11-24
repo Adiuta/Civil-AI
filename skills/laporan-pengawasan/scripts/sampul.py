@@ -4,10 +4,9 @@
 Sampul (cover) laporan fisik: satu sheet COVER berisi sampul laporan yang dibuat, ditumpuk ke bawah
 (1 sampul = 1 halaman).
 
-Template sheet COVER punya 6 blok master berdampingan (kolom): LAPORAN FISIK, MC 0, MC 100, TIME SCHEDULE,
-LAPORAN MINGGUAN, LAPORAN BULANAN. Tiap sampul yang diminta disalin dari blok masternya ke kolom B:J,
-periode (minggu/bulan ke-, tanggal) ditulis sebagai nilai (rumus FILTER/TEXTJOIN template = #NAME?),
-rujukan ke Database dibekukan, lalu blok master dibuang.
+Template: template/TEMPLATE COVER.xlsx (1 sampul berisi isian <kop dinas>, <judul>, <pekerjaan>, <no spk>,
+<tgl>, <kop kontraktor>, <kop Pengawas>). Sheet COVER template laporan fisik diganti sheet itu, bloknya
+disalin ke bawah sebanyak sampul yang diminta, lalu isian diganti nilai (data kontrak kosong = dibiarkan kosong).
 
 Tiap sampul diberi penanda di kolom K baris pertamanya (mis. 'cover:mingguan:III', di luar area cetak) supaya
 saat ditambahkan ke file yang sudah punya COVER, sampul yang sama tidak tergandakan (kantor.gabung_ke).
@@ -21,9 +20,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 SHEET = "COVER"
 TINGGI = 44            # baris per sampul (1 halaman)
 KOL_PENANDA = 11       # K
-# jenis -> (kolom awal blok master, judul pengganti atau None)
-MASTER = {"fisik": (2, None), "mc0": (12, None), "mc100": (22, None), "ts": (33, None),
-          "mingguan": (43, None), "bulanan": (53, None), "addendum": (22, "ADDENDUM / CCO")}
 ANGKA = ["", "SATU", "DUA", "TIGA", "EMPAT", "LIMA", "ENAM", "TUJUH", "DELAPAN", "SEMBILAN", "SEPULUH",
          "SEBELAS", "DUA BELAS", "TIGA BELAS", "EMPAT BELAS", "LIMA BELAS", "ENAM BELAS", "TUJUH BELAS",
          "DELAPAN BELAS", "SEMBILAN BELAS", "DUA PULUH", "DUA PULUH SATU", "DUA PULUH DUA", "DUA PULUH TIGA",
@@ -75,70 +71,111 @@ def bekukan(k, sh, r1, c1, r2, c2, lewati=()):
     return n
 
 
-def bangun(k, daftar, data=None, logo_opd=None, logo_konsultan=None, kop_kontraktor=None, log=print):
-    """Ubah sheet COVER (template, Database sudah diisi) jadi tumpukan sampul `daftar`:
-    [{jenis: fisik|mc0|mc100|ts|mingguan|bulanan|addendum, no: 'III' (mingguan/bulanan), mulai, akhir}]."""
-    import laporan_lengkap as ll
+TEMPLATE_COVER = os.path.join((getattr(sys, "_MEIPASS", "") if getattr(sys, "frozen", False) else
+                               os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                              "template", "TEMPLATE COVER.xlsx")
+JUDUL = {"fisik": "LAPORAN FISIK", "mc0": "MUTUAL CHECK ( MC-0 )", "mc100": "MUTUAL CHECK ( MC-100 )",
+         "ts": "TIME SCHEDULE", "mingguan": "LAPORAN MINGGUAN", "bulanan": "LAPORAN BULANAN",
+         "addendum": "ADDENDUM / CCO"}
+BULAN_ID = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
+            "November", "Desember"]
+
+
+def pola_cover(path=TEMPLATE_COVER):
+    """Letak isian template cover: {nama: (r1, c1, r2, c2)} dari sel bertanda <...> (area gabungan ikut).
+    'sub' = daftar baris gabungan kosong di bawah <judul> (ke- & periode)."""
+    import openpyxl
+    ws = openpyxl.load_workbook(path)["COVER"]
+    gabung = list(ws.merged_cells.ranges)
+
+    def area(r, c):
+        m = next((g for g in gabung if g.min_row <= r <= g.max_row and g.min_col <= c <= g.max_col), None)
+        return (m.min_row, m.min_col, m.max_row, m.max_col) if m else (r, c, r, c)
+    pola = {}
+    for row in ws.iter_rows(max_row=TINGGI):
+        for sel in row:
+            v = sel.value
+            if isinstance(v, str) and v.strip().startswith("<") and ">" in v:
+                t = v.strip()[1:v.strip().index(">")].lower()
+                key = ("kop_dinas" if "dinas" in t else "kop_kontraktor" if "kontraktor" in t else
+                       "kop_pengawas" if "pengawas" in t or "konsultan" in t else "judul" if "judul" in t else
+                       "pekerjaan" if "pekerjaan" in t else "nospk" if "spk" in t else "tgl" if "tgl" in t or
+                       "tanggal" in t else None)
+                if key:
+                    pola[key] = area(sel.row, sel.column)
+    if "judul" in pola:
+        r1, c1, r2, c2 = pola["judul"]
+        batas = min([v[0] for k_, v in pola.items() if v[0] > r2] or [r2 + 6])
+        pola["sub"] = sorted({(g.min_row, g.min_col, g.max_row, g.max_col) for g in gabung
+                              if g.min_col == c1 and r2 < g.min_row < batas})
+    return pola
+
+
+def tgl_id(d):
+    d = d if isinstance(d, (dt.date, dt.datetime)) else None
+    return f"{d.day:02d} {BULAN_ID[d.month]} {d.year}" if d else ""
+
+
+def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontraktor=None, log=print):
+    """Sheet COVER = tumpukan sampul `daftar` dari template cover (TEMPLATE COVER.xlsx, 1 sampul = 1 halaman):
+    [{jenis: fisik|mc0|mc100|ts|mingguan|bulanan|addendum, no: 'III' (mingguan/bulanan), mulai, akhir, judul}].
+    Kop dinas/kontraktor/pengawas = gambar dari PC; tanpa gambar: nama dari data kontrak (kosong bila kosong)."""
+    import jadwal as jd
     if not daftar:
         return
-    awal = k.baris_terakhir(SHEET) + 10
-    asli = set(k.nama_bentuk(SHEET))
+    P = pola_cover()
+    shs = k.sheets()
+    sesudah = shs[shs.index(SHEET) + 1] if SHEET in shs and shs.index(SHEET) + 1 < len(shs) else None
+    if SHEET in shs:
+        k.hapus_sheet(SHEET)
+    k.impor_sheet(TEMPLATE_COVER, "COVER", SHEET, sebelum=sesudah)
+    for i in range(1, len(daftar)):
+        k.salin_blok(SHEET, 1, 1, TINGGI, KOL_PENANDA, SHEET, 1 + i * TINGGI, 1)
+    d = data or {}
+
+    def teks(key):
+        v = d.get(key)
+        return " ".join(str(v).split()) if v not in (None, "") else None
+
+    def kop(key, path, cadangan):
+        if key not in P:
+            return
+        r1, c1, r2, c2 = P[key]
+        k.tulis(SHEET, top + r1 - 1, c1, None)
+        if path and os.path.exists(path):
+            k.sisip_gambar(SHEET, path, top + r1 - 1, c1, top + r2 - 1, c2)
+        elif cadangan:
+            k.tulis(SHEET, top + r1 - 1, c1, cadangan)
+            if "\n" in cadangan:
+                k.bungkus(SHEET, top + r1 - 1, c1)
+
+    tgl_spk = jd.ke_tanggal(d.get("tglspk"))
+    kop_teks = "\n".join(t for t in (teks("pemda"), teks("dinas1"), teks("dinas2"), teks("alamat")) if t) or None
     for i, c in enumerate(daftar):
-        c0, judul = MASTER[c["jenis"]]
-        top = awal + i * TINGGI
-        k.salin_blok(SHEET, 1, c0, TINGGI, c0 + 8, SHEET, top, 2)
-        if c.get("judul") or judul:
-            k.tulis(SHEET, top + 12, 4, c.get("judul") or judul)
+        top = 1 + i * TINGGI
+        isi = {"judul": c.get("judul") or JUDUL.get(c["jenis"], ""), "pekerjaan": teks("pekerjaan"),
+               "nospk": teks("nospk"), "tgl": tgl_id(tgl_spk) or None}
+        for key, v in isi.items():
+            if key in P:
+                k.tulis(SHEET, top + P[key][0] - 1, P[key][1], v or None)
+        sub = [None, None, None]
         if c["jenis"] in ("mingguan", "bulanan"):
             n = ROMAWI.index(c["no"]) if c.get("no") in ROMAWI else 0
-            k.tulis(SHEET, top + 15, 6, c.get("no") or "")
-            k.tulis(SHEET, top + 15, 7, f"( {ANGKA[n]} )" if 0 < n < len(ANGKA) else None)
-            k.tulis(SHEET, top + 17, 4, tgl(c["mulai"]) if c.get("mulai") else None)
-            k.tulis(SHEET, top + 17, 7, tgl(c["akhir"]) if c.get("akhir") else None)
-        k.kosongkan(SHEET, top, 10, top + TINGGI - 1, 10)  # kolom tepi bingkai (template berisi sisa angka)
+            ke = ("MINGGU KE - " if c["jenis"] == "mingguan" else "BULAN KE - ") + (c.get("no") or "")
+            sub[0] = ke + (f" ( {ANGKA[n]} )" if 0 < n < len(ANGKA) else "")
+            if c.get("mulai") and c.get("akhir"):
+                sub[1] = "PERIODE :"
+                sub[2] = f"{tgl(c['mulai'])} s/d {tgl(c['akhir'])}"
+        for (r1, c1, _, _), v in zip(P.get("sub", []), sub):
+            k.tulis(SHEET, top + r1 - 1, c1, v)
+        kop("kop_dinas", kop_dinas, kop_teks)
+        kop("kop_kontraktor", kop_kontraktor, teks("kontraktor"))
+        kop("kop_pengawas", kop_pengawas, teks("konsultan"))
         k.tulis(SHEET, top, KOL_PENANDA, penanda(c))
-    akhir = awal + len(daftar) * TINGGI - 1
-    # bekukan rujukan (Database, nama range) jadi nilai
-    bekukan(k, SHEET, awal, 2, akhir, 10)
-    # buang blok master: gambar master dulu, lalu baris & kolom
-    baru = [nm for nm in k.nama_bentuk(SHEET)]
-    k.hapus_bentuk_kecuali(SHEET, [nm for nm in baru if nm not in asli] if len(set(baru)) == len(baru) else baru)
-    k.hapus_baris(SHEET, 1, awal - 1)
-    k.hapus_kolom(SHEET, KOL_PENANDA + 1, 80)
-    k.salin_lebar_kolom(SHEET, 2, 10, SHEET, 2)
     n = len(daftar) * TINGGI
-    logo = _logo_konsultan(k, len(daftar))
-    data_ = data or {}
-    for i in range(len(daftar)):
-        top = 1 + i * TINGGI
-        if not (kop_kontraktor and os.path.exists(kop_kontraktor)) and data_.get("kontraktor"):
-            k.tulis(SHEET, top + 34, 3, str(data_["kontraktor"]).upper())   # kotak di bawah KONTRAKTOR PENYEDIA
-        if i not in logo and data_.get("konsultan"):
-            k.tulis(SHEET, top + 39, 3, str(data_["konsultan"]).upper())    # kotak di bawah KONSULTAN PENGAWAS
     k.pemisah_halaman(SHEET, [1 + i * TINGGI for i in range(len(daftar))])
     k.area_cetak(SHEET, 1, 2, n, 10)
-    if data is not None:
-        ll._cover(k, data, logo_opd, logo_konsultan, kop_kontraktor, log)
-    log(f"  - COVER: {len(daftar)} sampul (" + ", ".join(penanda(c)[6:] for c in daftar) + ")")
-
-
-def _logo_konsultan(k, n_sampul):
-    """Template menaruh logo konsultan di bawah bingkai (meluber ke halaman berikut). Tempat semestinya: kotak
-    di bawah 'KONSULTAN PENGAWAS :' (baris 40-42 sampul). Kembalikan {indeks sampul: nama logo}."""
-    tops = [1 + i * TINGGI for i in range(n_sampul)]
-    batas = [k.posisi_baris(SHEET, t) for t in tops] + [k.posisi_baris(SHEET, n_sampul * TINGGI + 1)]
-    logo = {}
-    for nm in k.nama_bentuk(SHEET):
-        x, y, w, h = k.bentuk(SHEET, nm)
-        if w < 2.5 * h:  # logo pemda (tegak) dibiarkan
-            continue
-        # milik sampul i bila berada di 30 % bawah sampul i (boleh sedikit melewati batasnya)
-        i = next((j for j in range(n_sampul) if batas[j] + 0.7 * (batas[j + 1] - batas[j]) <= y <
-                  batas[j + 1] + 0.15 * (batas[j + 1] - batas[j])), None)
-        if i is not None and i not in logo:
-            logo[i] = nm
-    for i, nm in logo.items():
-        y0, y1 = k.posisi_baris(SHEET, tops[i] + 39), k.posisi_baris(SHEET, tops[i] + 42)
-        h = k.bentuk(SHEET, nm)[3]
-        k.pindah_bentuk(SHEET, nm, y=y0 + max(0, (y1 - y0 - h) / 2))
-    return logo
+    ada = [nm for nm, p_ in (("dinas", kop_dinas), ("kontraktor", kop_kontraktor), ("pengawas", kop_pengawas))
+           if p_ and os.path.exists(p_)]
+    log(f"  - COVER: {len(daftar)} sampul (" + ", ".join(penanda(c)[6:] for c in daftar) + "); kop gambar: "
+        + (", ".join(ada) if ada else "belum dipilih (nama dari data kontrak)"))

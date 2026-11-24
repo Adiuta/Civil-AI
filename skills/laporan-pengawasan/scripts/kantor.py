@@ -12,6 +12,7 @@ KantorLibre mengubahnya ke sintaks UNO.
         k.tulis("RAB ", 16, 3, "Pasang papan nama")
         k.simpan("hasil.xlsx")
 """
+import datetime as dt
 import os
 import re
 import shutil
@@ -218,8 +219,30 @@ class KantorExcel:
             cell.ClearContents()
         elif isinstance(v, str) and v.startswith("="):
             cell.Formula = v
+        elif isinstance(v, (dt.datetime, dt.date)):
+            # pywin32 mengubah datetime lewat zona waktu (WITA: 17/11 00:00 -> 16/11 16:00): tulis serial Excel
+            cell.Value = _serial(v)
+            if str(cell.NumberFormat) in ("General", "Umum"):
+                cell.NumberFormat = "dd mmmm yyyy"
         else:
             cell.Value = v
+
+    def sisip_gambar(self, sh, path, r1, c1, r2, c2, tepi=3):
+        """Gambar di tengah kotak sel r1:c1..r2:c2, rasio dipertahankan (muat di dalam kotak)."""
+        ws = self._sh(sh)
+        a, b = ws.Cells(r1, c1), ws.Cells(r2 + 1, c2 + 1)
+        x0, y0, x1, y1 = a.Left, a.Top, b.Left, b.Top
+        w, h = _muat(path, x1 - x0 - 2 * tepi, y1 - y0 - 2 * tepi)
+        s = ws.Shapes.AddPicture(os.path.abspath(path), False, True, x0 + (x1 - x0 - w) / 2, y0 + (y1 - y0 - h) / 2,
+                                 w, h)
+        try:
+            s.Placement = 2  # ikut pindah bersama sel
+        except Exception:
+            pass
+        return s.Name
+
+    def bungkus(self, sh, r, c):
+        self._sh(sh).Cells(r, c).MergeArea.WrapText = True
 
     def baca(self, sh, r, c):
         return self._sh(sh).Cells(r, c).Value
@@ -861,6 +884,32 @@ class KantorLibre:
         except Exception:
             pass
 
+    def sisip_gambar(self, sh, path, r1, c1, r2, c2, tepi=3):
+        import uno
+        ws = self._sh(sh)
+
+        def isi():
+            a = ws.getCellByPosition(c1 - 1, r1 - 1).Position
+            b = ws.getCellByPosition(c2, r2).Position
+            t = tepi * 35.278
+            w, h = _muat(path, b.X - a.X - 2 * t, b.Y - a.Y - 2 * t)
+            gp = self.ctx.ServiceManager.createInstanceWithContext("com.sun.star.graphic.GraphicProvider", self.ctx)
+            g = self.doc.createInstance("com.sun.star.drawing.GraphicObjectShape")
+            ws.DrawPage.add(g)
+            g.Graphic = gp.queryGraphic((self._pv("URL", _url(os.path.abspath(path))),))
+            try:  # jangkar sel dulu: memasang jangkar sesudah posisi menggeser gambar
+                g.Anchor = ws.getCellByPosition(c1 - 1, r1 - 1)
+            except Exception:
+                pass
+            g.Size = uno.createUnoStruct("com.sun.star.awt.Size", int(w), int(h))
+            g.Position = uno.createUnoStruct("com.sun.star.awt.Point", int(a.X + (b.X - a.X - w) / 2),
+                                             int(a.Y + (b.Y - a.Y - h) / 2))
+            return g.Name
+        return self._tanpa_kunci(isi)
+
+    def bungkus(self, sh, r, c):
+        self._sh(sh).getCellByPosition(c - 1, r - 1).IsTextWrapped = True
+
     def nama_bentuk(self, sh):
         dp = self._sh(sh).DrawPage
         return [dp.getByIndex(i).Name for i in range(dp.Count)]
@@ -933,6 +982,27 @@ class KantorLibre:
             except Exception:
                 pass
         shutil.rmtree(getattr(self, "_profil", ""), ignore_errors=True)
+
+
+def _serial(d):
+    """Tanggal -> nomor seri Excel (hari sejak 30-12-1899), tanpa zona waktu."""
+    if isinstance(d, dt.datetime):
+        return (d - dt.datetime(1899, 12, 30)).total_seconds() / 86400
+    return float((d - dt.date(1899, 12, 30)).days)
+
+
+def _muat(path, lebar, tinggi):
+    """Ukuran gambar (rasio asli) yang muat di kotak lebar x tinggi."""
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            rasio = im.width / max(im.height, 1)
+    except Exception:
+        rasio = lebar / max(tinggi, 1)
+    lebar, tinggi = max(lebar, 1), max(tinggi, 1)
+    if lebar / tinggi > rasio:
+        return tinggi * rasio, tinggi
+    return lebar, lebar / rasio
 
 
 def _angka(s):

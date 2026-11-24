@@ -53,7 +53,7 @@ def cek():
             gagal = True
     for f in ("template/TEMPLATE COVER.docx", "template/TEMPLATE LAPORAN AKHIR.docx", "template/Laporan Pengawasan.xlsm",
               "template/TEMPLATE HARIAN.xlsx", "template/ahsp_ck_2025.json",
-              "template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx",
+              "template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx", "template/TEMPLATE COVER.xlsx",
               "src/logo_perusahaan.png", "src/ikon.ico", "src/ikon.png", "konfigurasi_laporan.json"):
         ada = os.path.exists(os.path.join(buat_laporan.SKILL_DIR, f))
         hasil.append(f"{'OK   ' if ada else 'GAGAL'} {f}")
@@ -109,6 +109,7 @@ def uji_mandiri():
         return rab
     langkah("buat RAB contoh", buat_rab)
     langkah("template laporan fisik (pola baris)", lambda: len(ll.pola_template()["pola"]))
+    langkah("template cover (isian)", lambda: len(__import__("sampul").pola_cover()))
     for f in ("TEMPLATE HARIAN.xlsx", "Laporan Pengawasan.xlsm", "TEMPLATE COVER.docx", "TEMPLATE LAPORAN AKHIR.docx"):
         langkah(f"template {f}", lambda f=f: os.path.getsize(os.path.join(ll.SKILL_DIR, "template", f)))
     langkah("AHSP bawaan", lambda: len(ahsp_ck.muat(os.path.join(ll.SKILL_DIR, "template", "ahsp_ck_2025.json"))))

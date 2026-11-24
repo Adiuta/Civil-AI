@@ -215,8 +215,9 @@ def main():
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
     ap.add_argument("--nama-sheet", default="", help="mis. 'TS Add' untuk re-schedule addendum")
     ap.add_argument("--judul", default="", help="judul sheet, mis. 'RE - SCHEDULE'")
-    ap.add_argument("--logo-opd", default="")
-    ap.add_argument("--logo-konsultan", default="")
+    ap.add_argument("--kop-dinas", "--logo-opd", dest="logo_opd", default="", help="gambar kop dinas (cover)")
+    ap.add_argument("--kop-pengawas", "--logo-konsultan", dest="logo_konsultan", default="",
+                    help="gambar kop konsultan pengawas (cover)")
     ap.add_argument("--kop-kontraktor", default="")
     a = ap.parse_args()
     if a.jadwal:
@@ -225,14 +226,14 @@ def main():
     elif a.mc0:
         import baca_rab as br
         data = jd.data_database(a.mc0)
-        mulai = jd.ke_tanggal(a.mulai) or jd.ke_tanggal(data.get("tglspmk")) or jd.ke_tanggal(data.get("tglspk"))
+        mulai = jd.ke_tanggal(a.mulai) or jd.ke_tanggal(data.get("tglspk")) or jd.ke_tanggal(data.get("tglspmk"))
         waktu = a.waktu or int(float(data.get("waktu") or 0))
         mg = jd.minggu_kalender(mulai, waktu)
         if not mg:
-            raise SystemExit("Tanggal mulai (SPMK) & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
+            raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
         baris = jd.susun(jd.baris_dari_rab(br.baca(a.mc0, sheet=a.sheet or None)), len(mg))
         data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in data.items()}
-        data.update(waktu=str(waktu), tglspmk=mulai.isoformat())
+        data.update(waktu=str(waktu), tglspk=mulai.isoformat())  # minggu dihitung dari tanggal SPK
         jdw = {"minggu": [[n, x.isoformat(), y.isoformat()] for n, x, y in mg], "baris": baris, "data": data,
                "pemeliharaan": a.pemeliharaan}
     else:

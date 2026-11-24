@@ -293,12 +293,17 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
         for col in ("J", "M", "O", "Q"):
             ci = openpyxl.utils.column_index_from_string(col)
             k.tulis(sh_mc, tot_mc + 1, ci, f"={ppn:g}*{col}{tot_mc}")
-        if data.get("pagu"):
-            kol_i = k.baca_blok(sh_rab, tot_rab, 9, tot_rab + 40, 9)
-            for i_, (v,) in enumerate(kol_i):
-                if _t(v).upper() == "PAGU":
-                    k.tulis(sh_rab, tot_rab + i_, 10, float(data["pagu"]))
-                    break
+        kol_i = k.baca_blok(sh_rab, tot_rab, 9, tot_rab + 40, 9)
+        r_pagu = None
+        for i_, (v,) in enumerate(kol_i):
+            if _t(v).upper() == "PAGU":  # pagu kosong = dikosongkan (bukan angka contoh template)
+                k.tulis(sh_rab, tot_rab + i_, 10, _rupiah(data.get("pagu")))
+                r_pagu = tot_rab + i_
+            elif _t(v).upper() == "SISA" and r_pagu:
+                f = k.rumus(sh_rab, tot_rab + i_, 10) or ""
+                if f.startswith("=") and "IF(" not in f.upper():  # tanpa pagu: sisa kosong, bukan minus nilai RAB
+                    k.tulis(sh_rab, tot_rab + i_, 10, f'=IF(J{r_pagu}="","",{f[1:]})')
+                break
         # kop RAB
         kop = {"KEGIATAN": data.get("kegiatan"), "SUB KEGIATAN": data.get("subkegiatan"),
                "PEKERJAAN": data.get("pekerjaan"), "LOKASI": data.get("lokasi"), "TAHUN ANGGARAN": data.get("tahun")}
@@ -337,6 +342,25 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
         k.tutup()
     log(f"Selesai: {path_out}")
     return path_out
+
+
+def _rupiah(v):
+    """'179.381.400' / '179381400,50' / 179381400 -> float; kosong/tak terbaca -> None."""
+    if v in (None, ""):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) or None
+    t = re.sub(r"[^\d,.]", "", str(v))
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif t.count(".") > 1 or re.search(r"\.\d{3}$", t):
+        t = t.replace(".", "")
+    try:
+        return float(t) or None
+    except ValueError:
+        return None
 
 
 def _tgl(s):
@@ -454,22 +478,58 @@ def teks_kontrak(key, v):
 
 
 def isi_database(k, P, data):
-    """Tulis data kontrak (form) ke sheet Database template."""
+    """Tulis data kontrak (form) ke sheet Database template. Isian kosong tetap kosong (ditulis ="" supaya sel
+    yang merujuknya juga kosong, bukan 0 / teks contoh template)."""
     for key, rr in P["db"].items():
         v = data.get(key)
-        if key == "tglspmk" and not v:
-            continue  # tetap rumus =+C7
+        if isinstance(v, str):
+            v = v.strip()
         if key in ("tglspk", "tglspmk") and isinstance(v, str) and v:
             v = _tgl(v) or v
-        if key in ("nilaispk", "waktu") and isinstance(v, str) and v.strip():
-            try:
-                v = float(v.replace(".", "").replace(",", ".")) if key == "nilaispk" else v.strip()
-            except ValueError:
-                pass
-        k.tulis("Database", rr, 3, v if v not in (None, "") else None)
-    for rr, key in zip(P["db_opd"], ("opd1", "opd2", "opd3")):
-        if data.get(key):
-            k.tulis("Database", rr, 2, data[key])
+        if key == "nilaispk":
+            v = _rupiah(v) if v not in (None, "") else None
+        if key == "waktu" and isinstance(v, str) and v:
+            m = re.match(r"\d+", v)
+            v = int(m.group(0)) if m else v
+        k.tulis("Database", rr, 3, v if v not in (None, "") else '=""')
+    for rr, key in zip(P["db_opd"] or [29, 30, 31], ("opd1", "opd2", "opd3")):
+        k.tulis("Database", rr, 2, (data.get(key) or "").strip() or '=""')
+    rumus_periode(k)
+
+
+def rumus_periode(k, sh="Database"):
+    """Tabel minggu & bulan di Database: minggu 1 = tanggal SPK s/d hari Minggu pertama, minggu berikutnya
+    Senin-Minggu, minggu terakhir s/d akhir kontrak (tgl SPK + waktu pelaksanaan - 1); bulan = 4 minggu."""
+    kolB = [(_t(v).upper() if v is not None else "") for (v,) in k.baca_blok(sh, 40, 2, 80, 2)]
+    try:
+        m0 = 40 + next(i for i, t in enumerate(kolB) if t in ("MINNGU", "MINGGU"))
+        b0 = 40 + next(i for i, t in enumerate(kolB) if t == "BULAN")
+    except StopIteration:
+        return
+    akhir = "$C$7+VALUE($C$14)-1"
+    w1, w2 = m0 + 1, b0 - 2          # baris minggu I .. terakhir (b0-1 = baris jumlah hari)
+    tot = b0 - 1
+    for r in range(w1, w2 + 1):
+        if r == w1:
+            d = '=IF(OR($C$7="",$C$14=""),"",$C$7)'
+            e = f'=IF(D{r}="","",MIN(D{r}+7-WEEKDAY(D{r},2),{akhir}))'
+        else:
+            d = f'=IF(E{r - 1}="","",IF(E{r - 1}>={akhir},"",E{r - 1}+1))'
+            e = f'=IF(D{r}="","",MIN(D{r}+6,{akhir}))'
+        k.tulis_baris(sh, r, 4, [d, e, f'=IF(D{r}="","",D{r})', f'=IF(E{r}="","",E{r})',
+                                 f'=IF(D{r}="","",E{r}-D{r}+1)', f'=IF(D{r}="","",SUM($H${w1}:H{r}))',
+                                 f'=IF(D{r}="","",$H${tot}-I{r})'])
+    k.tulis(sh, tot, 8, f"=SUM(H{w1}:H{w2})")
+    bl1 = b0 + 1
+    for i_, r in enumerate(range(bl1, bl1 + 4)):
+        a = w1 + 4 * i_
+        if a > w2:
+            break
+        z = min(a + 3, w2)
+        k.tulis_baris(sh, r, 4, [f'=IF(D{a}="","",D{a})', f'=IF(D{r}="","",MAX(E{a}:E{z}))',
+                                 f'=IF(D{r}="","",D{r})', f'=IF(E{r}="","",E{r})',
+                                 f'=IF(D{r}="","",E{r}-D{r}+1)', f'=IF(D{r}="","",SUM($H${bl1}:H{r}))',
+                                 f'=IF(D{r}="","",$H${tot}-I{r})'])
 
 
 def _backup_sederhana(k, baris, a0):
@@ -501,43 +561,6 @@ def _rasio(path):
         return None
 
 
-def _cover(k, data, logo_opd, logo_konsultan, kop_kontraktor, log):
-    sh = "COVER"
-    ganti = {}
-    for lama, key in (("PEMERINTAH KABUPATEN KARANGASEM", "pemda"),
-                      ("DINAS KOPERASI, USAHA KECIL DAN MENENGAH,", "dinas1"),
-                      ("PERINDUSTRIAN DAN PERDAGANGAN", "dinas2"),
-                      ("Jalan Ngurah Rai No. 52, Telp/Fax ( 0363 ) 21474", "alamat")):
-        if data.get(key) or (key != "pemda" and data.get("dinas1") and key in data):
-            ganti[lama] = data.get(key) or ""
-    berubah = bool(ganti)
-    blok = k.baca_blok(sh, 1, 1, 380, 62)
-    for r, baris in enumerate(blok, 1):
-        for c, v in enumerate(baris, 1):
-            if not isinstance(v, str):
-                continue
-            vt = v.strip()
-            if vt in ganti:
-                k.tulis(sh, r, c, ganti[vt] or None)
-            elif berubah and re.search(r"[¾ÿÓ£°]", v):
-                k.tulis(sh, r, c, None)  # baris aksara Bali OPD lama
-    # gambar (point): logo pemda ± 90x120, logo konsultan ± 306x66, kop kontraktor ± 370x72 (rasio 5-6,5)
-    if logo_opd and os.path.exists(logo_opd):
-        rasio = _rasio(logo_opd)
-        if rasio and 0.5 < rasio < 1.4:
-            n = k.ganti_gambar(sh, lambda w, h: 0.6 < w / max(h, 1) < 1.0 and 90 < h < 200, logo_opd)
-            log(f"  COVER: {n} logo OPD diganti")
-        else:
-            log("  * COVER: 'logo OPD' di app berupa kop memanjang (bukan logo), logo pemda template dibiarkan")
-    if logo_konsultan and os.path.exists(logo_konsultan):
-        n = k.ganti_gambar(sh, lambda w, h: 4.0 < w / max(h, 1) < 4.9 and 250 < w < 340, logo_konsultan)
-        log(f"  COVER: {n} logo konsultan diganti")
-    n = k.ganti_gambar(sh, lambda w, h: 4.9 <= w / max(h, 1) < 6.6 and w > 340,
-                       kop_kontraktor if kop_kontraktor and os.path.exists(kop_kontraktor) else None)
-    if n:
-        log(f"  COVER: {n} kop kontraktor " + ("diganti" if kop_kontraktor else "dihapus (file kop belum dipilih)"))
-
-
 # ----------------------------------------------------------------- CLI
 def main():
     import argparse
@@ -551,8 +574,9 @@ def main():
     ap.add_argument("--data", default="", help="JSON data kontrak (kunci seperti DATA_KOSONG)")
     ap.add_argument("--bagian", default="", help="kunci dipisah koma: " + ",".join(k for k, *_ in BAGIAN))
     ap.add_argument("--analisa", default="", help="workbook AHSP Cipta Karya bila RAB tanpa sheet analisa")
-    ap.add_argument("--logo-opd", default="")
-    ap.add_argument("--logo-konsultan", default="")
+    ap.add_argument("--kop-dinas", "--logo-opd", dest="logo_opd", default="", help="gambar kop dinas (cover)")
+    ap.add_argument("--kop-pengawas", "--logo-konsultan", dest="logo_konsultan", default="",
+                    help="gambar kop konsultan pengawas (cover)")
     ap.add_argument("--kop-kontraktor", default="")
     ap.add_argument("--tanpa-kuning", action="store_true")
     ap.add_argument("--gabung-ke", default="", help="tambahkan sheet hasil ke workbook ini (dicadangkan dulu)")
