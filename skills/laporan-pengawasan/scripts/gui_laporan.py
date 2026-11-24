@@ -811,8 +811,9 @@ class JendelaLengkap(tk.Toplevel):
         if gabung:
             a += ["--gabung-ke", self.v_rab.get().strip()]
             hasil = self.v_rab.get().strip()
+        judul = self.title()  # ambil sebelum jendela ditutup
         self.destroy()
-        self.app.jalankan(a, self.title(), hasil=hasil)
+        self.app.jalankan(a, judul, hasil=hasil)
 
 
 class JendelaMasukan(tk.Toplevel):
@@ -998,10 +999,25 @@ class App(tk.Tk):
         self._thumb = {}
         self.tombol_fisik, self.paket2 = [], []
         self._gaya()
+        self.report_callback_exception = self._galat_tk
         self._bangun()
         self.after(100, self._baca_antrian)
         self.after(300, self.cek_ollama)
         self.protocol("WM_DELETE_WINDOW", self._tutup)
+
+    def _galat_tk(self, jenis, nilai, tb):
+        """Error di tombol/jendela: di .exe tidak ada konsol, jadi tampilkan ke pengguna."""
+        import traceback
+        teks = "".join(traceback.format_exception(jenis, nilai, tb))
+        try:
+            self._tulis(teks, "err")
+            os.makedirs(DATA_APP, exist_ok=True)
+            with open(os.path.join(DATA_APP, "error_terakhir.txt"), "w", encoding="utf-8") as f:
+                f.write(teks)
+        except Exception:  # noqa: BLE001
+            pass
+        messagebox.showerror("Terjadi error", f"{nilai}\n\nDetail tersimpan di:\n"
+                             f"{os.path.join(DATA_APP, 'error_terakhir.txt')}", parent=self)
 
     def _gaya(self):
         st = ttk.Style(self)
@@ -1070,7 +1086,8 @@ class App(tk.Tk):
             self.f_log.pack_forget()
         else:
             self.b_dash.pack(side="right")
-            self.f_log.pack(fill="both", expand=False, padx=10, pady=(4, 10))
+            # dipasang di bawah lebih dulu supaya tetap terlihat walau layar laptop pendek
+            self.f_log.pack(side="bottom", fill="both", expand=False, padx=10, pady=(4, 10), before=self.wadah)
         self.halaman = nama
         self.cfg["halaman_terakhir"] = nama
 
@@ -1135,17 +1152,17 @@ class App(tk.Tk):
         grid.pack(fill="both", expand=True, padx=8)
         for i, (key, judul, masukan, ket, aktif) in enumerate(self.KARTU_FISIK):
             k = ttk.LabelFrame(grid, text=judul, padding=8)
-            k.grid(row=i // 2, column=i % 2, sticky="nsew", padx=4, pady=4)
+            k.grid(row=i // 4, column=i % 4, sticky="nsew", padx=4, pady=4)
             ttk.Label(k, text=f"Butuh: {masukan}", font=("Segoe UI", 9, "bold")).pack(anchor="w")
-            ttk.Label(k, text=ket + ("" if aktif else "  — segera hadir"), style="Kecil.TLabel", wraplength=380,
+            ttk.Label(k, text=ket + ("" if aktif else "  — segera hadir"), style="Kecil.TLabel", wraplength=270,
                       justify="left").pack(anchor="w", pady=(2, 6))
             b = ttk.Button(k, text="Buat  ▶", style="Aksi.TButton", state="normal" if aktif else "disabled",
                            command=lambda kk=key: self.buat_fisik(kk))
             b.pack(anchor="w")
             if aktif:
                 self.tombol_fisik.append(b)
-        for c in (0, 1):
-            grid.columnconfigure(c, weight=1)
+        for c in range(4):
+            grid.columnconfigure(c, weight=1, uniform="kartu")
 
     def buat_fisik(self, jenis):
         if jenis == "mc0":
@@ -1732,6 +1749,7 @@ class App(tk.Tk):
             messagebox.showinfo("Sedang berjalan", "Tunggu proses sebelumnya selesai.")
             return
         self._tulis(f"\n▶ {judul}\n", "info")
+        self.judul_proses, self.log_proses = judul, []
         if FROZEN and not exe:  # .exe: jalankan script di dalam proses ini
             modul = os.path.splitext(os.path.basename(args[0]))[0]
             self.proses = ProsesDalam(self.q, modul, args[1:], hasil)
@@ -1786,6 +1804,7 @@ class App(tk.Tk):
         progres = progres or bool(re.search(r"\d+%\s*▕|pulling .*\d+%", teks))
         if self.baris_progres and progres:
             self.log.delete("end-2l", "end-1l")
+        getattr(self, "log_proses", []).append(teks)
         tag = ("err" if re.search(r"Traceback|Error|GAGAL|TIDAK DITEMUKAN|tidak bisa", teks) else
                "warn" if teks.lstrip().startswith("*") else "ok" if teks.startswith("Selesai") else None)
         self._tulis(teks + "\n", tag)
@@ -1806,6 +1825,24 @@ class App(tk.Tk):
             self._tulis(f"✖ Berhenti dengan kode {kode}. Lihat pesan di atas.\n", "err")
         self.b_buka_hasil.configure(state="normal" if self.file_terakhir else "disabled")
         self.cek_ollama()
+        log = getattr(self, "log_proses", [])
+        try:
+            os.makedirs(DATA_APP, exist_ok=True)
+            with open(os.path.join(DATA_APP, "log_proses_terakhir.txt"), "w", encoding="utf-8") as f:
+                f.write("\n".join([getattr(self, "judul_proses", "")] + log))
+        except Exception:  # noqa: BLE001
+            pass
+        if self.halaman != "fisik":
+            return
+        judul = getattr(self, "judul_proses", "Proses")
+        if kode == 0 and hasil and os.path.exists(hasil):
+            if messagebox.askyesno(judul, f"Selesai.\n\nHasil:\n{hasil}\n\nBuka file sekarang?", parent=self):
+                buka(hasil)
+        elif kode == 0:
+            messagebox.showinfo(judul, "Selesai.\n\n" + "\n".join(log[-8:]), parent=self)
+        else:
+            messagebox.showerror(judul, "Gagal. Pesan terakhir:\n\n" + "\n".join(log[-12:]) +
+                                 f"\n\nLog lengkap: {os.path.join(DATA_APP, 'log_proses_terakhir.txt')}", parent=self)
 
     def _tulis(self, teks, tag=None):
         self.log.insert("end", teks, tag)
