@@ -652,16 +652,20 @@ class PilihSheet(tk.Toplevel):
         self.tv.tag_configure("saran", background="#E2EFDA")
         self.tv.pack(fill="both", expand=True)
         self.tv.bind("<Double-1>", lambda e: self._ok())
+        self.tv.bind("<<TreeviewSelect>>", lambda e: self._kelompok())
+        self.f_kel = ttk.LabelFrame(f, text="Kolom harga yang dipakai", padding=6)
+        self.v_kel = tk.IntVar(value=-1)
         n_sembunyi = sum(not d["terlihat"] for d in daftar)
         self.v_semua = tk.BooleanVar(value=any(not d["terlihat"] and d["nama"] == terakhir for d in daftar))
         if n_sembunyi:
             ttk.Checkbutton(f, text=f"Tampilkan sheet tersembunyi ({n_sembunyi})", variable=self.v_semua,
                             command=self._isi).pack(anchor="w", pady=(4, 0))
         self._isi()
-        bb = ttk.Frame(f)
+        self.f_bawah = bb = ttk.Frame(f)
         bb.pack(fill="x", pady=(10, 0))
         ttk.Button(bb, text="Batal", command=self.destroy).pack(side="right")
         ttk.Button(bb, text="Pakai sheet ini", style="Aksi.TButton", command=self._ok).pack(side="right", padx=6)
+        self._kelompok()
         self.update_idletasks()
         x = induk.winfo_rootx() + max(0, (induk.winfo_width() - self.winfo_width()) // 2)
         y = induk.winfo_rooty() + max(0, (induk.winfo_height() - self.winfo_height()) // 3)
@@ -686,12 +690,36 @@ class PilihSheet(tk.Toplevel):
             self.tv.selection_set(pilih)
             self.tv.see(pilih)
 
+    def _kelompok(self):
+        """Sheet dengan beberapa kelompok harga (HPS / penawaran / negosiasi): tanya kolom harga mana."""
+        if not hasattr(self, "f_bawah"):
+            return
+        for w in self.f_kel.winfo_children():
+            w.destroy()
+        sel = self.tv.selection()
+        nama = str(self.tv.item(sel[0], "values")[0]) if sel else ""
+        kel = next((d.get("kelompok") or [] for d in self.daftar if d["nama"] == nama), [])
+        if len(kel) < 2:
+            self.f_kel.pack_forget()
+            self.v_kel.set(-1)
+            return
+        ttk.Label(self.f_kel, text="Sheet ini punya beberapa kelompok harga. Harga satuan & jumlah SEBELUM pajak "
+                                   "dari kelompok terpilih yang dipakai (bawaan: paling kanan = hasil akhir).",
+                  style="Kecil.TLabel", wraplength=560, justify="left").pack(anchor="w")
+        self.v_kel.set(len(kel) - 1)
+        for i, g in enumerate(kel):
+            pj = f", PPN {g['tarif'] * 100:g}% per item" if g.get("tarif") else ""
+            ttk.Radiobutton(self.f_kel, text=f"{g['nama']}  —  total sebelum pajak Rp {g['total']:,.0f}{pj}",
+                            value=i, variable=self.v_kel).pack(anchor="w")
+        self.f_kel.pack(fill="x", pady=(8, 0), before=self.f_bawah)
+
     def _ok(self):
         sel = self.tv.selection()
         if not sel:
             messagebox.showinfo("Pilih sheet RAB", "Pilih salah satu sheet.", parent=self)
             return
         self.hasil = str(self.tv.item(sel[0], "values")[0])
+        self.kelompok = self.v_kel.get() if self.v_kel.get() >= 0 else None
         self.destroy()
 
 
@@ -839,7 +867,7 @@ class JendelaLengkap(tk.Toplevel):
                            "template tetap utuh. Proses ± 1 menit.", style="Kecil.TLabel", wraplength=900,
                   justify="left").pack(anchor="w", pady=(8, 0))
         ttk.Button(t3, text="Generate", style="Aksi.TButton", command=self.generate).pack(anchor="e", pady=(16, 0))
-        self.sheet_rab = ""
+        self.sheet_rab, self.kelompok = "", None
         self.v_rab.trace_add("write", lambda *_: self._file_berubah())
 
     def _pilih(self, var, gambar=False):
@@ -886,11 +914,12 @@ class JendelaLengkap(tk.Toplevel):
                 self.l_scan.configure(text="Gagal membaca file — lihat pesan.")
                 messagebox.showerror("Scan RAB", hasil["err"], parent=self)
                 return
-            pilih = PilihSheet(self, os.path.basename(path), hasil["daftar"], self.sheet_rab).hasil
-            if not pilih:
+            dlg = PilihSheet(self, os.path.basename(path), hasil["daftar"], self.sheet_rab)
+            if not dlg.hasil:
                 self.l_scan.configure(text="Scan dibatalkan: sheet RAB belum dipilih.")
                 return
-            self._scan_sheet(path, pilih)
+            self.kelompok = getattr(dlg, "kelompok", None)
+            self._scan_sheet(path, dlg.hasil)
         tunggu()
 
     def _scan_sheet(self, path, sheet):
@@ -903,12 +932,12 @@ class JendelaLengkap(tk.Toplevel):
             try:
                 import baca_rab as br
                 import ahsp_ck as ck
-                rab = br.baca(path, sheet=sheet)
+                rab = br.baca(path, sheet=sheet, kelompok=self.kelompok)
                 if not rab["ada_sheet_analisa"]:
                     ana = self.v_ana.get().strip()
                     data = ck.muat(ana) if ana and os.path.exists(ana) else ck.muat(
                         os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
-                    rab = br.baca(path, data, sheet=sheet)
+                    rab = br.baca(path, data, sheet=sheet, kelompok=self.kelompok)
                 hasil["rab"] = rab
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = str(e)
@@ -942,7 +971,7 @@ class JendelaLengkap(tk.Toplevel):
         n, hit, kuning = br.ringkas(rab)
         self.l_scan.configure(text=f"Sheet '{rab['sheet']}': {n} item — " + ", ".join(
             f"{label.get(k, k)} {v}" for k, v in sorted(hit.items())) + f"; KUNING {len(kuning)} item")
-        for key in ("kegiatan", "subkegiatan", "pekerjaan", "lokasi", "tahun"):
+        for key in ("kegiatan", "subkegiatan", "pekerjaan", "lokasi", "tahun", "kontraktor"):
             if rab["info"].get(key) and not self.v[key].get().strip():
                 self.v[key].set(rab["info"][key])
         if kuning:
@@ -971,6 +1000,8 @@ class JendelaLengkap(tk.Toplevel):
         self.app._simpan()
         a = [os.path.join(HERE, "laporan_lengkap.py"), "--rab", self.v_rab.get().strip(), "--output", hasil,
              "--data", pj, "--bagian", ",".join(bagian), "--sheet", self.rab["sheet"]]
+        if self.kelompok is not None:
+            a += ["--kelompok", str(self.kelompok + 1)]
         if self.v_ana.get().strip():
             a += ["--analisa", self.v_ana.get().strip()]
         for key, opsi in (("logo_opd", "--logo-opd"), ("logo_perusahaan", "--logo-konsultan")):

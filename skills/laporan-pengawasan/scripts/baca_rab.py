@@ -43,12 +43,22 @@ def cari_sheet_rab(wb):
         kepala = _kepala(ws)
         if kepala:
             calon.append((ws, kepala))
+    if not calon:  # tidak ada sheet bernama RAB...: sheet terlihat pertama yang punya tabel RAB
+        for ws in wb.worksheets:
+            if ws.sheet_state == "visible" and not ws.title.strip().upper().startswith(("REKAP", "BACKUP")):
+                kepala = _kepala(ws)
+                if kepala:
+                    return ws, kepala
     return calon[0] if calon else (None, None)
 
 
 KATA_JUDUL = re.compile(r"^(NO\.?|NOMOR|N0|URAIAN|PEKERJAAN|JENIS|ITEM|SAT\.?|SATUAN|VOL\.?|VOLUME|HARGA|JUMLAH|JML\.?|"
                         r"RP\.?|\(?RP\.?\)?|KET\.?|KETERANGAN|KODE|ANALISA|BOBOT|%|=|X|DAN|TOTAL|"
-                        r"\(|\)|[A-Z]|\d{1,2})$")
+                        # lampiran BA klarifikasi/negosiasi: beberapa kelompok harga + kolom pajak per item
+                        r"PAJAK|PPN|SBLM|SEBELUM|SESUDAH|STLH|SETELAH|TERMASUK|TMSK|INCL|EXCL|TANPA|HRG|SATUA|"
+                        r"HPS|OE|PENAWARAN|TERKOREKSI|KOREKSI|NEGOSIASI|NEGO|KLARIFIKASI|HASIL|KONTRAK|KESEPAKATAN|"
+                        r"KUANTITAS|QTY|NILAI|PRICE|UNIT|AMOUNT|DESKRIPSI|DESCRIPTION|"
+                        r"\(|\)|[A-Z]|\d{1,3}([.,]\d+)?%?)$")
 
 
 def _baris_judul(ws, r, kolom):
@@ -61,7 +71,7 @@ def _baris_judul(ws, r, kolom):
         return None  # baris kosong: netral
     for v in isi:
         if isinstance(v, (int, float)):
-            if not (isinstance(v, int) or float(v).is_integer()) or v > 20:
+            if not 0 <= v <= 100:  # kode kolom 1 2 3 ... / tarif pajak 0,11 / 11
                 return False
             continue
         kata = re.split(r"[\s/\-,:]+", _t(v).upper().replace("(", " ( ").replace(")", " ) "))
@@ -99,41 +109,106 @@ def _kepala(ws):
             bawah += 1
         while bawah > r and _baris_judul(ws, bawah, kolom) is None:
             bawah -= 1
-        label = {}
+        gabung = _sel_gabung(ws, atas, bawah)
+        label, grup, angka = {}, {}, {}
         for c in kolom:
             bag = []
             for rr in range(atas, bawah + 1):
                 if _kode_kolom(ws, rr, kolom):
                     continue
-                t = _t(ws.cell(rr, c).value).upper()
-                if t and not re.fullmatch(r"\(?RP\.?\)?|\( ?RP ?\)", t):
+                v, induk = gabung.get((rr, c), (ws.cell(rr, c).value, False))
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    angka.setdefault(c, v)  # mis. tarif pajak di bawah judul "Pajak"
+                    continue
+                t = re.sub(r"\s+", " ", re.sub(r"[,;:]+", " ", _t(v).upper())).strip()
+                if induk and t:  # judul gabungan di atas sub-judul: nama kelompok (HPS, PENAWARAN, ...)
+                    grup[c] = t
+                    continue
+                if t and not re.fullmatch(r"\(?RP\.?\)?|\( ?RP ?\)", t) and (not bag or bag[-1] != t):
                     bag.append(t)
             if bag:
                 label[c] = " ".join(bag)
-        k = {}
+        k, harga, jumlah, pajak = {}, [], [], []
         for c, t in label.items():
-            if "VOLUME" in t or t in ("VOL", "VOL."):
+            rapat = t.replace(" ", "").rstrip(".")
+            if "VOLUME" in t or rapat in ("VOL", "KUANTITAS", "QTY"):
                 k.setdefault("vol", c)
-            elif "JUMLAH" in t or "JML" in t:
-                k.setdefault("jumlah", c)
-            elif "HARGA" in t:
-                k.setdefault("harga", c)
-            elif re.fullmatch(r"SAT\.?|SATUAN", t):
+            elif re.search(r"JUMLAH|JML|TOTAL|AMOUNT", t):
+                jumlah.append(c)
+            elif re.search(r"HARGA|^H SAT|^HRG|UNIT PRICE|^H\.? ?SATUAN", t):
+                harga.append(c)
+            elif re.search(r"PAJAK|PPN", t):
+                pajak.append(c)
+            elif rapat in ("SAT", "SATUAN"):
                 k.setdefault("sat", c)
-            elif re.fullmatch(r"NO\.?|NOMOR|N0", t):
+            elif rapat in ("NO", "NOMOR", "N0"):
                 k.setdefault("no", c)
-            elif re.search(r"URAIAN|PEKERJAAN|ITEM|JENIS", t):
+            elif re.search(r"URAIAN|PEKERJAAN|ITEM|JENIS|DESKRIPSI|DESCRIPTION", t):
                 k.setdefault("uraian", c)
             elif re.fullmatch(r"KODE.*|ANALISA.*", t):
                 k.setdefault("kode", c)
         if "uraian" not in k and "no" in k:
             k["uraian"] = k["no"] + 1
-        if {"uraian", "vol", "harga"} <= set(k):
-            k["baris"] = bawah
-            k["baris_kepala"] = r
-            k["label"] = label
-            return k
+        if not harga or not {"uraian", "vol"} <= set(k):
+            continue
+        # kelompok harga: tiap kolom harga satuan + kolom jumlah/pajak sampai kolom harga berikutnya
+        kelompok = []
+        for i, ch in enumerate(sorted(harga)):
+            batas = sorted(harga)[i + 1] if i + 1 < len(harga) else maks_c + 1
+            jml = [c for c in jumlah if ch < c < batas]
+            pjk = [c for c in pajak if ch < c < batas]
+            # jumlah sebelum pajak: berlabel SBLM/SEBELUM/EXCL/TANPA, atau yang tidak menyebut pajak
+            sblm = [c for c in jml if re.search(r"SBLM|SEBELUM|EXCL|TANPA", label[c])] or \
+                [c for c in jml if not re.search(r"PAJAK|PPN|TERMASUK|INCL", label[c])]
+            if pjk and len(jml) > 1 and not any(re.search(r"SBLM|SEBELUM|EXCL|TANPA", label[c]) for c in jml):
+                sblm = [c for c in jml if c < pjk[0]] or sblm  # Total | Pajak | Jml: total sebelum kolom pajak
+            tarif = next((angka[c] for c in pjk if c in angka), None)
+            nama = next((grup[c] for c in range(ch, -1, -1) if c in grup and
+                         all(c2 not in harga or c2 == ch for c2 in range(c, ch + 1))), "")
+            kelompok.append({"nama": nama or label[ch].title(), "harga": ch, "jumlah": (sblm or jml or [None])[0],
+                             "jumlah_pajak": next((c for c in jml if c not in sblm[:1]), None),
+                             "pajak": pjk[0] if pjk else None,
+                             "tarif": (tarif / 100 if tarif and tarif > 1 else tarif) or None})
+        pilih = kelompok[-1] if len(kelompok) > 1 else kelompok[0]  # bawaan: paling kanan (hasil akhir)
+        k["harga"] = pilih["harga"]
+        if pilih["jumlah"]:
+            k["jumlah"] = pilih["jumlah"]
+        k["kelompok"] = kelompok
+        k["baris"] = bawah
+        k["baris_kepala"] = r
+        k["label"] = label
+        return k
     return None
+
+
+def _sel_gabung(ws, atas, bawah):
+    """{(baris, kolom): (nilai sel kiri-atas, induk)} untuk sel gabungan di pita judul. induk = gabungan beberapa
+    kolom yang di bawahnya masih ada sub-judul (mis. 'HPS' di atas H.SATUAN / Total / Pajak / Jml)."""
+    hasil = {}
+    kolom = range(1, min(ws.max_column, 40) + 1)
+    for rg in getattr(ws, "merged_cells", None) and ws.merged_cells.ranges or ():
+        if rg.max_row < atas or rg.min_row > bawah:
+            continue
+        v = ws.cell(rg.min_row, rg.min_col).value
+        induk = rg.max_col > rg.min_col and any(
+            _t(ws.cell(rr, c).value) for rr in range(rg.max_row + 1, bawah + 1) if not _kode_kolom(ws, rr, kolom)
+            for c in range(rg.min_col, rg.max_col + 1))
+        for rr in range(max(rg.min_row, atas), min(rg.max_row, bawah) + 1):
+            for c in range(rg.min_col, rg.max_col + 1):
+                # gabungan vertikal: nilai hanya di baris teratas (jangan diulang)
+                hasil[(rr, c)] = (v if rr == rg.min_row else None, induk)
+    return hasil
+
+
+def pakai_kelompok(k, i):
+    """Ganti kolom harga/jumlah ke kelompok harga ke-i (mis. HPS / penawaran / negosiasi)."""
+    g = k["kelompok"][i]
+    k["harga"] = g["harga"]
+    if g["jumlah"]:
+        k["jumlah"] = g["jumlah"]
+    else:
+        k.pop("jumlah", None)
+    return k
 
 
 def _rekap_analisa(wbv, wbf):
@@ -231,8 +306,16 @@ def daftar_sheet(path):
             for r in range(k["baris"] + 1, min(ws.max_row, k["baris"] + 2000) + 1):
                 if kv and _num(ws.cell(r, kv).value):
                     n += 1
+        kel = []
+        for g in (k or {}).get("kelompok", []):
+            tot = 0.0
+            if g["jumlah"]:
+                for r in range(k["baris"] + 1, min(ws.max_row, k["baris"] + 2000) + 1):
+                    if k.get("vol") and _num(ws.cell(r, k["vol"]).value):
+                        tot += _num(ws.cell(r, g["jumlah"]).value) or 0
+            kel.append(dict(g, total=tot))
         hasil.append({"nama": ws.title, "terlihat": ws.sheet_state == "visible", "tabel": bool(k), "item": n,
-                      "saran": otomatis is not None and ws.title == otomatis.title})
+                      "saran": otomatis is not None and ws.title == otomatis.title, "kelompok": kel})
     if otomatis is None:  # tidak ada sheet bernama RAB...: sarankan tabel terlihat dengan item terbanyak
         calon = [h for h in hasil if h["tabel"] and h["terlihat"]]
         if calon:
@@ -240,7 +323,7 @@ def daftar_sheet(path):
     return siap, hasil
 
 
-def baca(path, data_ahsp=None, sheet=None):
+def baca(path, data_ahsp=None, sheet=None, kelompok=None):
     """Kembalikan dict: {'sheet', 'kepala', 'info': {pekerjaan, lokasi, kegiatan, subkegiatan, program},
     'baris': [ {jenis, no, uraian, sat, vol, harga, jumlah, status, kode, analisa, ket, vol_ref, r} ],
     'ada_sheet_analisa', 'ppn', 'backup': nama sheet backup volume}"""
@@ -260,6 +343,10 @@ def baca(path, data_ahsp=None, sheet=None):
         wsv, k = cari_sheet_rab(wbv)
     if wsv is None:
         raise SystemExit("Sheet RAB (kepala VOLUME / SAT / HARGA) tidak ditemukan di file itu.")
+    if kelompok is not None and len(k.get("kelompok", [])) > 1:
+        if not 0 <= kelompok < len(k["kelompok"]):
+            raise SystemExit(f"Kelompok harga ke-{kelompok + 1} tidak ada (ada {len(k['kelompok'])}).")
+        pakai_kelompok(k, kelompok)
     wsf = wbf[wsv.title]
     rekap = _rekap_analisa(wbv, wbf)
     nama_sheet = {ws.title for ws in wbv.worksheets}
@@ -276,7 +363,8 @@ def baca(path, data_ahsp=None, sheet=None):
             val = next((_t(wsv.cell(r, cc).value) for cc in range(c + 1, c + 6)
                         if _t(wsv.cell(r, cc).value) not in ("", ":")), "")
             for kunci, awal in (("program", "PROGRAM"), ("kegiatan", "KEGIATAN"), ("subkegiatan", "SUB"),
-                                ("pekerjaan", "PEKERJAAN"), ("lokasi", "LOKASI"), ("tahun", "TAHUN")):
+                                ("pekerjaan", "PEKERJAAN"), ("lokasi", "LOKASI"), ("tahun", "TAHUN"),
+                                ("kontraktor", "PENYEDIA"), ("kontraktor", "KONTRAKTOR")):
                 if lb.startswith(awal) and kunci not in info and val:
                     if kunci == "kegiatan" and lb.startswith("SUB"):
                         continue
@@ -407,6 +495,10 @@ def baca(path, data_ahsp=None, sheet=None):
                         break
                 if ppn:
                     break
+    if ppn is None:  # pajak per item di kolom kelompok harga (mis. lampiran BA negosiasi)
+        g = next((g for g in k.get("kelompok", []) if g["harga"] == k["harga"]), None)
+        if g and g.get("tarif"):
+            ppn = round(g["tarif"], 4)
     backup = next((ws.title for ws in wbv.worksheets if ws.title.strip().upper().startswith(("BACKUP", "BACK UP"))),
                   None)
     return {"path": path, "asli": asli, "sheet": wsv.title, "kepala": k, "info": info, "baris": baris,

@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Scan RAB: lampiran BA klarifikasi/negosiasi (beberapa kelompok harga)
+- Sheet dengan beberapa kelompok harga berdampingan (mis. **HPS | PENAWARAN TERKOREKSI | HASIL NEGOSIASI**, masing-masing H.Satuan / Total sblm pajak / Pajak / Jml harga) kini terbaca. Nama kelompok diambil dari judul gabungan di atasnya.
+- Jendela pilih sheet menampilkan **Kolom harga yang dipakai** + total tiap kelompok (bawaan: paling kanan = hasil akhir). Yang dipakai: harga satuan & jumlah **sebelum pajak**; tarif PPN dibaca dari judul kolom Pajak (0,11 / 11,00).
+- Judul kolom tidak baku dikenali: "H,SATUAN", "SATUA/N" (terpotong 2 baris), "NO,", "TOTAL", "sblm pajak", sel judul gabungan. "Penyedia : …" di kop → data kontraktor.
+- Tanpa sheet bernama RAB, sheet terlihat pertama yang bertabel dipakai otomatis. CLI: `--kelompok n`.
+- Perbaikan: kop RAB hasil tidak lagi menyisakan teks proyek contoh template (Bebandem) bila data kontrak kosong.
+
 ### Buat MC-0: pilih sheet RAB, isi hasil Database + RAB + MC-0
 - Alur: pilih file Excel → **Scan** (semua sheet diperiksa) → app **menanyakan sheet mana yang dipakai sebagai RAB** (sheet bertabel volume/satuan/harga diberi ✓, pilihan otomatis ditandai hijau, sheet tersembunyi bisa ditampilkan) → isi RAB ditampilkan (kuning) → Generate.
 - File MC-0 kini hanya berisi **Database, RAB, MC-0** (Cover & Backup MC-0 tidak ikut; volume ditulis sebagai angka).

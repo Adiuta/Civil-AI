@@ -305,8 +305,9 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
         kop_blok = k.baca_blok(sh_rab, 1, 2, a0 - 1, 2)
         for rr in range(1, a0):
             lb = _t(kop_blok[rr - 1][0]).upper()
-            if lb in kop and kop[lb]:
-                k.tulis(sh_rab, rr, 6, str(kop[lb]).upper())
+            if lb in kop:  # kosong = dikosongkan (jangan tinggalkan kop proyek contoh di template)
+                v = kop[lb]
+                k.tulis(sh_rab, rr, 6, str(v).upper() if v not in (None, "") else None)
                 if lb == "PEKERJAAN":
                     k.tulis(sh_rab, rr + 1, 6, None)
         # 5. Database
@@ -429,6 +430,8 @@ def main():
     ap = argparse.ArgumentParser(description="Laporan fisik lengkap dari template (tahap 1: dari RAB)")
     ap.add_argument("--rab", required=True)
     ap.add_argument("--sheet", default="", help="nama sheet RAB (kosong = cari otomatis)")
+    ap.add_argument("--kelompok", type=int, default=0,
+                    help="kelompok harga ke-n bila sheet punya beberapa (HPS/penawaran/nego); 0 = paling kanan")
     ap.add_argument("--output", required=True)
     ap.add_argument("--data", default="", help="JSON data kontrak (kunci seperti DATA_KOSONG)")
     ap.add_argument("--bagian", default="", help="kunci dipisah koma: " + ",".join(k for k, *_ in BAGIAN))
@@ -442,12 +445,13 @@ def main():
     ap.add_argument("--cek-saja", action="store_true", help="hanya scan RAB (laporan CEK RAB)")
     a = ap.parse_args()
     data_ahsp = None
-    rab = br.baca(a.rab, sheet=a.sheet or None)
+    rab = br.baca(a.rab, sheet=a.sheet or None, kelompok=a.kelompok - 1 if a.kelompok else None)
     if not rab["ada_sheet_analisa"]:
         import ahsp_ck as ck
         data_ahsp = ck.muat(a.analisa) if a.analisa and os.path.exists(a.analisa) else \
             ck.muat(os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
-        rab = br.baca(a.rab, data_ahsp, sheet=a.sheet or None)
+        rab = br.baca(a.rab, data_ahsp, sheet=a.sheet or None,
+                      kelompok=a.kelompok - 1 if a.kelompok else None)
     n, hit, kuning = br.ringkas(rab)
     print(f"RAB '{rab['sheet']}': {n} item; " + ", ".join(f"{k} {v}" for k, v in sorted(hit.items())))
     for b in kuning:
