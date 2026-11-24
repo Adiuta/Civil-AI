@@ -46,41 +46,90 @@ def cari_sheet_rab(wb):
     return calon[0] if calon else (None, None)
 
 
-def _kepala(ws):
-    """{'baris', 'no', 'uraian', 'vol', 'sat', 'harga', 'jumlah'} dari baris kepala tabel RAB."""
-    for r in range(1, min(ws.max_row, 40) + 1):
-        teks = {c: _t(ws.cell(r, c).value).upper() for c in range(1, min(ws.max_column, 30) + 1)}
-        if not any("VOLUME" in t for t in teks.values()):
+KATA_JUDUL = re.compile(r"^(NO\.?|NOMOR|N0|URAIAN|PEKERJAAN|JENIS|ITEM|SAT\.?|SATUAN|VOL\.?|VOLUME|HARGA|JUMLAH|JML\.?|"
+                        r"RP\.?|\(?RP\.?\)?|KET\.?|KETERANGAN|KODE|ANALISA|BOBOT|%|=|X|DAN|TOTAL|"
+                        r"\(|\)|[A-Z]|\d{1,2})$")
+
+
+def _baris_judul(ws, r, kolom):
+    """True bila semua isi baris r berupa kata judul tabel / kode kolom (a b c, 1 2 3, 'Rp.', 'f = d x e')."""
+    isi = [ws.cell(r, c).value for c in kolom]
+    isi = [v for v in isi if v not in (None, "")]
+    if not isi:
+        return None  # baris kosong: netral
+    for v in isi:
+        if isinstance(v, (int, float)):
+            if not (isinstance(v, int) or float(v).is_integer()) or v > 20:
+                return False
             continue
-        k = {"baris": r}
-        for c, t in teks.items():
-            if t.startswith("NO") and "no" not in k:
-                k["no"] = c
-            elif ("JENIS PEKERJAAN" in t or "URAIAN" in t or "ITEM PEKERJAAN" in t) and "uraian" not in k:
-                k["uraian"] = c
-            elif "VOLUME" in t and "vol" not in k:
-                k["vol"] = c
-            elif t.startswith("SAT") and "SAT. HARGA" not in t and "SATUAN" != t and "sat" not in k:
-                k["sat"] = c
-            elif ("SAT. HARGA" in t or "HARGA SATUAN" in t or (t == "SATUAN" and "harga" not in k)) \
-                    and "harga" not in k:
-                k["harga"] = c
-            elif ("JML" in t or "JUMLAH" in t) and "jumlah" not in k:
-                k["jumlah"] = c
-        # kepala 2 baris (HARGA / SATUAN di bawahnya)
-        if "harga" not in k:
-            for c in range(1, min(ws.max_column, 30) + 1):
-                t2 = _t(ws.cell(r + 1, c).value).upper()
-                if t2 in ("SATUAN", "SAT. HARGA") or "HARGA" in _t(ws.cell(r - 1, c).value).upper() and \
-                        t2.startswith("SATUAN"):
-                    k["harga"] = c
-                    break
-        if "sat" not in k:
-            for c, t in teks.items():
-                if t.startswith("SAT"):
-                    k["sat"] = c
-                    break
+        kata = re.split(r"[\s/\-,:]+", _t(v).upper().replace("(", " ( ").replace(")", " ) "))
+        if not all(KATA_JUDUL.match(w) or re.fullmatch(r"[A-Z]?=?[A-Z]?", w) for w in kata if w):
+            return False
+    return True
+
+
+def _kode_kolom(ws, r, kolom):
+    """Baris kode kolom: a b c ... / 1 2 3 ... / 'f = d x e'."""
+    isi = [ws.cell(r, c).value for c in kolom if ws.cell(r, c).value not in (None, "")]
+    return bool(isi) and all(isinstance(v, int) or re.fullmatch(r"[a-zA-Z]|\d{1,2}|.*=.*", _t(v)) for v in isi)
+
+
+def _kepala(ws):
+    """Kenali tabel RAB di posisi mana pun: cari baris yang memuat 'VOLUME', ambil pita baris judul di sekitarnya
+    (judul 1-3 tingkat, sel gabungan), gabungkan teks judul per kolom lalu kenali kolomnya dari teks gabungan:
+    NO, URAIAN/PEKERJAAN, SAT/SATUAN, VOLUME, HARGA (SATUAN), JUMLAH (HARGA).
+    Kembalikan {'baris' (baris terakhir sebelum data), 'baris_kepala', 'no', 'uraian', 'sat', 'vol', 'harga',
+    'jumlah'}."""
+    maks_c = min(ws.max_column, 40)
+    kolom = range(1, maks_c + 1)
+    for r in range(1, min(ws.max_row, 60) + 1):
+        if not any("VOLUME" in _t(ws.cell(r, c).value).upper() or _t(ws.cell(r, c).value).upper() in ("VOL", "VOL.")
+                   for c in kolom):
+            continue
+        # pita judul: naik/turun selama barisnya berisi kata judul (baris kosong boleh di tengah)
+        atas = r
+        while atas > 1 and _baris_judul(ws, atas - 1, kolom) is not False and r - atas < 3:
+            if _baris_judul(ws, atas - 1, kolom) is None and _baris_judul(ws, atas - 2, kolom) is not True:
+                break
+            atas -= 1
+        bawah = r
+        while bawah < ws.max_row and _baris_judul(ws, bawah + 1, kolom) is not False and bawah - r < 4:
+            bawah += 1
+        while bawah > r and _baris_judul(ws, bawah, kolom) is None:
+            bawah -= 1
+        label = {}
+        for c in kolom:
+            bag = []
+            for rr in range(atas, bawah + 1):
+                if _kode_kolom(ws, rr, kolom):
+                    continue
+                t = _t(ws.cell(rr, c).value).upper()
+                if t and not re.fullmatch(r"\(?RP\.?\)?|\( ?RP ?\)", t):
+                    bag.append(t)
+            if bag:
+                label[c] = " ".join(bag)
+        k = {}
+        for c, t in label.items():
+            if "VOLUME" in t or t in ("VOL", "VOL."):
+                k.setdefault("vol", c)
+            elif "JUMLAH" in t or "JML" in t:
+                k.setdefault("jumlah", c)
+            elif "HARGA" in t:
+                k.setdefault("harga", c)
+            elif re.fullmatch(r"SAT\.?|SATUAN", t):
+                k.setdefault("sat", c)
+            elif re.fullmatch(r"NO\.?|NOMOR|N0", t):
+                k.setdefault("no", c)
+            elif re.search(r"URAIAN|PEKERJAAN|ITEM|JENIS", t):
+                k.setdefault("uraian", c)
+            elif re.fullmatch(r"KODE.*|ANALISA.*", t):
+                k.setdefault("kode", c)
+        if "uraian" not in k and "no" in k:
+            k["uraian"] = k["no"] + 1
         if {"uraian", "vol", "harga"} <= set(k):
+            k["baris"] = bawah
+            k["baris_kepala"] = r
+            k["label"] = label
             return k
     return None
 
