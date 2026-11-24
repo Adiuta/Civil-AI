@@ -7,12 +7,6 @@ Nomor versi ada di file `VERSION`. Tiap versi punya rilis di halaman **Releases*
 - Versi beta (mis. `2-beta`) diperbarui setiap push, untuk dicoba sebelum dijadikan final.
 
 
-### Perbaikan — tombol Buat MC-0 tidak menghasilkan apa-apa
-- Tombol **Generate** di jendela Buat MC-0 menutup jendela sebelum membaca judulnya, sehingga proses gagal tanpa pesan (di .exe tidak ada konsol). Sudah diperbaiki.
-- Error di tombol/jendela kini muncul sebagai pesan dan disimpan ke `error_terakhir.txt`; log tiap proses disimpan ke `log_proses_terakhir.txt` (folder data app).
-- Selesai proses di halaman Laporan Fisik: muncul pesan berisi lokasi hasil + pilihan langsung membuka file; kalau gagal, muncul pesan terakhir dari log.
-- Panel *Proses* selalu terlihat walau layar laptop pendek; kartu dashboard Laporan Fisik disusun 4 kolom.
-
 ## Rollback ke versi sebelumnya
 
 **Aplikasi (.exe):** buka Releases, pilih rilis versi lama (mis. *Laporan Pengawasan v1*), download
@@ -26,6 +20,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 ```
 
 ## v2-beta (dalam pengembangan)
+
+### Perbaikan — tombol Buat MC-0 tidak menghasilkan apa-apa
+- Tombol **Generate** di jendela Buat MC-0 menutup jendela sebelum membaca judulnya, sehingga proses gagal tanpa pesan (di .exe tidak ada konsol). Sudah diperbaiki.
+- Error di tombol/jendela kini muncul sebagai pesan dan disimpan ke `error_terakhir.txt`; log tiap proses disimpan ke `log_proses_terakhir.txt` (folder data app).
+- Selesai proses di halaman Laporan Fisik: muncul pesan berisi lokasi hasil + pilihan langsung membuka file; kalau gagal, muncul pesan terakhir dari log.
+- Panel *Proses* selalu terlihat walau layar laptop pendek; kartu dashboard Laporan Fisik disusun 4 kolom.
 
 **Laporan fisik lengkap — tahap 1** (`scripts/laporan_lengkap.py`, `baca_rab.py`, `kantor.py`,
 `template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx`): template = salinan laporan fisik Bebandem (dibersihkan dari
