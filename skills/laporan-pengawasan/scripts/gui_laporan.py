@@ -627,6 +627,74 @@ class JendelaUpdate(tk.Toplevel):
         os._exit(0)
 
 
+class PilihSheet(tk.Toplevel):
+    """Tanya sheet mana yang dipakai sebagai RAB. self.hasil = nama sheet atau None (batal)."""
+
+    def __init__(self, induk, nama_file, daftar, terakhir=""):
+        super().__init__(induk)
+        self.hasil = None
+        self.title("Pilih sheet RAB")
+        self.transient(induk)
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=f"Sheet mana di '{nama_file}' yang dipakai sebagai RAB?",
+                  font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
+        ttk.Label(f, text="✓ = tabel RAB (kolom volume / satuan / harga) terdeteksi. Pilihan otomatis sudah "
+                          "ditandai; ganti bila salah.", style="Kecil.TLabel").pack(anchor="w", pady=(2, 6))
+        self.daftar, self.terakhir = daftar, terakhir
+        self.tv = ttk.Treeview(f, columns=("nama", "tabel", "item"), show="headings", height=12,
+                               selectmode="browse")
+        for k, lb, w, a in (("nama", "Sheet", 260, "w"), ("tabel", "Tabel RAB", 210, "w"),
+                            ("item", "Baris volume", 90, "e")):
+            self.tv.heading(k, text=lb)
+            self.tv.column(k, width=w, anchor=a)
+        self.tv.tag_configure("redup", foreground="#9E9E9E")
+        self.tv.tag_configure("saran", background="#E2EFDA")
+        self.tv.pack(fill="both", expand=True)
+        self.tv.bind("<Double-1>", lambda e: self._ok())
+        n_sembunyi = sum(not d["terlihat"] for d in daftar)
+        self.v_semua = tk.BooleanVar(value=any(not d["terlihat"] and d["nama"] == terakhir for d in daftar))
+        if n_sembunyi:
+            ttk.Checkbutton(f, text=f"Tampilkan sheet tersembunyi ({n_sembunyi})", variable=self.v_semua,
+                            command=self._isi).pack(anchor="w", pady=(4, 0))
+        self._isi()
+        bb = ttk.Frame(f)
+        bb.pack(fill="x", pady=(10, 0))
+        ttk.Button(bb, text="Batal", command=self.destroy).pack(side="right")
+        ttk.Button(bb, text="Pakai sheet ini", style="Aksi.TButton", command=self._ok).pack(side="right", padx=6)
+        self.update_idletasks()
+        x = induk.winfo_rootx() + max(0, (induk.winfo_width() - self.winfo_width()) // 2)
+        y = induk.winfo_rooty() + max(0, (induk.winfo_height() - self.winfo_height()) // 3)
+        self.geometry(f"+{x}+{y}")
+        self.grab_set()
+        self.wait_window()
+
+    def _isi(self):
+        sel = self.tv.selection()
+        lama = str(self.tv.item(sel[0], "values")[0]) if sel else self.terakhir
+        self.tv.delete(*self.tv.get_children())
+        pilih = None
+        for d in self.daftar:
+            if not d["terlihat"] and not self.v_semua.get():
+                continue
+            ket = ("✓ terdeteksi" if d["tabel"] else "—") + ("" if d["terlihat"] else "  (tersembunyi)")
+            tag = ("saran",) if d["saran"] else (() if d["tabel"] else ("redup",))
+            iid = self.tv.insert("", "end", values=(d["nama"], ket, d["item"] or ""), tags=tag)
+            if d["nama"] == lama or (pilih is None and d["saran"]):
+                pilih = iid
+        if pilih:
+            self.tv.selection_set(pilih)
+            self.tv.see(pilih)
+
+    def _ok(self):
+        sel = self.tv.selection()
+        if not sel:
+            messagebox.showinfo("Pilih sheet RAB", "Pilih salah satu sheet.", parent=self)
+            return
+        self.hasil = str(self.tv.item(sel[0], "values")[0])
+        self.destroy()
+
+
 class JendelaLengkap(tk.Toplevel):
     """Laporan fisik lengkap dari template: proyek baru dari file RAB (tahap 1)."""
     FORM = (("Data kontrak", (("kegiatan", "Kegiatan"), ("subkegiatan", "Sub kegiatan"), ("pekerjaan", "Pekerjaan"),
@@ -644,7 +712,7 @@ class JendelaLengkap(tk.Toplevel):
                                    ("dinas1", "Kop: dinas baris 1"), ("dinas2", "Kop: dinas baris 2"),
                                    ("alamat", "Kop: alamat"))))
 
-    BAGIAN_MC0 = ("database", "cover", "rab", "backup0", "mc0")
+    BAGIAN_MC0 = ("database", "rab", "mc0")
 
     def __init__(self, app, folder_awal="", mode="lengkap"):
         super().__init__(app)
@@ -693,7 +761,7 @@ class JendelaLengkap(tk.Toplevel):
         bb.pack(fill="x", pady=(6, 4))
         self.b_scan = ttk.Button(bb, text="Scan RAB", style="Aksi.TButton", command=self.scan)
         self.b_scan.pack(side="left")
-        self.l_scan = ttk.Label(bb, text="Pilih file RAB lalu Scan: item tanpa analisa ditandai KUNING.")
+        self.l_scan = ttk.Label(bb, text="Pilih file RAB lalu Scan: pilih sheet RAB, item tanpa analisa ditandai KUNING.")
         self.l_scan.pack(side="left", padx=10)
         kol = ("no", "uraian", "sat", "vol", "harga", "status", "ket")
         self.tv = ttk.Treeview(t1, columns=kol, show="headings", height=18)
@@ -723,7 +791,8 @@ class JendelaLengkap(tk.Toplevel):
                                                                       pady=(0, 3))
             kanvas.columnconfigure(j, weight=1)
         fk = ttk.Frame(t2)
-        fk.pack(fill="x", pady=(8, 0))
+        if mode != "mc0":  # kop kontraktor hanya dipakai COVER
+            fk.pack(fill="x", pady=(8, 0))
         ttk.Label(fk, text="Kop kontraktor (gambar, untuk COVER)").pack(side="left")
         self.v_kop = tk.StringVar(value=c.get("kop_kontraktor", ""))
         ttk.Entry(fk, textvariable=self.v_kop, width=60).pack(side="left", padx=6)
@@ -736,7 +805,7 @@ class JendelaLengkap(tk.Toplevel):
         if mode == "mc0":
             for key in self.BAGIAN_MC0:
                 self.vb[key] = tk.BooleanVar(value=True)
-            ttk.Label(t3, text="Dibuat: Database, Cover (Laporan Fisik & MC-0), RAB, Backup MC-0, MC-0",
+            ttk.Label(t3, text="Dibuat: Database, RAB, MC-0",
                       font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
         else:
             ttk.Label(t3, text="Bagian yang dibuat", font=("Segoe UI", 10, "bold"),
@@ -770,8 +839,8 @@ class JendelaLengkap(tk.Toplevel):
                            "template tetap utuh. Proses ± 1 menit.", style="Kecil.TLabel", wraplength=900,
                   justify="left").pack(anchor="w", pady=(8, 0))
         ttk.Button(t3, text="Generate", style="Aksi.TButton", command=self.generate).pack(anchor="e", pady=(16, 0))
-        if self.v_rab.get() and os.path.exists(self.v_rab.get()):
-            self.after(300, self.scan)
+        self.sheet_rab = ""
+        self.v_rab.trace_add("write", lambda *_: self._file_berubah())
 
     def _pilih(self, var, gambar=False):
         ft = [("Gambar", "*.png *.jpg *.jpeg")] if gambar else [("Excel", "*.xlsx *.xlsm")]
@@ -784,25 +853,62 @@ class JendelaLengkap(tk.Toplevel):
         if p:
             self.v_out.set(os.path.normpath(p))
 
+    def _file_berubah(self):
+        self.rab, self.sheet_rab = None, ""
+        self.tv.delete(*self.tv.get_children())
+        self.l_scan.configure(text="Klik Scan: sheet di file dibaca, lalu pilih sheet RAB yang dipakai.")
+
     def scan(self):
+        """Langkah 1: baca daftar sheet & deteksi tabel, lalu tanya sheet mana yang dipakai."""
         path = self.v_rab.get().strip()
         if not os.path.exists(path):
             messagebox.showerror("RAB", "Pilih file RAB dulu.", parent=self)
             return
         self.b_scan.configure(state="disabled")
-        self.l_scan.configure(text="Membaca RAB …")
+        self.l_scan.configure(text="Memeriksa sheet di file …")
+        hasil = {}
+
+        def kerja():
+            try:
+                import baca_rab as br
+                hasil["daftar"] = br.daftar_sheet(path)[1]
+            except BaseException as e:  # noqa: BLE001
+                hasil["err"] = str(e)
+        th = threading.Thread(target=kerja, daemon=True)
+        th.start()
+
+        def tunggu():
+            if th.is_alive():
+                self.after(300, tunggu)
+                return
+            self.b_scan.configure(state="normal")
+            if "err" in hasil:
+                self.l_scan.configure(text="Gagal membaca file — lihat pesan.")
+                messagebox.showerror("Scan RAB", hasil["err"], parent=self)
+                return
+            pilih = PilihSheet(self, os.path.basename(path), hasil["daftar"], self.sheet_rab).hasil
+            if not pilih:
+                self.l_scan.configure(text="Scan dibatalkan: sheet RAB belum dipilih.")
+                return
+            self._scan_sheet(path, pilih)
+        tunggu()
+
+    def _scan_sheet(self, path, sheet):
+        """Langkah 2: baca sheet terpilih sebagai RAB (cek analisa → kuning)."""
+        self.b_scan.configure(state="disabled")
+        self.l_scan.configure(text=f"Membaca sheet '{sheet}' …")
         hasil = {}
 
         def kerja():
             try:
                 import baca_rab as br
                 import ahsp_ck as ck
-                rab = br.baca(path)
+                rab = br.baca(path, sheet=sheet)
                 if not rab["ada_sheet_analisa"]:
                     ana = self.v_ana.get().strip()
                     data = ck.muat(ana) if ana and os.path.exists(ana) else ck.muat(
                         os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
-                    rab = br.baca(path, data)
+                    rab = br.baca(path, data, sheet=sheet)
                 hasil["rab"] = rab
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = str(e)
@@ -818,6 +924,7 @@ class JendelaLengkap(tk.Toplevel):
                 self.l_scan.configure(text="Gagal membaca RAB — lihat pesan.")
                 messagebox.showerror("Scan RAB", hasil["err"], parent=self)
                 return
+            self.sheet_rab = sheet
             self._tampil(hasil["rab"])
         tunggu()
 
@@ -863,7 +970,7 @@ class JendelaLengkap(tk.Toplevel):
                                    "kop_kontraktor": self.v_kop.get().strip(), "simpan": self.v_simpan.get()}
         self.app._simpan()
         a = [os.path.join(HERE, "laporan_lengkap.py"), "--rab", self.v_rab.get().strip(), "--output", hasil,
-             "--data", pj, "--bagian", ",".join(bagian)]
+             "--data", pj, "--bagian", ",".join(bagian), "--sheet", self.rab["sheet"]]
         if self.v_ana.get().strip():
             a += ["--analisa", self.v_ana.get().strip()]
         for key, opsi in (("logo_opd", "--logo-opd"), ("logo_perusahaan", "--logo-konsultan")):
@@ -1257,7 +1364,7 @@ class App(tk.Tk):
 
     # kartu dashboard Laporan Fisik: (kunci, judul, masukan, keterangan, aktif)
     KARTU_FISIK = (
-        ("mc0", "Buat MC-0", "RAB", "Scan analisa RAB (kuning) → Database, RAB, Backup MC-0, MC-0 + cover", True),
+        ("mc0", "Buat MC-0", "RAB", "Pilih file → scan → pilih sheet RAB (analisa dicek, kuning) → Database, RAB, MC-0", True),
         ("kurva", "Buat Kurva S", "MC-0", "Time schedule & kurva S rencana (jadwal otomatis / file jadwal) + cover",
          False),
         ("mingguan", "Buat Laporan Mingguan", "MC-0", "Kerangka mingguan per minggu; progres lewat form app atau "

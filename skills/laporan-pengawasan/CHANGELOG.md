@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Buat MC-0: pilih sheet RAB, isi hasil Database + RAB + MC-0
+- Alur: pilih file Excel → **Scan** (semua sheet diperiksa) → app **menanyakan sheet mana yang dipakai sebagai RAB** (sheet bertabel volume/satuan/harga diberi ✓, pilihan otomatis ditandai hijau, sheet tersembunyi bisa ditampilkan) → isi RAB ditampilkan (kuning) → Generate.
+- File MC-0 kini hanya berisi **Database, RAB, MC-0** (Cover & Backup MC-0 tidak ikut; volume ditulis sebagai angka).
+- `laporan_lengkap.py --sheet <nama>`; `baca_rab.daftar_sheet()`; perbaikan deteksi kepala tabel di baris 1–2.
+
 ### Pembaruan otomatis (`scripts/pembaru.py`)
 - Saat dibuka, app mengecek build terbaru di repo rilis publik `Adiuta/civil-ai-rilis` (kode sumber tetap private). Kalau ada, muncul tombol oranye **Update tersedia** di kanan atas; klik → unduh (progres) → file dicek (ukuran & sha256) → exe diganti dan app dibuka ulang. Data & pengaturan tidak tersentuh.
 - Dashboard: label versi/build, tombol **Cek update**, centang "Cek update otomatis saat dibuka".

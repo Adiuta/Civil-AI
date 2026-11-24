@@ -53,6 +53,8 @@ KATA_JUDUL = re.compile(r"^(NO\.?|NOMOR|N0|URAIAN|PEKERJAAN|JENIS|ITEM|SAT\.?|SA
 
 def _baris_judul(ws, r, kolom):
     """True bila semua isi baris r berupa kata judul tabel / kode kolom (a b c, 1 2 3, 'Rp.', 'f = d x e')."""
+    if r < 1:
+        return None  # di atas baris pertama: anggap kosong
     isi = [ws.cell(r, c).value for c in kolom]
     isi = [v for v in isi if v not in (None, "")]
     if not isi:
@@ -214,7 +216,31 @@ def siapkan_xlsx(path):
     return tujuan
 
 
-def baca(path, data_ahsp=None):
+def daftar_sheet(path):
+    """Semua sheet di file + apakah tabel RAB (kepala VOLUME/SAT/HARGA) terdeteksi, untuk dipilih pengguna.
+    Kembalikan (path_xlsx_siap, [ {nama, terlihat, tabel, item, saran} ]); 'saran' = pilihan otomatis."""
+    siap = siapkan_xlsx(path)
+    wb = openpyxl.load_workbook(siap, data_only=True)
+    otomatis, _ = cari_sheet_rab(wb)
+    hasil = []
+    for ws in wb.worksheets:
+        k = _kepala(ws)
+        n = 0
+        if k:
+            kv = k.get("vol")
+            for r in range(k["baris"] + 1, min(ws.max_row, k["baris"] + 2000) + 1):
+                if kv and _num(ws.cell(r, kv).value):
+                    n += 1
+        hasil.append({"nama": ws.title, "terlihat": ws.sheet_state == "visible", "tabel": bool(k), "item": n,
+                      "saran": otomatis is not None and ws.title == otomatis.title})
+    if otomatis is None:  # tidak ada sheet bernama RAB...: sarankan tabel terlihat dengan item terbanyak
+        calon = [h for h in hasil if h["tabel"] and h["terlihat"]]
+        if calon:
+            max(calon, key=lambda h: h["item"])["saran"] = True
+    return siap, hasil
+
+
+def baca(path, data_ahsp=None, sheet=None):
     """Kembalikan dict: {'sheet', 'kepala', 'info': {pekerjaan, lokasi, kegiatan, subkegiatan, program},
     'baris': [ {jenis, no, uraian, sat, vol, harga, jumlah, status, kode, analisa, ket, vol_ref, r} ],
     'ada_sheet_analisa', 'ppn', 'backup': nama sheet backup volume}"""
@@ -222,7 +248,16 @@ def baca(path, data_ahsp=None):
     path = siapkan_xlsx(path)
     wbf = openpyxl.load_workbook(path)
     wbv = openpyxl.load_workbook(path, data_only=True)
-    wsv, k = cari_sheet_rab(wbv)
+    if sheet:
+        if sheet not in wbv.sheetnames:
+            raise SystemExit(f"Sheet '{sheet}' tidak ada di file itu.")
+        wsv = wbv[sheet]
+        k = _kepala(wsv)
+        if not k:
+            raise SystemExit(f"Sheet '{sheet}': kepala tabel (VOLUME / SAT / HARGA) tidak ditemukan. "
+                             "Pilih sheet lain.")
+    else:
+        wsv, k = cari_sheet_rab(wbv)
     if wsv is None:
         raise SystemExit("Sheet RAB (kepala VOLUME / SAT / HARGA) tidak ditemukan di file itu.")
     wsf = wbf[wsv.title]

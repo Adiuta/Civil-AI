@@ -428,6 +428,7 @@ def main():
     import baca_rab as br
     ap = argparse.ArgumentParser(description="Laporan fisik lengkap dari template (tahap 1: dari RAB)")
     ap.add_argument("--rab", required=True)
+    ap.add_argument("--sheet", default="", help="nama sheet RAB (kosong = cari otomatis)")
     ap.add_argument("--output", required=True)
     ap.add_argument("--data", default="", help="JSON data kontrak (kunci seperti DATA_KOSONG)")
     ap.add_argument("--bagian", default="", help="kunci dipisah koma: " + ",".join(k for k, *_ in BAGIAN))
@@ -441,12 +442,12 @@ def main():
     ap.add_argument("--cek-saja", action="store_true", help="hanya scan RAB (laporan CEK RAB)")
     a = ap.parse_args()
     data_ahsp = None
-    rab = br.baca(a.rab)
+    rab = br.baca(a.rab, sheet=a.sheet or None)
     if not rab["ada_sheet_analisa"]:
         import ahsp_ck as ck
         data_ahsp = ck.muat(a.analisa) if a.analisa and os.path.exists(a.analisa) else \
             ck.muat(os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
-        rab = br.baca(a.rab, data_ahsp)
+        rab = br.baca(a.rab, data_ahsp, sheet=a.sheet or None)
     n, hit, kuning = br.ringkas(rab)
     print(f"RAB '{rab['sheet']}': {n} item; " + ", ".join(f"{k} {v}" for k, v in sorted(hit.items())))
     for b in kuning:
