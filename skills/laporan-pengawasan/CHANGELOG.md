@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Perbaikan Buat MC-0
+- Error `No module named 'win32timezone'` saat menulis tanggal ke Excel (exe): modul ikut dibundel & dicek `--cek`.
+- Tab *2. Data kontrak* bisa digulir (scroll) — isian bawah (Pagu, Kop alamat, …) tidak terpotong lagi.
+- Isian "File jadwal (tahap 2)" diganti **File data kontrak**: pilih Excel (sheet Database laporan fisik, atau
+  lembar apa pun berisi label : isi seperti *Nama Pekerjaan*, *Nomor Kontrak*, *Nilai Kontrak*, *PPK*, *NIP*)
+  → isian tab 2 terisi otomatis.
+
 ### Nama exe: `Civil AI Workspace.exe`
 - Build menghasilkan `Civil AI Workspace.exe`; rilis tetap memuat salinan `LaporanPengawasan.exe` (sha256 sama)
   supaya exe lama (build ≤ 28) tetap bisa update.

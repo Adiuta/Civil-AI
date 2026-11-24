@@ -46,7 +46,8 @@ args = [
 if os.path.exists(os.path.join(AKAR, "INFO_BUILD.json")):  # info build (ditulis workflow) untuk pembaruan otomatis
     args += data("INFO_BUILD.json")
 if sys.platform.startswith("win"):
-    args += ["--hidden-import", "win32com.client", "--hidden-import", "pythoncom", "--hidden-import", "pywintypes"]
+    args += ["--hidden-import", "win32com.client", "--hidden-import", "pythoncom", "--hidden-import", "pywintypes",
+             "--hidden-import", "win32timezone"]
     ikon = os.path.join(AKAR, "src", "ikon.ico")
     if os.path.exists(ikon):
         args += ["--icon", ikon]

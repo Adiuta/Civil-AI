@@ -347,6 +347,112 @@ def _tgl(s):
     return dt.datetime(t.year, t.month, t.day) if t else None
 
 
+# ----------------------------------------------------------------- data kontrak dari file Excel lain
+ALIAS_KONTRAK = {
+    "kegiatan": ("KEGIATAN", "NAMA KEGIATAN", "PROGRAM KEGIATAN"),
+    "subkegiatan": ("SUB KEGIATAN", "SUB-KEGIATAN", "SUBKEGIATAN", "NAMA SUB KEGIATAN"),
+    "pekerjaan": ("PEKERJAAN", "NAMA PEKERJAAN", "PAKET PEKERJAAN", "NAMA PAKET", "PAKET"),
+    "lokasi": ("LOKASI", "LOKASI PEKERJAAN"),
+    "nospk": ("NO. SPK", "NO SPK", "NOMOR SPK", "NO. KONTRAK", "NO KONTRAK", "NOMOR KONTRAK", "NOMOR SURAT PERJANJIAN"),
+    "tglspk": ("TANGGAL SPK", "TGL SPK", "TGL. SPK", "TANGGAL KONTRAK", "TGL KONTRAK", "TGL. KONTRAK"),
+    "nilaispk": ("NILAI SPK", "NILAI KONTRAK", "NILAI PEKERJAAN"),
+    "nospmk": ("NO. SPMK", "NO SPMK", "NOMOR SPMK"),
+    "tglspmk": ("TANGGAL SPMK", "TGL SPMK", "TGL. SPMK", "TANGGAL MULAI", "TANGGAL MULAI KERJA"),
+    "waktu": ("WAKTU PELAKSANAAN", "JANGKA WAKTU", "JANGKA WAKTU PELAKSANAAN", "MASA PELAKSANAAN"),
+    "tahun": ("TAHUN ANGGARAN", "TA", "T.A."),
+    "pagu": ("PAGU", "PAGU ANGGARAN", "NILAI PAGU", "HPS"),
+    "kontraktor": ("PENYEDIA/ KONTRAKTOR", "PENYEDIA/KONTRAKTOR", "PENYEDIA", "KONTRAKTOR", "PENYEDIA JASA",
+                   "KONTRAKTOR PELAKSANA"),
+    "dirkontraktor": ("DIREKTUR KONTRAKTOR", "DIREKTUR PENYEDIA"),
+    "pelaksana": ("PELAKSANA", "PELAKSANA LAPANGAN", "SITE MANAGER"),
+    "k3": ("K3", "PETUGAS K3", "AHLI K3", "PETUGAS KESELAMATAN KONSTRUKSI"),
+    "konsultan": ("KONSULTAN PENGAWAS", "KONSULTAN", "PENGAWAS"),
+    "dirkonsultan": ("DIREKTUR KONSULTAN",),
+    "teamleader": ("TEAM LEADER", "TEAM LEADER PENGAWAS"),
+    "inspector": ("INSPECTOR", "INSPEKTOR", "PENGAWAS LAPANGAN"),
+    "ppk": ("PPK", "PEJABAT PEMBUAT KOMITMEN", "NAMA PPK"),
+    "nipppk": ("NIP PPK", "NIP. PPK"),
+    "pptk": ("PPTK", "PEJABAT PELAKSANA TEKNIS KEGIATAN", "NAMA PPTK"),
+    "nippptk": ("NIP PPTK", "NIP. PPTK"),
+}
+
+
+def _label(v):
+    t = " ".join(str(v or "").split()).upper().rstrip(":").strip()
+    return re.sub(r"^\d+[.)]\s*", "", t)  # "1. Nama Pekerjaan" -> NAMA PEKERJAAN
+
+
+def _sah(key, v):
+    """Buang isi kosong/semu: 0 dan jam 00:00 (rumus rujukan ke sel kosong), waktu/tanggal tanpa angka."""
+    if v in (None, "") or isinstance(v, dt.time) or (isinstance(v, (int, float)) and not v):
+        return False
+    if key in ("waktu", "tglspk", "tglspmk", "tahun", "nilaispk", "pagu") and isinstance(v, str):
+        if not re.search(r"\d", v):
+            return False
+    if key in ("tglspk", "tglspmk"):  # tanggal serial 0 (30 Desember 1899) = sel kosong
+        t = v if isinstance(v, (dt.date, dt.datetime)) else None
+        if t is None:
+            m = re.search(r"(18|19|20)\d\d", str(v))
+            return bool(m) and int(m.group(0)) >= 1950
+        return t.year >= 1950
+    if isinstance(v, (int, float)) and key not in ("nilaispk", "pagu", "waktu", "tahun", "nospk", "nospmk",
+                                                   "nipppk", "nippptk"):
+        return False  # nama/teks berisi angka saja: nomor urut kolom, bukan isian
+    return True
+
+
+def baca_data_kontrak(path):
+    """Data kontrak dari file Excel: sheet Database (template laporan fisik) dulu, lalu semua sheet dicari
+    pasangan label : isi (isi = sel tak kosong pertama di kanan label, selain ':')."""
+    import jadwal as jd
+    data = {k: v for k, v in jd.data_database(path).items() if _sah(k, v)}
+    cari = {}
+    for key, als in ALIAS_KONTRAK.items():
+        for a in als:
+            cari.setdefault(a, key)
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    for ws in wb.worksheets:
+        sebelum = None
+        for row in ws.iter_rows(max_row=300, max_col=30, values_only=True):
+            for j, sel in enumerate(row):
+                if not isinstance(sel, str):
+                    continue
+                lb = _label(sel)
+                key = cari.get(lb)
+                if lb in ("DIREKTUR", "NAMA DIREKTUR"):
+                    key = {"kontraktor": "dirkontraktor", "konsultan": "dirkonsultan"}.get(sebelum)
+                elif lb in ("NIP", "NIP."):
+                    key = {"ppk": "nipppk", "pptk": "nippptk"}.get(sebelum)
+                if not key:
+                    continue
+                if key in ("kontraktor", "konsultan", "ppk", "pptk"):
+                    sebelum = key
+                isi = next((x for x in row[j + 1:j + 6] if x not in (None, "") and str(x).strip() not in (":", "=")),
+                           None)
+                if isinstance(isi, str):
+                    isi = isi.strip().lstrip(":").strip()
+                if _sah(key, isi) and key not in data and not (isinstance(isi, str) and cari.get(_label(isi))):
+                    data[key] = isi
+                break  # satu label per baris
+    wb.close()
+    return data
+
+
+def teks_kontrak(key, v):
+    """Nilai sel -> teks isian form (tanggal '05 Juni 2026', rupiah '1.234.567', hari bilangan bulat)."""
+    import buat_laporan as bl
+    if isinstance(v, (dt.datetime, dt.date)):
+        return bl.tgl_id(v.date() if isinstance(v, dt.datetime) else v)
+    if isinstance(v, (int, float)):
+        if key in ("nilaispk", "pagu"):
+            bulat = round(v)
+            return f"{bulat:,}".replace(",", ".") if abs(v - bulat) < 0.005 else \
+                f"{v:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
+        if float(v).is_integer():
+            return str(int(v))
+    return " ".join(str(v).split())
+
+
 def isi_database(k, P, data):
     """Tulis data kontrak (form) ke sheet Database template."""
     for key, rr in P["db"].items():

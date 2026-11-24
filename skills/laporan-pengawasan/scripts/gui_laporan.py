@@ -623,7 +623,7 @@ class JendelaUpdate(ui.Jendela):
             self.grab_release()
             self.destroy()
             messagebox.showerror("Update", f"Tidak bisa mengganti file aplikasi:\n{e}\n\nFile baru tersimpan di:\n"
-                                 f"{baru}\nTutup aplikasi lalu ganti "Civil AI Workspace.exe" dengan file itu "
+                                 f"{baru}\nTutup aplikasi lalu ganti 'Civil AI Workspace.exe' dengan file itu "
                                  "(hapus akhiran .baru).", parent=self.app)
             return
         self.app._simpan()
@@ -1361,7 +1361,7 @@ class JendelaLengkap(ui.Jendela):
                         variable=self.v_mode, state="disabled").pack(side="left", padx=12)
         self.v_rab = tk.StringVar(value=c.get("rab", ""))
         self.v_ana = tk.StringVar(value=c.get("analisa", ""))
-        self.v_jadwal = tk.StringVar()
+        self.v_dk = tk.StringVar(value=c.get("file_kontrak", ""))
         self.v_add = tk.BooleanVar(value=False)
         self.v_rab_add = tk.StringVar()
         ff = ttk.Frame(t1)
@@ -1369,13 +1369,15 @@ class JendelaLengkap(ui.Jendela):
         baris = (("File RAB", self.v_rab, "RAB kontraktor (boleh berisi sheet REKAP ANALISA & analisa)", True),
                  ("File analisa (opsional)", self.v_ana, "bila RAB tanpa sheet analisa: workbook AHSP Cipta Karya "
                   "lain; kosong = AHSP SE 30/2025 bawaan", True),
-                 ("File jadwal (opsional)", self.v_jadwal, "time schedule kontraktor — tahap 2", False))
+                 ("File data kontrak (opsional)", self.v_dk, "Excel berisi data kontrak (sheet Database laporan fisik "
+                  "atau daftar label : isi) — mengisi tab 2. Data kontrak", True))
         for i, (lb, var, ket, aktif) in enumerate(baris):
             ttk.Label(ff, text=lb, width=22).grid(row=i * 2, column=0, sticky="w")
             ttk.Entry(ff, textvariable=var, state="normal" if aktif else "disabled").grid(row=i * 2, column=1,
                                                                                          sticky="ew", padx=6)
+            aksi = (lambda: self._pilih_kontrak()) if var is self.v_dk else (lambda v=var: self._pilih(v))
             ttk.Button(ff, text="Pilih…", state="normal" if aktif else "disabled",
-                       command=lambda v=var: self._pilih(v)).grid(row=i * 2, column=2)
+                       command=aksi).grid(row=i * 2, column=2)
             ttk.Label(ff, text=ket, style="Kecil.TLabel").grid(row=i * 2 + 1, column=1, sticky="w", padx=6)
         ttk.Checkbutton(ff, text="Ada addendum (minta RAB addendum / CCO) — tahap 3", variable=self.v_add,
                         state="disabled").grid(row=6, column=1, sticky="w", padx=6, pady=(4, 0))
@@ -1402,7 +1404,7 @@ class JendelaLengkap(ui.Jendela):
         # ---------- tab 2
         self.v = {}
         simpan = c.get("data", {})
-        kanvas = ttk.Frame(t2)
+        kanvas = ctk.CTkScrollableFrame(t2, fg_color="transparent", corner_radius=0)
         kanvas.pack(fill="both", expand=True)
         for j, (judul, isian) in enumerate(self.FORM):
             lf = ttk.LabelFrame(kanvas, text=judul, padding=6)
@@ -1463,6 +1465,30 @@ class JendelaLengkap(ui.Jendela):
         ttk.Button(t3, text="Generate", style="Aksi.TButton", command=self.generate).pack(anchor="e", pady=(16, 0))
         self.sheet_rab, self.kelompok = "", None
         self.v_rab.trace_add("write", lambda *_: self._file_berubah())
+
+    def _pilih_kontrak(self):
+        p = filedialog.askopenfilename(parent=self, title="Pilih file Excel data kontrak",
+                                       filetypes=[("Excel", "*.xlsx *.xlsm"), ("Semua", "*.*")])
+        if not p:
+            return
+        p = os.path.normpath(p)
+        self.v_dk.set(p)
+        try:
+            data = self.ll.baca_data_kontrak(p)
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror(self.title(), f"Tidak bisa membaca data kontrak:\n{e}", parent=self)
+            return
+        n = 0
+        for key, v in data.items():
+            if key in self.v and v not in (None, ""):
+                self.v[key].set(self.ll.teks_kontrak(key, v))
+                n += 1
+        if n:
+            messagebox.showinfo(self.title(), f"{n} isian data kontrak terisi dari file itu. Cek di tab 2. Data kontrak.",
+                                parent=self)
+        else:
+            messagebox.showwarning(self.title(), "Tidak ada isian data kontrak yang dikenali di file itu "
+                                   "(dicari label seperti PEKERJAAN, NO. SPK, PPK, …).", parent=self)
 
     def _pilih(self, var, gambar=False):
         ft = [("Gambar", "*.png *.jpg *.jpeg")] if gambar else [("Excel", "*.xlsx *.xlsm")]
@@ -1590,7 +1616,8 @@ class JendelaLengkap(ui.Jendela):
         bagian = [k for k, v in self.vb.items() if v.get()]
         self.app.cfg["lengkap"] = {"rab": self.v_rab.get().strip(), "analisa": self.v_ana.get().strip(),
                                    "data": data, "bagian": bagian, "kuning": self.v_kuning.get(), "output": out,
-                                   "kop_kontraktor": self.v_kop.get().strip(), "simpan": self.v_simpan.get()}
+                                   "kop_kontraktor": self.v_kop.get().strip(), "simpan": self.v_simpan.get(),
+                                   "file_kontrak": self.v_dk.get().strip()}
         self.app._simpan()
         a = [os.path.join(HERE, "laporan_lengkap.py"), "--rab", self.v_rab.get().strip(), "--output", hasil,
              "--data", pj, "--bagian", ",".join(bagian), "--sheet", self.rab["sheet"]]

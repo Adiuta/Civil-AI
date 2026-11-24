@@ -45,6 +45,7 @@ class KantorExcel:
 
     def __init__(self, path):
         import win32com.client as wc
+        import win32timezone  # noqa: F401  (dipakai pywin32 saat menulis tanggal ke sel; harus ikut dibundel exe)
         self.xl = wc.DispatchEx("Excel.Application")
         self.xl.Visible = False
         self.xl.DisplayAlerts = False

@@ -43,7 +43,7 @@ def cek():
     modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "customtkinter", "ui", "sampul", "mingguan", "bulanan", "mc100", "cco",
              "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
-        modul += ["win32com.client", "pythoncom"]
+        modul += ["win32com.client", "pythoncom", "pywintypes", "win32timezone"]
     for m in modul:
         try:
             __import__(m)
