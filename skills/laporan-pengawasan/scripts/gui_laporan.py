@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-GUI Laporan Pengawasan (Tkinter, bawaan Python).
+GUI Civil AI Workspace (CustomTkinter + komponen scripts/ui.py): sidebar Dashboard / Laporan Pengawasan /
+Laporan Fisik, mode terang/gelap.
 
 Tab 1  Data kontrak & logo : isian kontrak konsultan pengawas, logo perusahaan, logo OPD (kop),
                              tanda tangan + stempel, catatan pengawas & kendala.
@@ -31,8 +32,9 @@ import threading
 import urllib.request
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
-from tkinter.scrolledtext import ScrolledText
+from tkinter import filedialog, messagebox
+
+import customtkinter as ctk
 
 FROZEN = getattr(sys, "frozen", False)  # True saat dijalankan sebagai .exe (PyInstaller)
 if FROZEN:
@@ -42,6 +44,8 @@ else:
     SKILL_DIR = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import buat_laporan as bl  # noqa: E402  (aturan folder & form yang sama dengan script)
+import ui  # noqa: E402  (komponen CustomTkinter berpola ttk)
+import ui as ttk  # noqa: E402  (kode lama memakai nama ttk.*)
 
 try:
     from PIL import Image, ImageTk
@@ -189,7 +193,7 @@ class ProsesDalam:
         self.q.put(("selesai", kode, self.hasil))
 
 
-class JendelaInput(tk.Toplevel):
+class JendelaInput(ui.Jendela):
     """Input progres mingguan: isi volume 'minggu ini' per item, simpan ke sheet Mingguan."""
     KOLOM = (("no", "No", 45, "center"), ("nama", "Uraian pekerjaan", 330, "w"), ("sat", "Sat", 50, "center"),
              ("vol", "Volume", 80, "e"), ("lalu", "s/d lalu", 80, "e"), ("ini", "Minggu ini ✎", 95, "e"),
@@ -394,7 +398,7 @@ class JendelaInput(tk.Toplevel):
         self._latar(kerja, ok)
 
 
-class JendelaGenerate(tk.Toplevel):
+class JendelaGenerate(ui.Jendela):
     """Generate laporan harian / mingguan / bulanan / kurva S dari template sheet laporan fisik."""
     JENIS = (("harian", "Laporan harian", "template harian bawaan; volume minggu ini dibagi ke hari kerja"),
              ("mingguan", "Laporan mingguan", "segera hadir"),
@@ -561,7 +565,7 @@ class JendelaGenerate(tk.Toplevel):
         self.app.jalankan(a, "Generate laporan fisik")
 
 
-class JendelaUpdate(tk.Toplevel):
+class JendelaUpdate(ui.Jendela):
     """Unduh exe baru (progres), lalu pasang & buka ulang aplikasi."""
 
     def __init__(self, app, info):
@@ -640,7 +644,7 @@ def arg_logo(app, kop_kontraktor=""):
     return a
 
 
-class PilihSheet(tk.Toplevel):
+class PilihSheet(ui.Jendela):
     """Tanya sheet mana yang dipakai sebagai RAB. self.hasil = nama sheet atau None (batal)."""
 
     def __init__(self, induk, nama_file, daftar, terakhir="", jenis="RAB"):
@@ -736,7 +740,7 @@ class PilihSheet(tk.Toplevel):
         self.destroy()
 
 
-class JendelaKurvaS(tk.Toplevel):
+class JendelaKurvaS(ui.Jendela):
     """Buat Kurva S dari MC-0: pilih file → scan → pilih sheet MC-0 → jadwal otomatis (bisa dikoreksi) → TS."""
     AWALAN_MC0 = ("MC O", "MC-0", "MC 0", "MC0", "MC.0", "MC.O", "MC-O")
 
@@ -1054,7 +1058,7 @@ class JendelaKurvaS(tk.Toplevel):
         self.app.jalankan(a, judul, hasil=hasil)
 
 
-class JendelaCCO(tk.Toplevel):
+class JendelaCCO(ui.Jendela):
     """CCO / Addendum: file MC-0 → (RAB addendum) → tabel volume/harga CCO (bisa diubah, tambah item) → sheet CCO."""
     KOL = (("no", "No", 45, "center"), ("uraian", "Uraian pekerjaan", 300, "w"), ("sat", "Sat", 45, "center"),
            ("v0", "Vol MC0", 75, "e"), ("h0", "Harga MC0", 95, "e"), ("v1", "Vol CCO ✎", 80, "e"),
@@ -1216,7 +1220,7 @@ class JendelaCCO(tk.Toplevel):
 
     def _dialog(self, judul, r):
         """Dialog isian baris: uraian, satuan, volume CCO, harga CCO. Kembalikan dict atau None."""
-        d = tk.Toplevel(self)
+        d = ui.Jendela(self)
         d.title(judul)
         d.transient(self)
         v = {k: tk.StringVar(value="" if r.get(k) is None else str(r.get(k))) for k in ("uraian", "sat", "vol1",
@@ -1314,7 +1318,7 @@ def jd_data(path):
     return jd.data_database(path)
 
 
-class JendelaLengkap(tk.Toplevel):
+class JendelaLengkap(ui.Jendela):
     """Laporan fisik lengkap dari template: proyek baru dari file RAB (tahap 1)."""
     FORM = (("Data kontrak", (("kegiatan", "Kegiatan"), ("subkegiatan", "Sub kegiatan"), ("pekerjaan", "Pekerjaan"),
                               ("lokasi", "Lokasi"), ("nospk", "No. SPK"), ("tglspk", "Tanggal SPK"),
@@ -1610,7 +1614,7 @@ class JendelaLengkap(tk.Toplevel):
         self.app.jalankan(a, judul, hasil=hasil)
 
 
-class JendelaMasukan(tk.Toplevel):
+class JendelaMasukan(ui.Jendela):
     """Pilih file masukan + cara simpan, lalu generate (mingguan/bulanan/MC-100) atau lanjut ke dialog harian."""
     # jenis -> (judul, keterangan, [kelompok awalan nama sheet yang WAJIB ada (salah satu per kelompok)])
     INFO = {"harian": ("Buat Laporan Harian", "File laporan fisik yang berisi sheet Laporan Mingguan",
@@ -1659,7 +1663,7 @@ class JendelaMasukan(tk.Toplevel):
         if jenis == "mingguan":
             self.c_add = ttk.Checkbutton(f, text="Mingguan Add: sejak addendum (dasar TS Add / CCO; s/d lalu dari "
                                                  "sheet Mingguan)", variable=self.v_add)
-            self.c_add.grid(row=9, column=0, columnspan=3, sticky="w", pady=(6, 0))
+            self.c_add.grid(row=8, column=0, columnspan=3, sticky="w", pady=(10, 0))
             fo = ttk.LabelFrame(f, text="Kolom 'Dalam Minggu Ini' (volume dikerjakan)", padding=6)
             fo.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 0))
             ttk.Radiobutton(fo, text="Draf dari rencana kurva S (koreksi sesuai lapangan di Excel)", value="draf",
@@ -1667,7 +1671,7 @@ class JendelaMasukan(tk.Toplevel):
             ttk.Radiobutton(fo, text="Kosong (diisi sendiri tiap minggu di Excel)", value="kosong",
                             variable=self.v_isi).pack(anchor="w")
         ttk.Button(f, text="Generate  ▶" if jenis in self.SKRIP else "Lanjut  ▶", style="Aksi.TButton",
-                   command=self.lanjut).grid(row=8, column=2, sticky="e", pady=(12, 0))
+                   command=self.lanjut).grid(row=9, column=2, sticky="e", pady=(14, 0))
         f.columnconfigure(1, weight=1)
         self.v_file.trace_add("write", lambda *_: self.after_idle(self._cek))
         self._cek()
@@ -1744,7 +1748,7 @@ class JendelaMasukan(tk.Toplevel):
             JendelaGenerate(self.app, a)
 
 
-class JendelaCetak(tk.Toplevel):
+class JendelaCetak(ui.Jendela):
     def __init__(self, app, arg):
         import laporan_fisik as lf
         super().__init__(app)
@@ -1833,13 +1837,17 @@ def rentang(nums):
 
 
 # ------------------------------------------------------------------ aplikasi
-class App(tk.Tk):
+class App(ctk.CTk):
+    NAV = (("dash", "⌂", "Dashboard"), ("pengawasan", "▤", "Laporan Pengawasan"), ("fisik", "▦", "Laporan Fisik"))
+
     def __init__(self):
-        super().__init__()
-        self.title(f"Civil AI Workspace v{VERSI}")
-        self.geometry("1000x940")
-        self.minsize(900, 760)
         self.cfg = muat_cfg()
+        ctk.set_appearance_mode(self.cfg.get("tema", "Light"))
+        ctk.set_default_color_theme("blue")
+        super().__init__(fg_color=ui.BG)
+        self.title(f"Civil AI Workspace v{VERSI}")
+        self.geometry("1240x860")
+        self.minsize(1000, 680)
         self.q = queue.Queue()
         self.proses = None
         self.file_terakhir = ""
@@ -1869,61 +1877,117 @@ class App(tk.Tk):
                              f"{os.path.join(DATA_APP, 'error_terakhir.txt')}", parent=self)
 
     def _gaya(self):
-        st = ttk.Style(self)
-        for t in ("vista", "clam"):
-            if t in st.theme_names():
-                st.theme_use(t)
-                break
-        st.configure("Judul.TLabel", font=("Segoe UI", 15, "bold"), foreground="#1F3864")
-        st.configure("Sub.TLabel", foreground="#595959")
-        st.configure("Kecil.TLabel", foreground="#7F7F7F", font=("Segoe UI", 8))
-        st.configure("Aksi.TButton", font=("Segoe UI", 10, "bold"), padding=(10, 8))
-        st.configure("TLabelframe.Label", font=("Segoe UI", 10, "bold"), foreground="#1F3864")
-        st.configure("TNotebook.Tab", padding=(14, 6), font=("Segoe UI", 10, "bold"))
+        ui.gaya_ttk(self)
+
+    def ganti_tema(self, nilai):
+        mode = {"Terang": "Light", "Gelap": "Dark", "Sistem": "System"}[nilai]
+        ctk.set_appearance_mode(mode)
+        self.cfg["tema"] = mode
+        self.after(50, self._gaya)
+        try:
+            self.log.tag_config("info", foreground=ui.warna(ui.AKSEN))
+        except Exception:  # noqa: BLE001
+            pass
 
     # ------------------------------------------------------------ susunan
     def _bangun(self):
-        top = ttk.Frame(self, padding=(12, 10, 12, 4))
-        top.pack(fill="x")
-        kiri = ttk.Frame(top)
-        kiri.pack(side="left", fill="x", expand=True)
-        self.lbl_judul = ttk.Label(kiri, text="", style="Judul.TLabel")
-        self.lbl_judul.pack(anchor="w")
-        self.lbl_sub = ttk.Label(kiri, text="", style="Sub.TLabel")
-        self.lbl_sub.pack(anchor="w")
-        self.b_dash = ttk.Button(top, text="◀  Dashboard", command=lambda: self.tampil("dash"))
-        self.b_dash.pack(side="right")
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+        # ---- sidebar
+        sb = self.sidebar = ctk.CTkFrame(self, width=232, corner_radius=0, fg_color=ui.PANEL, border_width=0)
+        sb.grid(row=0, column=0, sticky="nsw")
+        sb.grid_propagate(False)
+        sb.pack_propagate(False)
+        merek = ctk.CTkFrame(sb, fg_color="transparent")
+        merek.pack(fill="x", padx=18, pady=(22, 18))
+        ctk.CTkLabel(merek, text="◆", font=ui.huruf(22, True), text_color=ui.AKSEN, width=28).pack(side="left")
+        tt = ctk.CTkFrame(merek, fg_color="transparent")
+        tt.pack(side="left", padx=(8, 0))
+        ctk.CTkLabel(tt, text="Civil AI", font=ui.huruf(17, True), text_color=ui.TEKS, anchor="w").pack(anchor="w")
+        ctk.CTkLabel(tt, text="Workspace", font=ui.huruf(11), text_color=ui.REDUP, anchor="w").pack(anchor="w")
+        ctk.CTkLabel(sb, text="MENU", font=ui.huruf(10, True), text_color=ui.REDUP, anchor="w").pack(
+            fill="x", padx=22, pady=(4, 4))
+        self.nav = {}
+        for key, ikon, teks in self.NAV:
+            b = ctk.CTkButton(sb, text=f"  {ikon}   {teks}", anchor="w", height=40, corner_radius=10,
+                              font=ui.huruf(13, True), fg_color="transparent", text_color=ui.TEKS,
+                              hover_color=ui.SEKUNDER_HOVER, command=lambda k=key: self.tampil(k))
+            b.pack(fill="x", padx=12, pady=2)
+            self.nav[key] = b
+        bawah = ctk.CTkFrame(sb, fg_color="transparent")
+        bawah.pack(side="bottom", fill="x", padx=14, pady=16)
         self.info_update = None
-        self.b_update = tk.Button(top, text="⬆  Update tersedia", bg="#E67E22", fg="white", relief="flat",
-                                  font=("Segoe UI", 10, "bold"), padx=10, pady=4, cursor="hand2",
-                                  command=self.perbarui)  # dipasang saat ada pembaruan
-        self.wadah = ttk.Frame(self)
+        self.b_update = ctk.CTkButton(bawah, text="⬆  Update tersedia", height=36, corner_radius=10,
+                                      fg_color=ui.PERINGATAN, hover_color=("#DC6803", "#F79009"),
+                                      text_color=("#FFFFFF", "#111111"), font=ui.huruf(13, True),
+                                      command=self.perbarui)  # dipasang saat ada pembaruan
+        self.f_update = ctk.CTkFrame(bawah, fg_color="transparent")
+        self.f_update.pack(fill="x")
+        ctk.CTkLabel(bawah, text="Tampilan", font=ui.huruf(10, True), text_color=ui.REDUP, anchor="w").pack(
+            fill="x", pady=(10, 4))
+        self.seg_tema = ctk.CTkSegmentedButton(bawah, values=["Terang", "Gelap", "Sistem"], command=self.ganti_tema,
+                                               font=ui.huruf(12), selected_color=ui.AKSEN,
+                                               selected_hover_color=ui.AKSEN_HOVER, unselected_color=ui.KARTU,
+                                               unselected_hover_color=ui.SEKUNDER_HOVER, fg_color=ui.GARIS,
+                                               text_color=ui.TEKS, height=30)
+        self.seg_tema.set({"Light": "Terang", "Dark": "Gelap", "System": "Sistem"}.get(self.cfg.get("tema", "Light"),
+                                                                                     "Terang"))
+        self.seg_tema.pack(fill="x")
+        import pembaru
+        bd = pembaru.build_sendiri()
+        teks = f"Versi {VERSI}" + (f"  ·  build {bd['build']}" if bd["build"] else "  ·  kode sumber")
+        self.l_versi = ctk.CTkLabel(bawah, text=teks, font=ui.huruf(11), text_color=ui.REDUP, anchor="w")
+        self.l_versi.pack(fill="x", pady=(12, 2))
+        bu = ctk.CTkFrame(bawah, fg_color="transparent")
+        bu.pack(fill="x")
+        ctk.CTkButton(bu, text="Cek update", width=96, height=28, corner_radius=8, font=ui.huruf(12),
+                      fg_color="transparent", border_width=1, border_color=ui.GARIS, text_color=ui.TEKS,
+                      hover_color=ui.SEKUNDER_HOVER, command=lambda: self.cek_update(diam=False)).pack(side="left")
+        self.v_cek_update = tk.BooleanVar(value=self.cfg.get("cek_update", True))
+        ctk.CTkSwitch(bu, text="Otomatis", variable=self.v_cek_update, onvalue=True, offvalue=False,
+                      font=ui.huruf(11), text_color=ui.REDUP, progress_color=ui.AKSEN, switch_width=32,
+                      switch_height=16, command=lambda: self.cfg.update(cek_update=self.v_cek_update.get())).pack(
+            side="left", padx=(10, 0))
+        # ---- area utama
+        utama = self.utama = ctk.CTkFrame(self, fg_color="transparent", corner_radius=0)
+        utama.grid(row=0, column=1, sticky="nsew")
+        kepala = ctk.CTkFrame(utama, fg_color="transparent")
+        kepala.pack(fill="x", padx=28, pady=(22, 10))
+        self.lbl_judul = ctk.CTkLabel(kepala, text="", font=ui.huruf(24, True), text_color=ui.TEKS, anchor="w")
+        self.lbl_judul.pack(anchor="w")
+        self.lbl_sub = ctk.CTkLabel(kepala, text="", font=ui.huruf(13), text_color=ui.REDUP, anchor="w",
+                                    justify="left", wraplength=900)
+        self.lbl_sub.pack(anchor="w", pady=(2, 0))
+        self._log()
+        self.wadah = ctk.CTkFrame(utama, fg_color="transparent", corner_radius=0)
         self.wadah.pack(fill="both", expand=True)
-        self.hal = {k: ttk.Frame(self.wadah) for k in ("dash", "pengawasan", "fisik")}
+        self.hal = {k: ctk.CTkScrollableFrame(self.wadah, fg_color="transparent", corner_radius=0,
+                                              scrollbar_button_color=ui.GARIS,
+                                              scrollbar_button_hover_color=ui.REDUP)
+                    for k in ("dash", "pengawasan", "fisik")}
         self._hal_dashboard(self.hal["dash"])
         self._hal_fisik(self.hal["fisik"])
         hp = self.hal["pengawasan"]
         self.nb = ttk.Notebook(hp)
-        self.nb.pack(fill="x", padx=10, pady=(4, 0))
-        t1, t2, t3 = (ttk.Frame(self.nb, padding=10) for _ in range(3))
-        self.nb.add(t1, text="1. Data kontrak & logo")
-        self.nb.add(t2, text="2. Laporan fisik")
-        self.nb.add(t3, text="3. AI & periode")
+        self.nb.pack(fill="x", padx=24, pady=(4, 0))
+        t1, t2, t3 = (ttk.Frame(self.nb) for _ in range(3))
+        self.nb.add(t1, text="  Data kontrak & logo  ")
+        self.nb.add(t2, text="  Laporan fisik  ")
+        self.nb.add(t3, text="  AI & periode  ")
         self._tab_kontrak(t1)
         self._tab_fisik(t2)
         self._tab_ai(t3)
         self._aksi(hp)
-        self._log()
         self._muat_awal()
         self.nb.select(1 if self.v_fisik.get() and self._kontrak_terisi() else 0)
         self.tampil(self.cfg.get("halaman_terakhir") if self.cfg.get("buka_terakhir") else "dash")
 
     # ------------------------------------------------------------ halaman
-    JUDUL = {"dash": ("Civil AI Workspace", "Pilih aplikasi"),
-             "pengawasan": ("Laporan Pengawasan", "Excel • Word • PDF • PowerPoint — template bawaan app; angka "
-                                                   "dihitung script, AI lokal hanya menulis narasi"),
-             "fisik": ("Laporan Fisik", "MC-0 • Kurva S • Mingguan • Bulanan • Harian • MC-100 • CCO — sampul otomatis, "
-                                        "semua berdasar RAB")}
+    JUDUL = {"dash": ("Selamat datang", "Pilih aplikasi untuk mulai bekerja."),
+             "pengawasan": ("Laporan Pengawasan", "Excel · Word · PDF · PowerPoint dari laporan fisik kontraktor. "
+                                                   "Angka dihitung script; AI lokal hanya menulis narasi."),
+             "fisik": ("Laporan Fisik", "MC-0 · Kurva S · Mingguan · Bulanan · Harian · MC-100 · CCO — semua "
+                                        "berdasar RAB, sampul otomatis.")}
 
     def tampil(self, nama):
         if nama not in self.hal:
@@ -1932,59 +1996,54 @@ class App(tk.Tk):
             h.pack_forget()
         self.hal[nama].pack(fill="both", expand=True)
         judul, sub = self.JUDUL[nama]
-        self.lbl_judul.configure(text=f"{judul}   v{VERSI}")
+        self.lbl_judul.configure(text=judul)
         self.lbl_sub.configure(text=sub)
+        for k, b in self.nav.items():
+            aktif = k == nama
+            b.configure(fg_color=ui.AKSEN_LEMBUT if aktif else "transparent",
+                        text_color=ui.AKSEN if aktif else ui.TEKS)
         if nama == "dash":
-            self.b_dash.pack_forget()
             self.f_log.pack_forget()
         else:
-            self.b_dash.pack(side="right")
-            # dipasang di bawah lebih dulu supaya tetap terlihat walau layar laptop pendek
-            self.f_log.pack(side="bottom", fill="both", expand=False, padx=10, pady=(4, 10), before=self.wadah)
+            # di bawah lebih dulu supaya tetap terlihat walau layar laptop pendek
+            self.f_log.pack(side="bottom", fill="x", padx=28, pady=(6, 18), before=self.wadah)
         self.halaman = nama
         self.cfg["halaman_terakhir"] = nama
 
     def _hal_dashboard(self, f):
-        isi = ttk.Frame(f, padding=(30, 20))
-        isi.pack(fill="both", expand=True)
-        ttk.Label(isi, text="Aplikasi", font=("Segoe UI", 12, "bold"), foreground="#1F3864").grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
-        kartu = (("Laporan Pengawasan", "Laporan mingguan & bulanan (pilih periode), laporan akhir, PPT presentasi, "
-                  "laporan lengkap 1 PDF — dari laporan fisik kontraktor.", "pengawasan", "#1F3864"),
-                 ("Laporan Fisik", "Dari RAB: MC-0, kurva S, laporan mingguan / bulanan / harian, MC-100, cover "
-                  "— tiap laporan dengan masukan masing-masing.", "fisik", "#2E75B6"),
-                 ("Quantity & RAB", "Takeoff volume, AHSP & harga satuan berversi, rekap RAB.", None, "#A6A6A6"),
-                 ("Rekap CAD", "Rekap panjang/luas/jumlah objek per layer dari AutoCAD ke Excel.", None, "#A6A6A6"))
-        for i, (judul, ket, hal, warna) in enumerate(kartu):
-            k = tk.Frame(isi, bg="white", highlightbackground="#D0D5DD", highlightthickness=1, padx=18, pady=14,
-                         cursor="hand2" if hal else "arrow")
-            k.grid(row=1 + i // 2, column=i % 2, sticky="nsew", padx=8, pady=8)
-            tk.Frame(k, bg=warna, height=5).pack(fill="x", pady=(0, 10))
-            tk.Label(k, text=judul, bg="white", fg=warna if hal else "#7F7F7F",
-                     font=("Segoe UI", 15, "bold"), anchor="w").pack(fill="x")
-            tk.Label(k, text=ket, bg="white", fg="#595959", font=("Segoe UI", 10), anchor="w", justify="left",
-                     wraplength=380).pack(fill="x", pady=(6, 12))
+        isi = ctk.CTkFrame(f, fg_color="transparent")
+        isi.pack(fill="both", expand=True, padx=24, pady=(4, 10))
+        kartu = (("▤", "Laporan Pengawasan", "Laporan mingguan & bulanan, laporan akhir, PPT presentasi, dan laporan "
+                  "lengkap 1 PDF — dari laporan fisik kontraktor.", "pengawasan"),
+                 ("▦", "Laporan Fisik", "Dari RAB: MC-0, kurva S, laporan mingguan / bulanan / harian, MC-100, CCO "
+                  "addendum — sampul otomatis.", "fisik"),
+                 ("∑", "Quantity & RAB", "Takeoff volume, AHSP & harga satuan berversi, rekap RAB.", None),
+                 ("⌗", "Rekap CAD", "Rekap panjang / luas / jumlah objek per layer dari AutoCAD ke Excel.", None))
+        for i, (ikon, judul, ket, hal) in enumerate(kartu):
+            k = ui.Kartu(isi)
+            k.grid(row=i // 2, column=i % 2, sticky="nsew", padx=8, pady=8)
+            atas = ctk.CTkFrame(k, fg_color="transparent")
+            atas.pack(fill="x", padx=22, pady=(22, 0))
+            ctk.CTkLabel(atas, text=ikon, width=44, height=44, corner_radius=12, font=ui.huruf(20, True),
+                         fg_color=ui.AKSEN_LEMBUT if hal else ui.SEKUNDER_HOVER,
+                         text_color=ui.AKSEN if hal else ui.REDUP).pack(side="left")
+            if not hal:
+                ctk.CTkLabel(atas, text="Segera hadir", height=24, corner_radius=12, font=ui.huruf(11, True),
+                             fg_color=ui.SEKUNDER_HOVER, text_color=ui.REDUP, width=100).pack(side="right")
+            ctk.CTkLabel(k, text=judul, font=ui.huruf(18, True), text_color=ui.TEKS if hal else ui.REDUP,
+                         anchor="w").pack(fill="x", padx=22, pady=(14, 2))
+            ctk.CTkLabel(k, text=ket, font=ui.huruf(13), text_color=ui.REDUP, anchor="w", justify="left",
+                         wraplength=400).pack(fill="x", padx=22, pady=(0, 16))
             if hal:
-                ttk.Button(k, text="Buka  ▶", style="Aksi.TButton", command=lambda h=hal: self.tampil(h)).pack(anchor="w")
-                for w in (k,) + tuple(k.winfo_children()):
-                    if not isinstance(w, ttk.Button):
+                ui.Button(k, text="Buka  →", style="Aksi.TButton", command=lambda h=hal: self.tampil(h)).pack(
+                    anchor="w", padx=22, pady=(0, 22))
+                for w in (k, atas) + tuple(k.winfo_children()):
+                    if not isinstance(w, ctk.CTkButton):
                         w.bind("<Button-1>", lambda e, h=hal: self.tampil(h))
             else:
-                tk.Label(k, text="Segera hadir", bg="#F2F4F7", fg="#7F7F7F", font=("Segoe UI", 9, "bold"),
-                         padx=8, pady=3).pack(anchor="w")
+                ctk.CTkFrame(k, fg_color="transparent", height=10).pack(pady=(0, 12))
         for c in range(2):
-            isi.columnconfigure(c, weight=1, uniform="kartu")
-        bawah = ttk.Frame(isi)
-        bawah.grid(row=9, column=0, columnspan=2, sticky="ew", padx=8, pady=(14, 0))
-        import pembaru
-        b = pembaru.build_sendiri()
-        teks = f"Versi {VERSI}" + (f"  •  build {b['build']}" if b["build"] else "  •  dari kode sumber")
-        self.l_versi = ttk.Label(bawah, text=teks, style="Kecil.TLabel")
-        self.l_versi.pack(side="left")
-        self.v_cek_update = tk.BooleanVar(value=self.cfg.get("cek_update", True))
-        ttk.Checkbutton(bawah, text="Cek update otomatis saat dibuka", variable=self.v_cek_update,
-                        command=lambda: self.cfg.update(cek_update=self.v_cek_update.get())).pack(side="right")
-        ttk.Button(bawah, text="Cek update", command=lambda: self.cek_update(diam=False)).pack(side="right", padx=8)
+            isi.grid_columnconfigure(c, weight=1, uniform="kartu")
 
     # ------------------------------------------------------------ pembaruan aplikasi
     def cek_update(self, diam=True):
@@ -2009,7 +2068,7 @@ class App(tk.Tk):
         self.info_update = isi
         if isi:
             self.b_update.configure(text=f"⬆  Update tersedia (build {isi['build']})")
-            self.b_update.pack(side="right", padx=(0, 8))
+            self.b_update.pack(in_=self.f_update, fill="x")
             if not diam:
                 self.perbarui()
         else:
@@ -2054,32 +2113,46 @@ class App(tk.Tk):
          "dan/atau isian tabel; sesudahnya Kurva S dari sheet CCO = TS Add, Mingguan Add, Bulanan Add", True),
     )
 
+    IKON_FISIK = {"mc0": "Σ", "kurva": "∿", "mingguan": "▥", "bulanan": "▤", "harian": "☰", "mc100": "✓", "cco": "⇄"}
+
     def _hal_fisik(self, f):
         # variabel lama tetap ada (konfigurasi tersimpan), tidak ditampilkan
         self.v_fisik2, self.v_out2 = tk.StringVar(), tk.StringVar()
         self.f_paket2 = ttk.Frame(f)
-        ttk.Label(f, text="Semua laporan berdasar RAB. Tiap tombol meminta file masukannya sendiri (file Excel boleh "
-                          "sudah berisi Mingguan / MC-0 / MC-100 / Kurva S); hasil bisa ditambahkan ke file yang sama "
-                          "atau disimpan sebagai file baru.", style="Kecil.TLabel", wraplength=900,
-                  justify="left").pack(anchor="w", padx=12, pady=(4, 6))
-        alur = ttk.Label(f, text="RAB  →  MC-0  →  Kurva S  /  Laporan Mingguan  →  Bulanan  /  Harian  /  MC-100",
-                         font=("Segoe UI", 10, "bold"), foreground="#1F3864")
-        alur.pack(anchor="w", padx=12, pady=(0, 6))
-        grid = ttk.Frame(f)
-        grid.pack(fill="both", expand=True, padx=8)
+        alur = ctk.CTkFrame(f, fg_color="transparent")
+        alur.pack(fill="x", padx=32, pady=(0, 10))
+        for i, t in enumerate(("RAB", "MC-0", "Kurva S", "Mingguan", "Bulanan / Harian / MC-100")):
+            if i:
+                ctk.CTkLabel(alur, text="→", font=ui.huruf(13), text_color=ui.REDUP).pack(side="left", padx=6)
+            ctk.CTkLabel(alur, text=f"  {t}  ", height=26, corner_radius=13, font=ui.huruf(12, True),
+                         fg_color=ui.AKSEN_LEMBUT, text_color=ui.AKSEN).pack(side="left")
+        ctk.CTkLabel(f, text="Tiap tombol meminta file masukannya sendiri; hasil bisa disimpan ke file yang sama "
+                             "atau sebagai file baru.", font=ui.huruf(12), text_color=ui.REDUP, anchor="w").pack(
+            fill="x", padx=34, pady=(0, 6))
+        grid = ctk.CTkFrame(f, fg_color="transparent")
+        grid.pack(fill="both", expand=True, padx=24)
         for i, (key, judul, masukan, ket, aktif) in enumerate(self.KARTU_FISIK):
-            k = ttk.LabelFrame(grid, text=judul, padding=8)
-            k.grid(row=i // 4, column=i % 4, sticky="nsew", padx=4, pady=4)
-            ttk.Label(k, text=f"Butuh: {masukan}", font=("Segoe UI", 9, "bold")).pack(anchor="w")
-            ttk.Label(k, text=ket + ("" if aktif else "  — segera hadir"), style="Kecil.TLabel", wraplength=270,
-                      justify="left").pack(anchor="w", pady=(2, 6))
-            b = ttk.Button(k, text="Buat  ▶", style="Aksi.TButton", state="normal" if aktif else "disabled",
-                           command=lambda kk=key: self.buat_fisik(kk))
-            b.pack(anchor="w")
+            k = ui.Kartu(grid)
+            k.grid(row=i // 3, column=i % 3, sticky="nsew", padx=8, pady=8)
+            atas = ctk.CTkFrame(k, fg_color="transparent")
+            atas.pack(fill="x", padx=18, pady=(18, 0))
+            ctk.CTkLabel(atas, text=self.IKON_FISIK.get(key, "•"), width=38, height=38, corner_radius=10,
+                         font=ui.huruf(17, True), fg_color=ui.AKSEN_LEMBUT if aktif else ui.SEKUNDER_HOVER,
+                         text_color=ui.AKSEN if aktif else ui.REDUP).pack(side="left")
+            ctk.CTkLabel(atas, text=judul, font=ui.huruf(15, True), text_color=ui.TEKS, anchor="w").pack(
+                side="left", padx=(12, 0))
+            ctk.CTkLabel(k, text=f"Butuh: {masukan}", height=22, corner_radius=11, font=ui.huruf(11, True),
+                         fg_color=ui.SEKUNDER_HOVER, text_color=ui.REDUP).pack(anchor="w", padx=18, pady=(12, 0))
+            ctk.CTkLabel(k, text=ket + ("" if aktif else "  — segera hadir"), font=ui.huruf(12),
+                         text_color=ui.REDUP, anchor="w", justify="left", wraplength=280).pack(
+                fill="x", padx=18, pady=(8, 12))
+            b = ui.Button(k, text="Buat  →", style="Aksi.TButton", state="normal" if aktif else "disabled",
+                          command=lambda kk=key: self.buat_fisik(kk))
+            b.pack(side="bottom", anchor="w", padx=18, pady=(0, 18))
             if aktif:
                 self.tombol_fisik.append(b)
-        for c in range(4):
-            grid.columnconfigure(c, weight=1, uniform="kartu")
+        for c in range(3):
+            grid.grid_columnconfigure(c, weight=1, uniform="kartu")
 
     def buat_fisik(self, jenis):
         if jenis == "mc0":
@@ -2227,7 +2300,8 @@ class App(tk.Tk):
         self.v_catatan = tk.StringVar()
         ttk.Entry(fc, textvariable=self.v_catatan).pack(fill="x")
         ttk.Label(fc, text="Kendala (satu per baris)").pack(anchor="w", pady=(6, 0))
-        self.t_kendala = tk.Text(fc, height=3, font=("Segoe UI", 9))
+        self.t_kendala = ctk.CTkTextbox(fc, height=70, font=ui.huruf(12), border_width=1, border_color=ui.GARIS,
+                                        fg_color=ui.KARTU, text_color=ui.TEKS, corner_radius=8)
         self.t_kendala.pack(fill="both", expand=True)
 
     def _tab_fisik(self, f):
@@ -2278,7 +2352,7 @@ class App(tk.Tk):
         self.cb_model = ttk.Combobox(fa, textvariable=self.v_model, values=[TANPA_AI] + MODEL_SARAN, width=28)
         self.cb_model.grid(row=0, column=1, sticky="ew", padx=6)
         ttk.Button(fa, text="Cek", width=6, command=self.cek_ollama).grid(row=0, column=2)
-        self.lbl_ai = tk.Label(fa, text="● memeriksa Ollama…", fg="#888", anchor="w")
+        self.lbl_ai = ui.Label(fa, text="● memeriksa Ollama…", foreground="#888888")
         self.lbl_ai.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 2))
         ttk.Button(fa, text="Unduh model terpilih", command=self.unduh_model).grid(row=2, column=0, columnspan=2,
                                                                                   sticky="w", pady=2)
@@ -2306,7 +2380,7 @@ class App(tk.Tk):
 
     def _aksi(self, induk):
         fx = ttk.LabelFrame(induk, text="Buat", padding=8)
-        fx.pack(fill="x", padx=10, pady=(8, 4))
+        fx.pack(fill="x", padx=24, pady=(12, 4))
         self.tombol = []
         tombol = (("Laporan Mingguan\n(PDF + Excel)", lambda: self.laporan("mingguan")),
                   ("Laporan Bulanan\n(PDF + Excel)", lambda: self.laporan("bulanan")),
@@ -2323,24 +2397,30 @@ class App(tk.Tk):
         self.v_tanpa_pdf = tk.BooleanVar(value=False)
         ttk.Checkbutton(sisi, text="Excel/Word saja (tanpa PDF)", variable=self.v_tanpa_pdf).pack(anchor="w")
         ttk.Button(sisi, text="Buka folder output", command=lambda: buka(self.folder_output())).pack(fill="x", pady=(4, 2))
-        self.b_buka_hasil = ttk.Button(sisi, text="Buka hasil terakhir", state="disabled",
-                                       command=lambda: buka(self.file_terakhir))
-        self.b_buka_hasil.pack(fill="x")
+        self.b_buka_hasil2 = ttk.Button(sisi, text="Buka hasil terakhir", state="disabled",
+                                        command=lambda: buka(self.file_terakhir))
+        self.b_buka_hasil2.pack(fill="x")
         for i in range(4):
             fx.columnconfigure(i, weight=1)
 
     def _log(self):
-        fl = self.f_log = ttk.LabelFrame(self, text="Proses", padding=6)
-        bar = ttk.Frame(fl)
-        bar.pack(fill="x")
-        self.pb = ttk.Progressbar(bar, mode="indeterminate")
-        self.pb.pack(side="left", fill="x", expand=True)
+        fl = self.f_log = ui.Kartu(self.utama)
+        bar = ctk.CTkFrame(fl, fg_color="transparent")
+        bar.pack(fill="x", padx=16, pady=(12, 6))
+        ctk.CTkLabel(bar, text="Proses", font=ui.huruf(13, True), text_color=ui.TEKS).pack(side="left")
+        self.pb = ttk.Progressbar(bar, mode="indeterminate", length=260)
+        self.pb.pack(side="left", padx=14)
+        ttk.Button(bar, text="Bersihkan", command=lambda: self.log.delete("1.0", "end")).pack(side="right")
+        self.b_buka_hasil = ttk.Button(bar, text="Buka hasil terakhir", state="disabled",
+                                       command=lambda: buka(self.file_terakhir))
+        self.b_buka_hasil.pack(side="right", padx=6)
         self.b_stop = ttk.Button(bar, text="Hentikan", state="disabled", command=self.hentikan)
-        self.b_stop.pack(side="left", padx=(6, 0))
-        ttk.Button(bar, text="Bersihkan", command=lambda: self.log.delete("1.0", "end")).pack(side="left", padx=4)
-        self.log = ScrolledText(fl, height=9, font=("Consolas", 9), wrap="word")
-        self.log.pack(fill="both", expand=True, pady=(6, 0))
-        for tag, warna in (("err", "#C62828"), ("ok", "#2E7D32"), ("info", "#1F3864"), ("warn", "#B45F06")):
+        self.b_stop.pack(side="right")
+        self.log = ctk.CTkTextbox(fl, height=120, font=ctk.CTkFont(family="Consolas", size=12), wrap="word",
+                                  fg_color=("#F8FAFC", "#12151C"), text_color=ui.TEKS, corner_radius=10,
+                                  border_width=0)
+        self.log.pack(fill="both", expand=True, padx=16, pady=(0, 14))
+        for tag, warna in (("err", "#D92D20"), ("ok", "#039855"), ("info", ui.warna(ui.AKSEN)), ("warn", "#DC6803")):
             self.log.tag_config(tag, foreground=warna)
 
     # ------------------------------------------------------------ data awal
@@ -2744,7 +2824,9 @@ class App(tk.Tk):
             self._tulis("✔ Selesai.\n", "ok")
         else:
             self._tulis(f"✖ Berhenti dengan kode {kode}. Lihat pesan di atas.\n", "err")
-        self.b_buka_hasil.configure(state="normal" if self.file_terakhir else "disabled")
+        for b_ in (self.b_buka_hasil, getattr(self, "b_buka_hasil2", None)):
+            if b_ is not None:
+                b_.configure(state="normal" if self.file_terakhir else "disabled")
         self.cek_ollama()
         log = getattr(self, "log_proses", [])
         try:

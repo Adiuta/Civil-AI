@@ -38,6 +38,7 @@ args = [
     "--collect-data", "docx",
     "--collect-data", "pptx",
     "--collect-all", "pymupdf",
+    "--collect-all", "customtkinter",   # tema & aset tampilan
     "--hidden-import", "gui_laporan",
     "--exclude-module", "matplotlib",
     "--exclude-module", "numpy",

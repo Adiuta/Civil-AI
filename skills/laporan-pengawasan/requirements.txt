@@ -4,3 +4,4 @@ python-pptx
 pillow
 pymupdf
 pywin32; sys_platform == "win32"
+customtkinter==6.0.0

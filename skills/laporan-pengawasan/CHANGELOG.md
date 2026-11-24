@@ -21,6 +21,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Tampilan baru (CustomTkinter) & exe mandiri teruji
+- **UI baru** modern & minimalis: sidebar menu (Dashboard, Laporan Pengawasan, Laporan Fisik), versi & tombol update di sidebar, mode **Terang / Gelap / Sistem** (tersimpan), kartu membulat dengan ikon, alur RAB → MC-0 → Kurva S → Mingguan → Bulanan/Harian/MC-100, panel Proses ringkas, tab bergaya segmen, tabel & dialog senada. Komponen di `scripts/ui.py` (pola ttk) sehingga semua dialog lama ikut bergaya baru tanpa mengubah logikanya.
+- **Exe mandiri**: semua template & modul sudah di dalam exe; build kini juga menjalankan **uji mandiri** (`LaporanPengawasan.exe --uji`): buat RAB contoh → scan → baca → jadwal otomatis, buka semua template & AHSP, impor semua modul laporan — build gagal bila ada yang tidak ikut terbundel. Yang tetap dibutuhkan di PC: Microsoft Excel (mengisi template tanpa merusak rumus/grafik).
+
 ### CCO / Addendum (dua sumber: MC-0 sebelum addendum, CCO sesudahnya) — format laporan Menanga
 - **CCO / Addendum** (`scripts/cco.py`): sheet **CCO** berlayout MC O: MC0 | CCO | pekerjaan tambah | kurang + REAL COST/PPN/TOTAL, bobot dari jumlah CCO. Volume & harga CCO dari **RAB addendum** (pilih sheet & kelompok harga; item dicocokkan ke MC-0 menurut uraian + satuan) dan/atau **isian tabel di app** (ubah volume/harga, tambah/hapus item baru). Item baru disisipkan di grupnya sesuai urutan RAB addendum, volume MC0 "-", kuning. Tanggal berlaku & nomor addendum disimpan di sheet CCO. Sampul "ADDENDUM / CCO". Diuji: hasil sama persis dengan CCO Menanga (MC0 342.034.185, CCO 342.033.265, tambah 29.338.255, kurang 29.339.175).
 - **Kurva S dari sheet CCO** = sheet **TS Add** (judul RE - SCHEDULE, jadwal disusun ulang penuh dengan bobot CCO), sampul sendiri.

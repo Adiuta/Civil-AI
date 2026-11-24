@@ -40,7 +40,7 @@ import cco  # noqa: E402,F401
 def cek():
     """Uji kelengkapan bundel: semua library penting bisa diimpor & file bawaan ada. Kode keluar 0 = OK."""
     hasil, gagal = [], False
-    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "sampul", "mingguan", "bulanan", "mc100", "cco",
+    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "customtkinter", "ui", "sampul", "mingguan", "bulanan", "mc100", "cco",
              "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom"]
@@ -69,14 +69,85 @@ def cek():
     raise SystemExit(1 if gagal else 0)
 
 
+def uji_mandiri():
+    """Uji fungsi inti dari dalam exe TANPA Office: semua template terbaca, RAB contoh terbaca, jadwal tersusun,
+    pola baris tiap laporan ketemu. Kode keluar 0 = OK. Hasil ditulis ke uji_mandiri.txt di sebelah exe."""
+    import tempfile
+    import traceback
+    import openpyxl
+    import ahsp_ck
+    import jadwal as jd
+    import laporan_lengkap as ll
+    log, gagal = [], False
+
+    def langkah(nama, f):
+        nonlocal gagal
+        try:
+            hasil = f()
+            log.append(f"OK    {nama}" + (f": {hasil}" if hasil not in (None, "") else ""))
+        except Exception:  # noqa: BLE001
+            gagal = True
+            log.append(f"GAGAL {nama}\n" + traceback.format_exc())
+    d = tempfile.mkdtemp(prefix="uji_")
+    rab = os.path.join(d, "RAB uji.xlsx")
+
+    def buat_rab():
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "RAB"
+        ws.append(["", "PEKERJAAN", ": GEDUNG UJI"])
+        ws.append([])
+        ws.append(["NO", "URAIAN PEKERJAAN", "SAT", "VOLUME", "HARGA SATUAN", "JUMLAH HARGA"])
+        ws.append([1, 2, 3, 4, 5, 6])
+        data = [("I", "PEKERJAAN PERSIAPAN", None, None, None), (1, "Pasang papan nama", "bh", 1, 250000),
+                ("II", "PEKERJAAN STRUKTUR", None, None, None), (1, "Galian tanah pondasi", "m3", 12, 95000),
+                (2, "Beton kolom K-225", "m3", 3.5, 4200000), (3, "Pasang rangka atap baja ringan", "m2", 80, 260000),
+                (4, "Pengecatan tembok", "m2", 120, 45000)]
+        for no, ur, sat, vol, h in data:
+            ws.append([no, ur, sat, vol, h, vol * h if vol else None])
+        wb.save(rab)
+        return rab
+    langkah("buat RAB contoh", buat_rab)
+    langkah("template laporan fisik (pola baris)", lambda: len(ll.pola_template()["pola"]))
+    for f in ("TEMPLATE HARIAN.xlsx", "Laporan Pengawasan.xlsm", "TEMPLATE COVER.docx", "TEMPLATE LAPORAN AKHIR.docx"):
+        langkah(f"template {f}", lambda f=f: os.path.getsize(os.path.join(ll.SKILL_DIR, "template", f)))
+    langkah("AHSP bawaan", lambda: len(ahsp_ck.muat(os.path.join(ll.SKILL_DIR, "template", "ahsp_ck_2025.json"))))
+    import baca_rab as br
+    hasil = {}
+    langkah("scan sheet RAB", lambda: [x["nama"] for x in br.daftar_sheet(rab)[1] if x["tabel"]])
+
+    def baca():
+        hasil["rab"] = br.baca(rab)
+        return f"{len(hasil['rab']['baris'])} baris"
+    langkah("baca RAB", baca)
+
+    def jadwal():
+        mg = jd.minggu_kalender("2026-06-05", 90)
+        b = jd.susun(jd.baris_dari_rab(hasil["rab"]), len(mg))
+        return f"{len(mg)} minggu, kumulatif akhir {jd.rencana(b, len(mg))[1][-1]}"
+    langkah("jadwal otomatis", jadwal)
+    for m in ("kurva_s", "mingguan", "bulanan", "mc100", "cco", "sampul", "generate_fisik", "kantor"):
+        langkah(f"modul {m}", lambda m=m: __import__(m).__name__)
+    teks = "\n".join(log)
+    print(teks)
+    with open(os.path.join(os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False)
+                                                            else __file__)), "uji_mandiri.txt"), "w",
+              encoding="utf-8") as f:
+        f.write(teks + "\n")
+    raise SystemExit(1 if gagal else 0)
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--cek":
         cek()
+    if len(sys.argv) > 1 and sys.argv[1] == "--uji":
+        uji_mandiri()
     if len(sys.argv) > 2 and sys.argv[1] == "--jalankan":
-        modul = {"buat_laporan": buat_laporan, "buat_ppt": buat_ppt, "ai_lokal": ai_lokal,
-                 "laporan_fisik": laporan_fisik}.get(sys.argv[2])
+        boleh = ("buat_laporan", "buat_ppt", "ai_lokal", "laporan_fisik", "laporan_lengkap", "kurva_s", "mingguan",
+                 "bulanan", "mc100", "cco", "baca_rab", "jadwal")
+        modul = __import__(sys.argv[2]) if sys.argv[2] in boleh else None
         if modul is None:
-            sys.exit("Pilihan: --jalankan buat_laporan | buat_ppt | laporan_fisik | ai_lokal")
+            sys.exit("Pilihan: --jalankan " + " | ".join(boleh))
         sys.argv = [sys.argv[2] + ".py"] + sys.argv[3:]
         if modul is ai_lokal:
             a = sys.argv[1:] + ["", "", ""]

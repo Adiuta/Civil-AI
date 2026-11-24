@@ -588,8 +588,8 @@ if __name__ == "__main__":
     rab = baca(a.rab)
     if not rab["ada_sheet_analisa"]:
         import ahsp_ck as ck
-        here = os.path.dirname(os.path.abspath(__file__))
-        data = ck.muat(os.path.join(here, "..", "template", "ahsp_ck_2025.json"))
+        import laporan_lengkap as ll
+        data = ck.muat(os.path.join(ll.SKILL_DIR, "template", "ahsp_ck_2025.json"))
         rab = baca(a.rab, data)
     n, hit, kuning = ringkas(rab)
     print(f"Sheet RAB: {rab['sheet']}  | info: {rab['info']}  | PPN: {rab['ppn']}  | backup: {rab['backup']}")
