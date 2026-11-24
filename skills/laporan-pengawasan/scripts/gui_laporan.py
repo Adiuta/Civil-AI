@@ -733,7 +733,8 @@ class JendelaLengkap(tk.Toplevel):
                 return
             self.b_scan.configure(state="normal")
             if "err" in hasil:
-                self.l_scan.configure(text="Gagal: " + hasil["err"][:120])
+                self.l_scan.configure(text="Gagal membaca RAB — lihat pesan.")
+                messagebox.showerror("Scan RAB", hasil["err"], parent=self)
                 return
             self._tampil(hasil["rab"])
         tunggu()

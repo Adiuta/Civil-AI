@@ -99,10 +99,78 @@ def _rekap_analisa(wbv, wbf):
     return hasil
 
 
+_CACHE_KONVERSI = {}
+
+
+def siapkan_xlsx(path):
+    """Kembalikan path .xlsx yang bisa dibaca openpyxl. File .xls / .xlsx berformat lama (OLE) atau ber-password
+    diubah dulu ke .xlsx sementara lewat Excel (Windows) atau LibreOffice."""
+    if not os.path.exists(path):
+        raise SystemExit(f"File tidak ditemukan: {path}")
+    try:
+        with open(path, "rb") as f:
+            kepala = f.read(8)
+    except OSError as e:
+        raise SystemExit(f"File tidak bisa dibuka ({e}). Bila file ada di Google Drive 'Other computers', "
+                         "salin dulu ke folder lokal (mis. Desktop) lalu pilih salinannya.")
+    if kepala[:2] == b"PK":
+        return path
+    if not kepala:
+        raise SystemExit("File kosong / belum terunduh dari Google Drive. Buka foldernya di Explorer, klik kanan "
+                         "file -> 'Available offline' / salin ke folder lokal, lalu pilih lagi.")
+    if path in _CACHE_KONVERSI and os.path.exists(_CACHE_KONVERSI[path]):
+        return _CACHE_KONVERSI[path]
+    if kepala[:4] != b"\xd0\xcf\x11\xe0":
+        raise SystemExit("Isi file bukan workbook Excel (.xlsx/.xls). Buka di Excel lalu Save As 'Excel Workbook "
+                         "(.xlsx)'.")
+    # format Excel 97-2003 (.xls) atau .xlsx terenkripsi password -> ubah ke .xlsx sementara
+    import tempfile
+    tmpd = tempfile.mkdtemp(prefix="rab_xlsx_")
+    tujuan = os.path.join(tmpd, os.path.splitext(os.path.basename(path))[0] + ".xlsx")
+    galat = []
+    if sys.platform.startswith("win"):
+        try:
+            import win32com.client as wc
+            try:
+                import pythoncom
+                pythoncom.CoInitialize()
+            except Exception:
+                pass
+            xl = wc.DispatchEx("Excel.Application")
+            xl.Visible, xl.DisplayAlerts = False, False
+            try:
+                wb = xl.Workbooks.Open(os.path.abspath(path), UpdateLinks=0, ReadOnly=True)
+                wb.SaveAs(tujuan, FileFormat=51)
+                wb.Close(False)
+            finally:
+                xl.Quit()
+        except Exception as e:  # noqa: BLE001
+            galat.append(f"Excel: {e}")
+    if not os.path.exists(tujuan):
+        import shutil
+        import subprocess
+        exe = shutil.which("soffice") or shutil.which("libreoffice")
+        if exe:
+            try:
+                subprocess.run([exe, "--headless", "--convert-to", "xlsx", "--outdir", tmpd, path],
+                               capture_output=True, timeout=300)
+            except Exception as e:  # noqa: BLE001
+                galat.append(f"LibreOffice: {e}")
+    if not os.path.exists(tujuan):
+        raise SystemExit("File RAB berformat Excel lama (.xls) atau dikunci password, dan tidak bisa diubah otomatis"
+                         + (f" ({'; '.join(galat)})" if galat else "") +
+                         ". Buka di Excel (masukkan password bila diminta), lalu File > Save As > 'Excel Workbook "
+                         "(.xlsx)' tanpa password, dan pilih file hasil simpanan itu.")
+    _CACHE_KONVERSI[path] = tujuan
+    return tujuan
+
+
 def baca(path, data_ahsp=None):
     """Kembalikan dict: {'sheet', 'kepala', 'info': {pekerjaan, lokasi, kegiatan, subkegiatan, program},
     'baris': [ {jenis, no, uraian, sat, vol, harga, jumlah, status, kode, analisa, ket, vol_ref, r} ],
     'ada_sheet_analisa', 'ppn', 'backup': nama sheet backup volume}"""
+    asli = path
+    path = siapkan_xlsx(path)
     wbf = openpyxl.load_workbook(path)
     wbv = openpyxl.load_workbook(path, data_only=True)
     wsv, k = cari_sheet_rab(wbv)
@@ -257,7 +325,7 @@ def baca(path, data_ahsp=None):
                     break
     backup = next((ws.title for ws in wbv.worksheets if ws.title.strip().upper().startswith(("BACKUP", "BACK UP"))),
                   None)
-    return {"path": path, "sheet": wsv.title, "kepala": k, "info": info, "baris": baris,
+    return {"path": path, "asli": asli, "sheet": wsv.title, "kepala": k, "info": info, "baris": baris,
             "ada_sheet_analisa": ada_analisa, "ppn": ppn, "backup": backup}
 
 
@@ -283,7 +351,7 @@ def tulis_laporan(rab, path):
     ws = wb.active
     ws.title = "Cek RAB"
     n, hit, kuning = ringkas(rab)
-    ws["A1"] = f"CEK ANALISA RAB — {os.path.basename(rab['path'])} (sheet '{rab['sheet']}')"
+    ws["A1"] = f"CEK ANALISA RAB — {os.path.basename(rab.get('asli') or rab['path'])} (sheet '{rab['sheet']}')"
     ws["A1"].font = Font(bold=True, size=13)
     it = item_saja(rab)
     tot_file = sum(b["jumlah"] or 0 for b in it)
