@@ -99,6 +99,37 @@ class KantorExcel:
         ws = self._sh(sh)
         return ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
 
+    def kolom_terakhir(self, sh):
+        ws = self._sh(sh)
+        return ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+
+    def nama_rujukan(self):
+        """{nama range tingkat workbook: rujukan sel/rentang} untuk nama yang menunjuk sel biasa."""
+        hasil = {}
+        for i in range(1, self.wb.Names.Count + 1):
+            try:
+                n = self.wb.Names(i)
+                nm, ref = n.Name, str(n.RefersTo)
+            except Exception:  # noqa: BLE001
+                continue
+            if "!" in nm:  # nama tingkat sheet (Print_Area, dll.)
+                continue
+            if re.fullmatch(r"=(?:'[^']+'|[^'!=]+)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?", ref):
+                hasil[nm] = ref[1:]
+        return hasil
+
+    def tulis_rumus_asli(self, sh, r, c, f):
+        self._sh(sh).Cells(r, c).Formula = f
+
+    def hapus_semua_nama(self):
+        for i in range(self.wb.Names.Count, 0, -1):
+            try:
+                n = self.wb.Names(i)
+                if "!" not in n.Name:
+                    n.Delete()
+            except Exception:  # noqa: BLE001
+                pass
+
     def pemisah_halaman(self, sh, rows):
         """Halaman baru dimulai di tiap baris dalam `rows` (pemisah lama dihapus)."""
         ws = self._sh(sh)
@@ -580,6 +611,33 @@ class KantorLibre:
         cur = self._sh(sh).createCursor()
         cur.gotoEndOfUsedArea(False)
         return cur.getRangeAddress().EndRow + 1
+
+    def kolom_terakhir(self, sh):
+        cur = self._sh(sh).createCursor()
+        cur.gotoEndOfUsedArea(False)
+        return cur.getRangeAddress().EndColumn + 1
+
+    def nama_rujukan(self):
+        hasil = {}
+        nr = self.doc.NamedRanges
+        for nm in list(nr.ElementNames):
+            isi = nr.getByName(nm).getContent()
+            m = re.fullmatch(r"\$?('?)([^'.]+)\1\.(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)", isi)
+            if m:
+                hasil[nm] = isi if isi.startswith("$") else "$" + isi  # sintaks rumus LibreOffice ($Database.$C$4)
+        return hasil
+
+    def tulis_rumus_asli(self, sh, r, c, f):
+        """Tulis rumus dalam sintaks mesin ini sendiri (hasil baca_rumus_blok), tanpa konversi."""
+        self._sh(sh).getCellByPosition(c - 1, r - 1).setFormula(f)
+
+    def hapus_semua_nama(self):
+        nr = self.doc.NamedRanges
+        for nm in list(nr.ElementNames):
+            try:
+                nr.removeByName(nm)
+            except Exception:  # noqa: BLE001
+                pass
 
     def pemisah_halaman(self, sh, rows):
         """Halaman baru dimulai di tiap baris dalam `rows` (pemisah manual lama dihapus)."""
@@ -1091,6 +1149,9 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         salinan = os.path.join(d, f"{nama} {dt.datetime.now():%Y%m%d-%H%M%S}{ext}")
         shutil.copy2(tujuan, salinan)
         log(f"  cadangan: {salinan}")
+    salin_ = [s for s in sheets if not (s == "COVER" and sampul)]
+    if salin_:
+        _lepas_nama(file_sumber, salin_, mesin, log)
     with buka(tujuan, mesin) as k:
         awal = k.sheets()
         log(f"  sheet di file tujuan: {awal}")
@@ -1137,6 +1198,35 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         k.simpan(tujuan)
         log(f"  sheet sesudah digabung: {k.sheets()}")
     return tujuan
+
+
+def _lepas_nama(file_sumber, sheets, mesin=None, log=print):
+    """File sementara: rumus yang memakai nama range (pekerjaan, nospk, ...) diganti rujukan sel langsung
+    (Database!$C$4), lalu semua nama range dihapus. Template punya ratusan nama yang juga ada di file tujuan;
+    Excel menolak menyalin sheet yang membawa nama bentrok (dialog Name Conflict)."""
+    with buka(file_sumber, mesin) as k:
+        rujuk = k.nama_rujukan()
+        pola = re.compile(r"(?<![\w.!$'])(" + "|".join(sorted(map(re.escape, rujuk), key=len, reverse=True)) +
+                          r")(?![\w(!'])", re.I) if rujuk else None
+        peta = {n.upper(): r for n, r in rujuk.items()}
+        n_ganti = 0
+        for sh in sheets:
+            if not pola or sh not in k.sheets():
+                continue
+            r2, c2 = k.baris_terakhir(sh), k.kolom_terakhir(sh)
+            for ri, baris in enumerate(k.baca_rumus_blok(sh, 1, 1, r2, c2), 1):
+                for ci, f in enumerate(baris, 1):
+                    if not (isinstance(f, str) and f.lstrip("{").startswith("=")):
+                        continue
+                    bagian = re.split(r'("[^"]*")', f.lstrip("{").rstrip("}"))  # teks dalam kutip tidak disentuh
+                    baru = "".join(b if b.startswith('"') else pola.sub(lambda m: peta[m.group(1).upper()], b)
+                                   for b in bagian)
+                    if baru != f.lstrip("{").rstrip("}"):
+                        k.tulis_rumus_asli(sh, ri, ci, baru)
+                        n_ganti += 1
+        k.hapus_semua_nama()
+        k.simpan(os.path.abspath(file_sumber))
+    log(f"  {n_ganti} rumus nama range -> rujukan sel langsung (file sementara)")
 
 
 def _penanda_cover(k, sh):

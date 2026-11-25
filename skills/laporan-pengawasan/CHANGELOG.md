@@ -26,6 +26,9 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
   - sheet COVER **tidak lagi disalin** antar-file: sampul baru dibangun langsung di ujung COVER file tujuan
     (gambar kop dipasang langsung, tidak ada gambar dobel); sampul yang sudah ada dilewati;
   - sheet laporan (TS, Mingguan, ...) disalin satu per satu dan dikenali dari sheet aktif sesudah salin;
+  - Excel menolak menyalin sheet yang membawa nama range bentrok (template punya ratusan nama yang juga ada di file
+    tujuan): di file sementara, rumus bernama (pekerjaan, nospk, ...) diganti rujukan sel langsung
+    (Database!$C$4) dan semua nama range dihapus sebelum sheet disalin;
   - **pengaman**: bila ada sheet lama yang hilang / tidak tersalin, proses dibatalkan dan file TIDAK disimpan;
     daftar sheet sebelum/sesudah ditulis di log.
 
