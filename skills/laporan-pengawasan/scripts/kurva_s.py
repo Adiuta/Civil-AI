@@ -149,12 +149,18 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         tahap(f"{len(baris)} baris item")
         # 6. pita minggu, teks SPK, jumlah, rencana & kumulatif
         k.tulis_baris(SHEET, b_judul + 1, KOL_MINGGU, [n for n, _, _ in minggu])
-        k.tulis_baris(SHEET, b_judul + 2, KOL_MINGGU, [a for _, a, _ in minggu])
-        k.tulis_baris(SHEET, b_judul + 3, KOL_MINGGU, [b for _, _, b in minggu])
+        # tanggal minggu = link ke tabel minggu Database bila sama (minggu sesudah waktu awal, mis. addendum: nilai)
+        tata = ll.tata_db(k)
+        ln = [ll.link_periode(tata, data, "minggu", n, a, b) for n, a, b in minggu]
+        k.tulis_baris(SHEET, b_judul + 2, KOL_MINGGU, [f"={x[0]}" if x else a for x, (_, a, _) in zip(ln, minggu)])
+        k.tulis_baris(SHEET, b_judul + 3, KOL_MINGGU, [f"={x[1]}" if x else b for x, (_, _, b) in zip(ln, minggu)])
         mulai, akhir = minggu[0][1], minggu[-1][2]
         tgl_spk = jd.ke_tanggal(data.get("tglspk")) or mulai
-        k.tulis(SHEET, b_awal, KOL_MINGGU - 1, f"SPK TANGGAL {tgl_id(tgl_spk)}")
-        k.tulis(SHEET, b_awal, kol_akhir + 1, f"AKHIR SPK TANGGAL {tgl_id(akhir)}")
+        spk = ll.db_ref("tglspk")
+        k.tulis(SHEET, b_awal, KOL_MINGGU - 1, f'="SPK TANGGAL "&{ll.rumus_tgl(spk, True)}' if tgl_spk else
+                f"SPK TANGGAL {tgl_id(mulai)}")
+        k.tulis(SHEET, b_awal, kol_akhir + 1, f'="AKHIR SPK TANGGAL "&{ll.rumus_tgl(ln[-1][1], True)}' if ln[-1] else
+                f"AKHIR SPK TANGGAL {tgl_id(akhir)}")
         k.tulis(SHEET, b_awal, kol_akhir + 3, f"MASA PEMELIHARAAN {pemeliharaan} HARI")
         L = ll.openpyxl.utils.get_column_letter
         k.tulis(SHEET, b_jumlah2, 9, f"=SUM(I{b_awal}:I{i_akhir2})")
@@ -164,7 +170,7 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         k.tulis_baris(SHEET, b_jumlah2 + 2, KOL_MINGGU,
                       [f"={L(c)}{b_jumlah2 + 1}+{L(c - 1)}{b_jumlah2 + 2}" for c in range(KOL_MINGGU, kol_akhir + 1)])
         tahap("rencana & kumulatif")
-        # 7. bekukan rujukan ke sheet lain (kop, tanda tangan): TS berdiri sendiri
+        # 7. bekukan rujukan ke sheet lain (rujukan ke Database tetap link)
         import sampul as sp
         tetap = set(range(b_jumlah2, b_jumlah2 + 6)) | set(range(i_awal, i_akhir2 + 1))  # item, jumlah, rencana
         n_beku = sp.bekukan(k, SHEET, 1, 1, b_jumlah2 + 30, kol_akhir + 6, lewati=tetap)
@@ -180,7 +186,7 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         if nama != SHEET:
             k.ganti_nama_sheet(SHEET, nama)
         for s in k.sheets():
-            if s not in (nama, sampul.SHEET) and not (s == "Database" and simpan_db):
+            if s not in (nama, sampul.SHEET) and s != "Database":  # Database ikut: rumus link merujuknya
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")

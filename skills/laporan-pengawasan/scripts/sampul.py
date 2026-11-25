@@ -54,9 +54,27 @@ def _bersih(v):
     return v
 
 
+_POLA_DB = None
+
+
+def _rujuk_db(f):
+    """True bila rumus hanya merujuk sheet Database / nama range data kontrak (bukan sheet lain)."""
+    import re
+    import laporan_lengkap as ll
+    global _POLA_DB
+    if _POLA_DB is None:
+        nama = sorted({v for v in ll.NAMA_DB.values() if "!" not in v}, key=len, reverse=True)
+        _POLA_DB = re.compile(r"Database[.!]|\b(" + "|".join(nama) + r")\b", re.I)
+    if not _POLA_DB.search(f):
+        return False
+    tanpa_teks = re.sub(r'"[^"]*"', "", f)
+    lain = re.findall(r"(?:'([^']+)'|([A-Za-z_][\w ]*))[!.]\$?[A-Za-z]{1,3}\$?\d", tanpa_teks)
+    return all((a or b).strip().lstrip("$").upper() == "DATABASE" for a, b in lain)
+
+
 def bekukan(k, sh, r1, c1, r2, c2, lewati=()):
-    """Ganti rumus (termasuk rumus array {=...}) di blok dengan nilai hasil hitungnya, kecuali baris `lewati`.
-    Dipakai untuk kop & tanda tangan yang merujuk Database / nama range, supaya sheet berdiri sendiri."""
+    """Ganti rumus (termasuk rumus array {=...}) di blok dengan nilai hasil hitungnya, kecuali baris `lewati` dan
+    rumus yang merujuk Database / data kontrak: rumus itu dibiarkan (link), supaya edit di Database ikut berubah."""
     k.hitung()
     rum = k.baca_rumus_blok(sh, r1, c1, r2, c2)
     nil = k.baca_blok(sh, r1, c1, r2, c2)
@@ -65,7 +83,7 @@ def bekukan(k, sh, r1, c1, r2, c2, lewati=()):
         if r1 + ri in lewati:
             continue
         for ci, f in enumerate(fr):
-            if isinstance(f, str) and (f.startswith("=") or f.startswith("{=")):
+            if isinstance(f, str) and (f.startswith("=") or f.startswith("{=")) and not _rujuk_db(f):
                 k.tulis(sh, r1 + ri, c1 + ci, _bersih(vr[ci]))
                 n += 1
     return n
@@ -121,6 +139,7 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
     [{jenis: fisik|mc0|mc100|ts|mingguan|bulanan|addendum, no: 'III' (mingguan/bulanan), mulai, akhir, judul}].
     Kop dinas/kontraktor/pengawas = gambar dari PC; tanpa gambar: nama dari data kontrak (kosong bila kosong)."""
     import jadwal as jd
+    import laporan_lengkap as ll
     if not daftar:
         return
     P = pola_cover()
@@ -146,15 +165,20 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
             k.sisip_gambar(SHEET, path, top + r1 - 1, c1, top + r2 - 1, c2)
         elif cadangan:
             k.tulis(SHEET, top + r1 - 1, c1, cadangan)
-            if "\n" in cadangan:
+            if "\n" in cadangan or "CHAR(10)" in cadangan:
                 k.bungkus(SHEET, top + r1 - 1, c1)
 
-    tgl_spk = jd.ke_tanggal(d.get("tglspk"))
-    kop_teks = "\n".join(t for t in (teks("pemda"), teks("dinas1"), teks("dinas2"), teks("alamat")) if t) or None
+    # semua isian = rumus link ke Database (edit di Database -> cover ikut berubah)
+    tata = ll.tata_db(k) if "Database" in k.sheets() else None
+    F = [ll.db_ref(x) for x in ("pemda", "dinas1", "dinas2", "alamat")]
+    kop_teks = "=MID(" + "&".join(f'IF({f}="","",CHAR(10)&{f})' for f in F) + ",2,999)" if tata else None
     for i, c in enumerate(daftar):
         top = 1 + i * TINGGI
-        isi = {"judul": c.get("judul") or JUDUL.get(c["jenis"], ""), "pekerjaan": teks("pekerjaan"),
-               "nospk": teks("nospk"), "tgl": tgl_id(tgl_spk) or None}
+        isi = {"judul": c.get("judul") or JUDUL.get(c["jenis"], ""),
+               "pekerjaan": f"={ll.db_ref('pekerjaan')}" if tata else teks("pekerjaan"),
+               "nospk": f"={ll.db_ref('nospk')}" if tata else teks("nospk"),
+               "tgl": "=" + ll.rumus_tgl(ll.db_ref("tglspk")) if tata else
+               (tgl_id(jd.ke_tanggal(d.get("tglspk"))) or None)}
         for key, v in isi.items():
             if key in P:
                 k.tulis(SHEET, top + P[key][0] - 1, P[key][1], v or None)
@@ -165,12 +189,14 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
             sub[0] = ke + (f" ( {ANGKA[n]} )" if 0 < n < len(ANGKA) else "")
             if c.get("mulai") and c.get("akhir"):
                 sub[1] = "PERIODE :"
-                sub[2] = f"{tgl(c['mulai'])} s/d {tgl(c['akhir'])}"
+                ln = ll.link_periode(tata, d, "minggu" if c["jenis"] == "mingguan" else "bulan", n, c["mulai"], c["akhir"])
+                sub[2] = (f'={ll.rumus_tgl(ln[0], True)}&" s/d "&{ll.rumus_tgl(ln[1], True)}' if ln else
+                          f"{tgl(c['mulai'])} s/d {tgl(c['akhir'])}")
         for (r1, c1, _, _), v in zip(P.get("sub", []), sub):
             k.tulis(SHEET, top + r1 - 1, c1, v)
         kop("kop_dinas", kop_dinas, kop_teks)
-        kop("kop_kontraktor", kop_kontraktor, teks("kontraktor"))
-        kop("kop_pengawas", kop_pengawas, teks("konsultan"))
+        kop("kop_kontraktor", kop_kontraktor, f"={ll.db_ref('kontraktor')}" if tata else teks("kontraktor"))
+        kop("kop_pengawas", kop_pengawas, f"={ll.db_ref('konsultan')}" if tata else teks("konsultan"))
         k.tulis(SHEET, top, KOL_PENANDA, penanda(c))
     n = len(daftar) * TINGGI
     k.pemisah_halaman(SHEET, [1 + i * TINGGI for i in range(len(daftar))])

@@ -321,7 +321,15 @@ class KantorExcel:
             wb2.Worksheets(tuple(nama)).Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
         finally:
             wb2.Close(False)
+        sumber = os.path.normcase(os.path.abspath(path))
         for ln in self.wb.LinkSources(1) or ():
+            # rujukan ke Database / sheet file sementara -> sheet bernama sama di workbook ini (link tetap hidup)
+            if os.path.normcase(os.path.abspath(str(ln))) == sumber:
+                try:
+                    self.wb.ChangeLink(ln, self.wb.FullName, 1)
+                    continue
+                except Exception:
+                    pass
             try:
                 self.wb.BreakLink(ln, 1)
             except Exception:

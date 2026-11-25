@@ -124,6 +124,7 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
     nama_sheet, sampul_ = [], []
     try:
         ll.isi_database(k, P, data)
+        tata = ll.tata_db(k)
         k.tambah_sheet("_pola")
         urut = ["grup", "subgrup", "induk", "item", "subitem"]
         for i, j in enumerate(urut):
@@ -179,9 +180,10 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
                 nama_sheet.append(nm)
                 a, b_ = kel["tanggal"][mgs[0]][0], kel["tanggal"][mgs[-1]][1]
                 k.tulis(nm, b_judul - 7, 13, f"BULAN {ROMAWI[nb] if nb < len(ROMAWI) else nb}")
-                k.tulis(nm, b_judul - 6, 13, a)
+                ln = ll.link_periode(tata, data, "bulan", nb, a, b_)  # link ke tabel bulan Database bila sama
+                k.tulis(nm, b_judul - 6, 13, f"={ln[0]}" if ln else a)
                 k.tulis(nm, b_judul - 5, 13, "s/d")
-                k.tulis(nm, b_judul - 4, 13, b_)
+                k.tulis(nm, b_judul - 4, 13, f"={ln[1]}" if ln else b_)
                 for i, b in items:
                     r = i_awal + i
                     lalu = sum(v for n, v in b["dalam"].items() if n < mgs[0])
@@ -197,7 +199,7 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
         # 4. sampul tiap bulan, lalu hanya COVER + sheet bulanan
         sampul.bangun(k, sampul_, data, logo_opd, logo_konsultan, kop_kontraktor, log)
         for s in k.sheets():
-            if s not in nama_sheet and s != sampul.SHEET and not (s == "Database" and simpan_db):
+            if s not in nama_sheet and s != sampul.SHEET and s != "Database":  # Database ikut: rumus link merujuknya
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")

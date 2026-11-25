@@ -21,6 +21,17 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Semua data kontrak link ke Database
+- Sheet **Database** memuat semua data kontrak; blok baru **E2:F6**: KOP PEMERINTAH, KOP DINAS 1, KOP DINAS 2,
+  KOP ALAMAT, PAGU.
+- RAB (kop & pagu), COVER (pekerjaan, no/tanggal SPK, kop teks, kontraktor, konsultan, periode), MC-0, TS (kop,
+  tanggal minggu, "SPK TANGGAL", "AKHIR SPK"), Mingguan (kop, tanggal minggu, konsultan), Bulanan (kop, tanggal
+  bulan), MC-100 dan CCO berisi **rumus link** ke Database — edit sekali di Database, semua sheet ikut berubah.
+  Rujukan ke Database tidak lagi dibekukan jadi nilai.
+- Periode minggu/bulan link ke tabel minggu/bulan Database; tabel itu **diperpanjang otomatis** bila proyek lebih
+  dari 14 minggu / 4 bulan. Minggu yang tidak ada di tabel (mis. sesudah addendum) tetap ditulis sebagai nilai.
+- Laporan yang disimpan ke file yang sama: rujukan diarahkan ke Database file itu; file baru membawa Database sendiri.
+
 ### Format Database & COVER baru (dari file MC-0 pengguna)
 - **COVER** semua laporan memakai template baru `template/TEMPLATE COVER.xlsx` (kop dinas, judul, pekerjaan,
   no. SPK, tanggal SPK, kop kontraktor, kop pengawas). Mingguan/Bulanan: "MINGGU/BULAN KE - III ( TIGA )",

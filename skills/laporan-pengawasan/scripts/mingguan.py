@@ -143,12 +143,14 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         k.hapus_sheet("_pola")
         tahap(f"{len(baris)} baris item" + (f", {n_isi} isian volume draf dari kurva S" if isi == "draf" else ""))
         # 4. kepala minggu, jumlah, rencana / realisasi / deviasi
+        tata = ll.tata_db(k)
         for w, (n, a, b_) in enumerate(minggu):
             c = K0 + w * LEBAR
+            ln = ll.link_periode(tata, data, "minggu", n, a, b_)  # link ke tabel minggu Database bila sama
             k.tulis(SHEET, b_judul - 7, c + 2, f"MINGGU {ROMAWI[n] if n < len(ROMAWI) else n}")
-            k.tulis(SHEET, b_judul - 6, c + 2, a)
+            k.tulis(SHEET, b_judul - 6, c + 2, f"={ln[0]}" if ln else a)
             k.tulis(SHEET, b_judul - 5, c + 2, "s/d")
-            k.tulis(SHEET, b_judul - 4, c + 2, b_)
+            k.tulis(SHEET, b_judul - 4, c + 2, f"={ln[1]}" if ln else b_)
             k.tulis(SHEET, b_jumlah2, c + 4, f"=SUM({L(c + 4)}{i_awal}:{L(c + 4)}{i_akhir2 + 1})")
             k.tulis(SHEET, r_ren2, c + 2, "RENCANA")
             k.tulis(SHEET, r_ren2, c + 4, round(ts["kumulatif"][w], 3) if w < len(ts["kumulatif"]) else None)
@@ -163,8 +165,8 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         sampul.bekukan(k, SHEET, 1, 1, r_ttd2 + 12, kol_akhir, lewati=tetap)
         # konsultan (template merujuk nama range 'pengawas' yang tidak ada)
         for rr in range(r_ttd2, r_ttd2 + 3):
-            if ll._t(k.baca(SHEET, rr, 5)).upper().startswith("KONSULTAN") and data.get("konsultan"):
-                k.tulis(SHEET, rr + 1, 5, str(data["konsultan"]).upper())
+            if ll._t(k.baca(SHEET, rr, 5)).upper().startswith("KONSULTAN"):
+                k.tulis(SHEET, rr + 1, 5, f"=UPPER({ll.db_ref('konsultan')})")
         tahap("rujukan dibekukan")
         # 6. cetak: 1 minggu per halaman (kolom A:J diulang), seluruh blok baris
         k.pemisah_halaman(SHEET, [])  # buang pemisah manual template (baris 73)
@@ -182,7 +184,7 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         if nama_sheet != SHEET:
             k.ganti_nama_sheet(SHEET, nama_sheet)
         for s in k.sheets():
-            if s not in (nama_sheet, sampul.SHEET) and not (s == "Database" and simpan_db):
+            if s not in (nama_sheet, sampul.SHEET) and s != "Database":  # Database ikut: rumus link merujuknya
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")

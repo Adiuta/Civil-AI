@@ -213,7 +213,7 @@ def buat(rows, data, path_out, mulai, ke="I", ppn=0.11, template=ll.TEMPLATE, me
         tahap("judul, total & cetak")
         sampul.bangun(k, [{"jenis": "addendum", "no": ke}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
         for s in k.sheets():
-            if s not in (SHEET, sampul.SHEET) and not (s == "Database" and simpan_db):
+            if s not in (SHEET, sampul.SHEET) and s != "Database":  # Database ikut: rumus link merujuknya
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")

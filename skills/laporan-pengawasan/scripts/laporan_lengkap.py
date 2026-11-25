@@ -297,7 +297,7 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
         r_pagu = None
         for i_, (v,) in enumerate(kol_i):
             if _t(v).upper() == "PAGU":  # pagu kosong = dikosongkan (bukan angka contoh template)
-                k.tulis(sh_rab, tot_rab + i_, 10, _rupiah(data.get("pagu")))
+                k.tulis(sh_rab, tot_rab + i_, 10, f'=IF({DB_PAGU}="","",{DB_PAGU})')  # link ke Database
                 r_pagu = tot_rab + i_
             elif _t(v).upper() == "SISA" and r_pagu:
                 f = k.rumus(sh_rab, tot_rab + i_, 10) or ""
@@ -305,14 +305,13 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
                     k.tulis(sh_rab, tot_rab + i_, 10, f'=IF(J{r_pagu}="","",{f[1:]})')
                 break
         # kop RAB
-        kop = {"KEGIATAN": data.get("kegiatan"), "SUB KEGIATAN": data.get("subkegiatan"),
-               "PEKERJAAN": data.get("pekerjaan"), "LOKASI": data.get("lokasi"), "TAHUN ANGGARAN": data.get("tahun")}
+        kop = {"KEGIATAN": "kegiatan", "SUB KEGIATAN": "subkegiatan", "PEKERJAAN": "pekerjaan", "LOKASI": "lokasi",
+               "TAHUN ANGGARAN": "tahun"}
         kop_blok = k.baca_blok(sh_rab, 1, 2, a0 - 1, 2)
         for rr in range(1, a0):
             lb = _t(kop_blok[rr - 1][0]).upper()
-            if lb in kop:  # kosong = dikosongkan (jangan tinggalkan kop proyek contoh di template)
-                v = kop[lb]
-                k.tulis(sh_rab, rr, 6, str(v).upper() if v not in (None, "") else None)
+            if lb in kop:  # link ke Database (kosong di Database = kosong di sini)
+                k.tulis(sh_rab, rr, 6, f"=UPPER({db_ref(kop[lb], P)})")
                 if lb == "PEKERJAAN":
                     k.tulis(sh_rab, rr + 1, 6, None)
         # 5. Database
@@ -494,10 +493,19 @@ def isi_database(k, P, data):
         k.tulis("Database", rr, 3, v if v not in (None, "") else '=""')
     for rr, key in zip(P["db_opd"] or [29, 30, 31], ("opd1", "opd2", "opd3")):
         k.tulis("Database", rr, 2, (data.get(key) or "").strip() or '=""')
-    rumus_periode(k)
+    # data kontrak tambahan (kop dinas, pagu) di blok E:F, di samping data kontrak
+    for i, (lb, key) in enumerate(DB_TAMBAHAN):
+        v = data.get(key)
+        v = _rupiah(v) if key == "pagu" else (" ".join(str(v).split()) if v not in (None, "") else None)
+        k.tulis("Database", 2 + i, 5, lb)
+        k.tulis("Database", 2 + i, 6, v if v not in (None, "") else '=""')
+    import jadwal as jd
+    n = len(jd.minggu_kalender(jd.ke_tanggal(data.get("tglspk")), _int(data.get("waktu")))) if \
+        jd.ke_tanggal(data.get("tglspk")) and _int(data.get("waktu")) else 0
+    rumus_periode(k, n_minggu=n)
 
 
-def rumus_periode(k, sh="Database"):
+def rumus_periode(k, sh="Database", n_minggu=0):
     """Tabel minggu & bulan di Database: minggu 1 = tanggal SPK s/d hari Minggu pertama, minggu berikutnya
     Senin-Minggu, minggu terakhir s/d akhir kontrak (tgl SPK + waktu pelaksanaan - 1); bulan = 4 minggu."""
     kolB = [(_t(v).upper() if v is not None else "") for (v,) in k.baca_blok(sh, 40, 2, 80, 2)]
@@ -508,6 +516,23 @@ def rumus_periode(k, sh="Database"):
         return
     akhir = "$C$7+VALUE($C$14)-1"
     w1, w2 = m0 + 1, b0 - 2          # baris minggu I .. terakhir (b0-1 = baris jumlah hari)
+    n_bln_tpl = 4
+    if n_minggu > w2 - w1 + 1:       # proyek lebih panjang dari tabel: tambah baris minggu (baris lain ikut turun)
+        tambah = n_minggu - (w2 - w1 + 1)
+        k.sisip_baris(sh, w2 + 1, tambah)
+        for i in range(tambah):
+            k.salin_baris(sh, w2, sh, w2 + 1 + i)
+        w2 += tambah
+        b0 += tambah
+    for i, r in enumerate(range(w1, w2 + 1), 1):
+        k.tulis_baris(sh, r, 2, [_romawi(i), _kata(i)])
+    n_bln = -(-max(n_minggu, w2 - w1 + 1) // 4)
+    if n_bln > n_bln_tpl:
+        r_akhir = b0 + n_bln_tpl
+        for i in range(n_bln - n_bln_tpl):
+            k.salin_baris(sh, r_akhir, sh, r_akhir + 1 + i)
+    for i in range(1, max(n_bln, n_bln_tpl) + 1):
+        k.tulis_baris(sh, b0 + i, 2, [_romawi(i), _kata(i)])
     tot = b0 - 1
     for r in range(w1, w2 + 1):
         if r == w1:
@@ -521,7 +546,7 @@ def rumus_periode(k, sh="Database"):
                                  f'=IF(D{r}="","",$H${tot}-I{r})'])
     k.tulis(sh, tot, 8, f"=SUM(H{w1}:H{w2})")
     bl1 = b0 + 1
-    for i_, r in enumerate(range(bl1, bl1 + 4)):
+    for i_, r in enumerate(range(bl1, bl1 + max(n_bln, n_bln_tpl))):
         a = w1 + 4 * i_
         if a > w2:
             break
@@ -530,6 +555,103 @@ def rumus_periode(k, sh="Database"):
                                  f'=IF(D{r}="","",D{r})', f'=IF(E{r}="","",E{r})',
                                  f'=IF(D{r}="","",E{r}-D{r}+1)', f'=IF(D{r}="","",SUM($H${bl1}:H{r}))',
                                  f'=IF(D{r}="","",$H${tot}-I{r})'])
+
+
+def tata_db(k, sh="Database"):
+    """Letak tabel di Database: {'minggu': baris minggu I, 'bulan': baris bulan I, 'n_minggu', 'n_bulan'}."""
+    kolB = [(_t(v).upper() if v is not None else "") for (v,) in k.baca_blok(sh, 40, 2, 260, 2)]
+    try:
+        m0 = next(i for i, t in enumerate(kolB) if t in ("MINNGU", "MINGGU"))
+        b0 = next(i for i, t in enumerate(kolB) if t == "BULAN")
+    except StopIteration:
+        return None
+    nb = 0
+    while b0 + 1 + nb < len(kolB) and kolB[b0 + 1 + nb]:
+        nb += 1
+    return {"minggu": 41 + m0, "bulan": 41 + b0, "n_minggu": b0 - m0 - 2, "n_bulan": nb}
+
+
+def periode_db(data):
+    """Periode yang dihitung rumus tabel Database (untuk dicocokkan sebelum me-link): {'minggu': [(awal, akhir)],
+    'bulan': [(awal, akhir)]} — minggu dari tanggal SPK s/d Minggu, bulan = 4 minggu."""
+    import jadwal as jd
+    mg = jd.minggu_kalender(jd.ke_tanggal(data.get("tglspk")), _int(data.get("waktu"))) \
+        if jd.ke_tanggal(data.get("tglspk")) and _int(data.get("waktu")) else []
+    mg = [(a, b) for _, a, b in mg]
+    bl = [(mg[i][0], mg[min(i + 3, len(mg) - 1)][1]) for i in range(0, len(mg), 4)]
+    return {"minggu": mg, "bulan": bl}
+
+
+def link_periode(tata, data, jenis, n, awal, akhir):
+    """(rujukan awal, rujukan akhir) ke tabel Database bila periode ke-n di Database sama dengan awal/akhir;
+    selain itu None (mis. minggu sesudah addendum yang melewati waktu pelaksanaan awal)."""
+    import jadwal as jd
+    per = periode_db(data).get(jenis, [])
+    a, b = jd.ke_tanggal(awal), jd.ke_tanggal(akhir)
+    if not tata or not (1 <= n <= len(per)) or per[n - 1] != (a, b):
+        return None
+    ra, rb = ref_periode(tata, jenis, n, "D"), ref_periode(tata, jenis, n, "E")
+    return (ra, rb) if ra and rb else None
+
+
+def rumus_tgl(ref, besar=False):
+    """Rumus teks tanggal Indonesia dari sel tanggal: '20 November 2026' (besar=True: huruf besar)."""
+    t = f'TEXT({ref},"[$-421]dd mmmm yyyy")'
+    return f'IF({ref}="","",{"UPPER(" + t + ")" if besar else t})'
+
+
+def ref_periode(tata, jenis, n, kolom):
+    """Rujukan sel tanggal awal ('D') / akhir ('E') minggu/bulan ke-n di tabel Database, atau None."""
+    if not tata or n < 1 or n > tata["n_" + jenis]:
+        return None
+    return f"Database!${kolom}${tata[jenis] + n - 1}"
+
+
+DB_TAMBAHAN = (("KOP PEMERINTAH", "pemda"), ("KOP DINAS 1", "dinas1"), ("KOP DINAS 2", "dinas2"),
+               ("KOP ALAMAT", "alamat"), ("PAGU", "pagu"))
+DB_PAGU = "Database!$F$6"
+# kunci data -> sel Database (untuk rumus link); nama range template dipakai bila ada
+NAMA_DB = {"kegiatan": "kegiatan", "subkegiatan": "subkegiatan", "pekerjaan": "pekerjaan", "lokasi": "lokasi",
+           "nospk": "nospk", "tglspk": "tglspak", "nilaispk": "nilaispk", "nospmk": "nospmk", "tglspmk": "tglspmk",
+           "waktu": "waktupel", "tahun": "tahun", "kontraktor": "kontraktor", "dirkontraktor": "dirkontraktor",
+           "pelaksana": "pelaksana", "k3": "petugask3", "konsultan": "konsultan", "dirkonsultan": "dirkonsultan",
+           "teamleader": "teamleader", "inspector": "inspector", "ppk": "ppk", "nipppk": "nipppk", "pptk": "pptk",
+           "nippptk": "nippptk", "pemda": "Database!$F$2", "dinas1": "Database!$F$3", "dinas2": "Database!$F$4",
+           "alamat": "Database!$F$5", "pagu": DB_PAGU}
+
+
+def db_ref(key, P=None):
+    """Rujukan rumus ke isian Database untuk kunci data (nama range template, mis. 'pekerjaan')."""
+    return NAMA_DB[key]
+
+
+def _int(v):
+    try:
+        return int(float(str(v).split()[0]))
+    except (TypeError, ValueError, IndexError):
+        return 0
+
+
+_KATA = ["", "Satu", "Dua", "Tiga", "Empat", "Lima", "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas"]
+
+
+def _kata(n):
+    if n < len(_KATA):
+        return _KATA[n]
+    if n < 20:
+        return _KATA[n - 10] + " Belas"
+    puluh, sisa = divmod(n, 10)
+    return (_KATA[puluh] + " Puluh" + (" " + _KATA[sisa] if sisa else "")) if puluh < 10 else str(n)
+
+
+def _romawi(n):
+    hasil = ""
+    for v, r in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
+                 (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= v:
+            hasil += r
+            n -= v
+    return hasil
 
 
 def _backup_sederhana(k, baris, a0):
