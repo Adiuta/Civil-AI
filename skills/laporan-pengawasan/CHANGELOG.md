@@ -22,9 +22,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 ## v2-beta (dalam pengembangan)
 
 ### Perbaikan simpan ke file yang sama (Excel)
-- Error "Exception occurred ... -2147352565" saat Buat Kurva S ke file yang sama: sheet hasil (COVER/TS) dicek
-  setelah disalin; bila salinan grup Excel tidak masuk ke file tujuan, sheet disalin satu per satu (workbook liar
-  ditutup), nama yang berbeda dikembalikan, dan pesan galat menyebut daftar sheet bila tetap gagal.
+- Error saat Buat Kurva S ke file yang sama (sheet COVER tidak tersalin, sheet lain ikut hilang di Excel):
+  - sheet COVER **tidak lagi disalin** antar-file: sampul baru dibangun langsung di ujung COVER file tujuan
+    (gambar kop dipasang langsung, tidak ada gambar dobel); sampul yang sudah ada dilewati;
+  - sheet laporan (TS, Mingguan, ...) disalin satu per satu dan dikenali dari sheet aktif sesudah salin;
+  - **pengaman**: bila ada sheet lama yang hilang / tidak tersalin, proses dibatalkan dan file TIDAK disimpan;
+    daftar sheet sebelum/sesudah ditulis di log.
 
 ### Baris pekerjaan link ke sheet sebelumnya (disimpan ke file yang sama)
 - **TS** ← MC O: no, uraian, satuan, volume, harga satuan = link; nilai = volume × harga satuan (dihitung di TS),

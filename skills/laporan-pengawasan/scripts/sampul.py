@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 SHEET = "COVER"
+TERAKHIR = None        # argumen bangun() terakhir (kantor.gabung_ke membangun sampul langsung di file tujuan)
 TINGGI = 44            # baris per sampul (1 halaman)
 KOL_PENANDA = 11       # K
 ANGKA = ["", "SATU", "DUA", "TIGA", "EMPAT", "LIMA", "ENAM", "TUJUH", "DELAPAN", "SEMBILAN", "SEPULUH",
@@ -134,7 +135,8 @@ def tgl_id(d):
     return f"{d.day:02d} {BULAN_ID[d.month]} {d.year}" if d else ""
 
 
-def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontraktor=None, log=print):
+def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontraktor=None, log=print, nama=SHEET,
+           tambah=False):
     """Sheet COVER = tumpukan sampul `daftar` dari template cover (TEMPLATE COVER.xlsx, 1 sampul = 1 halaman):
     [{jenis: fisik|mc0|mc100|ts|mingguan|bulanan|addendum, no: 'III' (mingguan/bulanan), mulai, akhir, judul}].
     Kop dinas/kontraktor/pengawas = gambar dari PC; tanpa gambar: nama dari data kontrak (kosong bila kosong)."""
@@ -142,14 +144,38 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
     import laporan_lengkap as ll
     if not daftar:
         return
+    global TERAKHIR
+    TERAKHIR = {"daftar": daftar, "data": data, "kop_dinas": kop_dinas, "kop_pengawas": kop_pengawas,
+                "kop_kontraktor": kop_kontraktor}  # dibangun ulang langsung di file tujuan saat digabung
     P = pola_cover()
     shs = k.sheets()
-    sesudah = shs[shs.index(SHEET) + 1] if SHEET in shs and shs.index(SHEET) + 1 < len(shs) else None
-    if SHEET in shs:
-        k.hapus_sheet(SHEET)
-    k.impor_sheet(TEMPLATE_COVER, "COVER", SHEET, sebelum=sesudah)
-    for i in range(1, len(daftar)):
-        k.salin_blok(SHEET, 1, 1, TINGGI, KOL_PENANDA, SHEET, 1 + i * TINGGI, 1)
+    awal = 0  # jumlah sampul yang sudah ada di sheet (tambah=True)
+    if tambah and nama in shs and str(k.baca(nama, 1, KOL_PENANDA) or "").startswith("cover:"):
+        # tambahkan ke COVER susunan app yang sudah ada: blok template (tanpa gambar) disalin ke bawahnya,
+        # sampul yang penandanya sudah ada dilewati; gambar kop dipasang langsung (tidak ada gambar yang disalin)
+        awal = -(-k.baris_terakhir(nama) // TINGGI)
+        pen_lama = {k.baca(nama, 1 + i * TINGGI, KOL_PENANDA) for i in range(awal)}
+        for c in daftar:
+            if penanda(c) in pen_lama:
+                log(f"  - sampul {penanda(c)[6:]} sudah ada di COVER (dilewati)")
+        daftar = [c for c in daftar if penanda(c) not in pen_lama]
+        if not daftar:
+            return
+        k.impor_sheet(TEMPLATE_COVER, "COVER", "_COVER_TPL")
+        for i in range(len(daftar)):
+            k.salin_blok("_COVER_TPL", 1, 1, TINGGI, KOL_PENANDA, nama, 1 + (awal + i) * TINGGI, 1)
+        k.hapus_sheet("_COVER_TPL")
+    else:
+        sesudah = shs[shs.index(nama) + 1] if nama in shs and shs.index(nama) + 1 < len(shs) else None
+        if nama in shs:
+            if tambah:  # COVER lama bukan susunan app (mis. COVER template lama): simpan terpisah
+                k.ganti_nama_sheet(nama, "COVER (lama)")
+                log("  * COVER lama bukan susunan sampul app: disimpan sebagai 'COVER (lama)'")
+            else:
+                k.hapus_sheet(nama)
+        k.impor_sheet(TEMPLATE_COVER, "COVER", nama, sebelum=sesudah)
+        for i in range(1, len(daftar)):
+            k.salin_blok(nama, 1, 1, TINGGI, KOL_PENANDA, nama, 1 + i * TINGGI, 1)
     d = data or {}
 
     def teks(key):
@@ -160,20 +186,20 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
         if key not in P:
             return
         r1, c1, r2, c2 = P[key]
-        k.tulis(SHEET, top + r1 - 1, c1, None)
+        k.tulis(nama, top + r1 - 1, c1, None)
         if path and os.path.exists(path):
-            k.sisip_gambar(SHEET, path, top + r1 - 1, c1, top + r2 - 1, c2)
+            k.sisip_gambar(nama, path, top + r1 - 1, c1, top + r2 - 1, c2)
         elif cadangan:
-            k.tulis(SHEET, top + r1 - 1, c1, cadangan)
+            k.tulis(nama, top + r1 - 1, c1, cadangan)
             if "\n" in cadangan or "CHAR(10)" in cadangan:
-                k.bungkus(SHEET, top + r1 - 1, c1)
+                k.bungkus(nama, top + r1 - 1, c1)
 
     # semua isian = rumus link ke Database (edit di Database -> cover ikut berubah)
     tata = ll.tata_db(k) if "Database" in k.sheets() else None
     F = [ll.db_ref(x) for x in ("pemda", "dinas1", "dinas2", "alamat")]
     kop_teks = "=MID(" + "&".join(f'IF({f}="","",CHAR(10)&{f})' for f in F) + ",2,999)" if tata else None
     for i, c in enumerate(daftar):
-        top = 1 + i * TINGGI
+        top = 1 + (awal + i) * TINGGI
         isi = {"judul": c.get("judul") or JUDUL.get(c["jenis"], ""),
                "pekerjaan": f"={ll.db_ref('pekerjaan')}" if tata else teks("pekerjaan"),
                "nospk": f"={ll.db_ref('nospk')}" if tata else teks("nospk"),
@@ -181,7 +207,7 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
                (tgl_id(jd.ke_tanggal(d.get("tglspk"))) or None)}
         for key, v in isi.items():
             if key in P:
-                k.tulis(SHEET, top + P[key][0] - 1, P[key][1], v or None)
+                k.tulis(nama, top + P[key][0] - 1, P[key][1], v or None)
         sub = [None, None, None]
         if c["jenis"] in ("mingguan", "bulanan"):
             n = ROMAWI.index(c["no"]) if c.get("no") in ROMAWI else 0
@@ -193,15 +219,16 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
                 sub[2] = (f'={ll.rumus_tgl(ln[0], True)}&" s/d "&{ll.rumus_tgl(ln[1], True)}' if ln else
                           f"{tgl(c['mulai'])} s/d {tgl(c['akhir'])}")
         for (r1, c1, _, _), v in zip(P.get("sub", []), sub):
-            k.tulis(SHEET, top + r1 - 1, c1, v)
+            k.tulis(nama, top + r1 - 1, c1, v)
         kop("kop_dinas", kop_dinas, kop_teks)
         kop("kop_kontraktor", kop_kontraktor, f"={ll.db_ref('kontraktor')}" if tata else teks("kontraktor"))
         kop("kop_pengawas", kop_pengawas, f"={ll.db_ref('konsultan')}" if tata else teks("konsultan"))
-        k.tulis(SHEET, top, KOL_PENANDA, penanda(c))
-    n = len(daftar) * TINGGI
-    k.pemisah_halaman(SHEET, [1 + i * TINGGI for i in range(len(daftar))])
-    k.area_cetak(SHEET, 1, 2, n, 10)
+        k.tulis(nama, top, KOL_PENANDA, penanda(c))
+    n = (awal + len(daftar)) * TINGGI
+    k.pemisah_halaman(nama, [1 + i * TINGGI for i in range(awal + len(daftar))])
+    k.area_cetak(nama, 1, 2, n, 10)
     ada = [nm for nm, p_ in (("dinas", kop_dinas), ("kontraktor", kop_kontraktor), ("pengawas", kop_pengawas))
            if p_ and os.path.exists(p_)]
-    log(f"  - COVER: {len(daftar)} sampul (" + ", ".join(penanda(c)[6:] for c in daftar) + "); kop gambar: "
+    log(f"  - COVER: {len(daftar)} sampul " + ("ditambahkan " if awal else "") + "(" +
+        ", ".join(penanda(c)[6:] for c in daftar) + "); kop gambar: "
         + (", ".join(ada) if ada else "belum dipilih (nama dari data kontrak)"))

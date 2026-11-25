@@ -771,7 +771,7 @@ def main():
     if a.gabung_ke:
         import kantor
         sheets = openpyxl.load_workbook(a.output, read_only=True).sheetnames
-        kantor.gabung_ke(a.gabung_ke, a.output, sheets, a.mesin or None)
+        kantor.gabung_ke(a.gabung_ke, a.output, sheets, a.mesin or None, sampul=__import__("sampul").TERAKHIR)
         os.remove(a.output)
         print(f"Selesai: {a.gabung_ke}")
 

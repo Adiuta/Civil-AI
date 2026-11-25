@@ -312,33 +312,28 @@ class KantorExcel:
                 pass
 
     def impor_banyak(self, path, nama):
-        """Salin beberapa sheet dari workbook lain sekaligus (file sumber dibuka sekali)."""
+        """Salin sheet dari workbook lain SATU per SATU (salinan grup sheet Excel tidak selalu masuk ke workbook
+        tujuan). Tiap salinan dikenali dari sheet aktif sesudah Copy, lalu diberi nama semula."""
         wb2 = self.xl.Workbooks.Open(os.path.abspath(path), UpdateLinks=0, ReadOnly=True)
         n_wb = self.xl.Workbooks.Count
         try:
             for nm in nama:
-                wb2.Worksheets(nm).Visible = -1
-            # disalin sebagai SATU grup supaya rujukan antar-sheet hasil tetap di dalam workbook tujuan
-            try:
-                wb2.Worksheets(tuple(nama)).Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
-            except Exception:  # noqa: BLE001
-                pass
-            # workbook baru yang tak sengaja tercipta (salinan grup tidak masuk ke tujuan): tutup tanpa simpan
-            while self.xl.Workbooks.Count > n_wb:
+                src = wb2.Worksheets(nm)
+                src.Visible = -1
+                sebelum = set(self.sheets())
+                src.Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
+                ws = self.xl.ActiveSheet
+                if ws.Parent.FullName != self.wb.FullName:  # Excel menyalin ke workbook baru: tutup, laporkan
+                    wb_x = ws.Parent
+                    wb_x.Close(False)
+                    raise GagalKantor(f"Excel tidak menyalin sheet '{nm}' ke file tujuan")
+                if ws.Name not in sebelum and ws.Name != nm:
+                    ws.Name = nm
+            while self.xl.Workbooks.Count > n_wb:  # workbook liar lain (bila ada): tutup tanpa simpan
                 wb_x = self.xl.Workbooks(self.xl.Workbooks.Count)
                 if wb_x.FullName in (self.wb.FullName, wb2.FullName):
                     break
                 wb_x.Close(False)
-            ada = self.sheets()
-            for nm in nama:  # yang belum masuk: salin satu per satu
-                if nm not in ada and not any(a.upper().startswith(nm.upper() + " (") for a in ada):
-                    wb2.Worksheets(nm).Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
-                    ws = self.wb.Worksheets(self.wb.Worksheets.Count)
-                    if ws.Name != nm:
-                        try:
-                            ws.Name = nm
-                        except Exception:  # noqa: BLE001
-                            pass
         finally:
             wb2.Close(False)
         sumber = os.path.normcase(os.path.abspath(path))
@@ -1082,9 +1077,11 @@ def _url(path):
     return uno.systemPathToFileUrl(path)
 
 
-def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=print):
+def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=print, sampul=None):
     """Salin sheet hasil (file_sumber) ke workbook tujuan. Sheet bernama sama di tujuan diganti. Rujukan ke workbook
-    sumber dijadikan nilai. File tujuan dicadangkan dulu ke folder _cadangan."""
+    sumber diarahkan ke sheet bernama sama di tujuan (atau dijadikan nilai). File tujuan dicadangkan dulu ke folder
+    _cadangan. sampul = argumen sampul.bangun (sampul.TERAKHIR): sheet COVER tidak disalin, sampul dibangun langsung
+    di file tujuan lalu ditumpuk ke COVER yang ada. Bila ada sheet lama yang hilang, file TIDAK disimpan."""
     import datetime as dt
     tujuan = os.path.abspath(file_tujuan)
     if cadangan:
@@ -1095,43 +1092,50 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         shutil.copy2(tujuan, salinan)
         log(f"  cadangan: {salinan}")
     with buka(tujuan, mesin) as k:
-        ada = k.sheets()
+        awal = k.sheets()
+        log(f"  sheet di file tujuan: {awal}")
+        salin = [s for s in sheets if not (s == "COVER" and sampul)]
+        for s in salin:
+            if s in k.sheets() and s != "COVER":
+                k.hapus_sheet(s)
         cover_lama = None
-        if "COVER" in sheets and "COVER" in ada:
+        if "COVER" in salin and "COVER" in k.sheets():
             # sampul ditumpuk: COVER lama dipertahankan, sampul baru ditambahkan di bawahnya
             cover_lama = "_COVER_LAMA"
             k.ganti_nama_sheet("COVER", cover_lama)
-            ada.remove("COVER")
-        for s in sheets:
-            if s in ada:
-                k.hapus_sheet(s)
-                ada.remove(s)
         sebelum = set(k.sheets())
-        k.impor_banyak(file_sumber, sheets)
+        if salin:
+            k.impor_banyak(file_sumber, salin)
         baru = [s for s in k.sheets() if s not in sebelum]
-        # nama sheet hasil salin bisa berbeda dari sumber (mis. Excel memberi nama lain): cocokkan & kembalikan
-        for s in sheets:
-            if s in baru:
+        for s in salin:  # nama salinan berbeda dari sumber: kembalikan
+            if s in k.sheets():
                 continue
-            calon = [b for b in baru if b not in sheets and
+            calon = [b for b in baru if b not in salin and
                      (b.upper().startswith(s.upper()) or (s == "COVER" and _penanda_cover(k, b)))]
             if calon:
                 log(f"  (sheet '{s}' masuk sebagai '{calon[0]}', dinamai ulang)")
                 k.ganti_nama_sheet(calon[0], s)
-                baru[baru.index(calon[0])] = s
-        hilang = [s for s in sheets if s not in k.sheets()]
+        hilang = [s for s in salin if s not in k.sheets()]
         if hilang:
-            raise GagalKantor(f"Sheet {hilang} tidak ikut tersalin ke file tujuan. Sheet baru: {baru}; "
-                              f"semua sheet: {k.sheets()}")
-        for s in sheets:
+            raise GagalKantor(f"Sheet {hilang} tidak ikut tersalin ke file tujuan (file tidak diubah). "
+                              f"Sheet baru: {baru}; semua sheet: {k.sheets()}")
+        for s in salin:
             if s != "COVER" or not cover_lama:
                 log(f"  + sheet '{s}' ditambahkan")
         if cover_lama:
-            if cover_lama not in k.sheets():
-                raise GagalKantor(f"Sheet COVER lama ('{cover_lama}') hilang setelah impor. Semua sheet: {k.sheets()}")
             _tumpuk_cover(k, cover_lama, "COVER", log)
+        if sampul and "COVER" in sheets:  # sampul dibangun langsung di file tujuan (tanpa salin sheet COVER)
+            import sampul as sp
+            arg = dict(sampul)
+            sp.bangun(k, arg.pop("daftar"), log=log, nama="COVER", tambah=True, **arg)
+        # pengaman: sheet lama tidak boleh hilang (kecuali yang memang diganti)
+        hilang = [s for s in awal if s not in k.sheets() and s not in sheets and s != "COVER"]
+        if hilang or ("COVER" in awal and not any(x.startswith("COVER") for x in k.sheets())):
+            raise GagalKantor(f"Sheet {hilang or ['COVER']} hilang saat menggabung; file TIDAK disimpan (tetap seperti "
+                              f"semula). Sebelum: {awal}; sesudah: {k.sheets()}")
         k.hitung()  # rumus link (ke Database / sheet sumber) dihitung ulang di file tujuan sebelum disimpan
         k.simpan(tujuan)
+        log(f"  sheet sesudah digabung: {k.sheets()}")
     return tujuan
 
 

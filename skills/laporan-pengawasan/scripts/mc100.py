@@ -250,7 +250,7 @@ def main():
          link=bool(a.gabung_ke))
     if a.gabung_ke:
         import kantor
-        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None)
+        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None, sampul=__import__("sampul").TERAKHIR)
         os.remove(a.output)
         print(f"Selesai: {a.gabung_ke}")
     else:
