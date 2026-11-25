@@ -1603,7 +1603,8 @@ class JendelaLengkap(ui.Jendela):
                 label.get(b["status"], ""), b["ket"]))
         n, hit, kuning = br.ringkas(rab)
         self.l_scan.configure(text=f"Sheet '{rab['sheet']}': {n} item — " + ", ".join(
-            f"{label.get(k, k)} {v}" for k, v in sorted(hit.items())) + f"; KUNING {len(kuning)} item")
+            f"{label.get(k, k)} {v}" for k, v in sorted(hit.items())) + f"; KUNING {len(kuning)} item"
+            + (f"; {rab['baris_tersembunyi']} baris di-hide diabaikan" if rab.get("baris_tersembunyi") else ""))
         for key in ("kegiatan", "subkegiatan", "pekerjaan", "lokasi", "tahun", "kontraktor"):
             if rab["info"].get(key) and not self.v[key].get().strip():
                 self.v[key].set(rab["info"][key])

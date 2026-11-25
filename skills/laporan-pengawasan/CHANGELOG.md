@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Scan RAB: baris & kolom yang di-hide diabaikan
+- Baris yang di-hide (termasuk grup/outline yang dilipat) tidak ikut diimpor; jumlahnya ditampilkan di hasil Scan.
+- Kolom yang di-hide tidak dipakai saat mengenali kepala tabel (mis. kelompok harga HPS / negosiasi yang di-hide
+  tidak terpilih; uraian di kolom tersembunyi dilewati).
+
 ### Bobot dari MC-0
 - Bobot TS = **bobot di sheet MC-0** (kolom bobot yang dibulatkan, template: V = ROUND(U,3), atau yang diisi manual
   pengguna) — link bila disimpan ke file yang sama, nilai bila file baru. Mingguan mengacu bobot TS, Bulanan

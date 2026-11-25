@@ -89,6 +89,22 @@ def _kode_kolom(ws, r, kolom):
     return bool(isi) and all(isinstance(v, int) or re.fullmatch(r"[a-zA-Z]|\d{1,2}|.*=.*", _t(v)) for v in isi)
 
 
+def baris_tersembunyi(ws, r):
+    """Baris yang di-hide di Excel (termasuk grup/outline yang dilipat): diabaikan saat impor RAB."""
+    d = ws.row_dimensions.get(r) if hasattr(ws.row_dimensions, "get") else None
+    return bool(d is not None and d.hidden)
+
+
+def kolom_tersembunyi(ws, c):
+    """Kolom yang di-hide (lebar kolom tersimpan per rentang min..max): diabaikan saat impor RAB."""
+    from openpyxl.utils import get_column_letter
+    for d in ws.column_dimensions.values():
+        if d.min and d.max and d.min <= c <= d.max:
+            return bool(d.hidden)
+    d = ws.column_dimensions.get(get_column_letter(c)) if hasattr(ws.column_dimensions, "get") else None
+    return bool(d is not None and d.hidden)
+
+
 def _kepala(ws):
     """Kenali tabel RAB di posisi mana pun: cari baris yang memuat 'VOLUME', ambil pita baris judul di sekitarnya
     (judul 1-3 tingkat, sel gabungan), gabungkan teks judul per kolom lalu kenali kolomnya dari teks gabungan:
@@ -96,7 +112,7 @@ def _kepala(ws):
     Kembalikan {'baris' (baris terakhir sebelum data), 'baris_kepala', 'no', 'uraian', 'sat', 'vol', 'harga',
     'jumlah'}."""
     maks_c = min(ws.max_column, 40)
-    kolom = range(1, maks_c + 1)
+    kolom = [c for c in range(1, maks_c + 1) if not kolom_tersembunyi(ws, c)]  # kolom di-hide diabaikan
     for r in range(1, min(ws.max_row, 60) + 1):
         if not any("VOLUME" in _t(ws.cell(r, c).value).upper() or _t(ws.cell(r, c).value).upper() in ("VOL", "VOL.")
                    for c in kolom):
@@ -415,10 +431,18 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
 
     kol_no = k.get("no", 1)
     batas = min(x for x in (k.get("sat"), k["vol"]) if x)
+    sembunyi_kol = {c for c in range(1, min(wsv.max_column, 40) + 1) if kolom_tersembunyi(wsv, c)}
+    n_lewat = 0
     for r in range(k["baris"] + 1, wsv.max_row + 1):
+        if baris_tersembunyi(wsv, r):  # baris di-hide di RAB: diabaikan
+            if any(wsv.cell(r, c).value not in (None, "") for c in range(1, min(wsv.max_column, 15) + 1)):
+                n_lewat += 1
+            continue
         # uraian = teks pertama di antara kolom NO dan kolom SAT/VOLUME; tanda '-' sebelumnya = sub-item
         ur, strip = "", False
         for c in range(kol_no + 1, batas):
+            if c in sembunyi_kol:
+                continue
             t = _t(wsv.cell(r, c).value)
             if t == "-":
                 strip = True
@@ -511,7 +535,7 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
     backup = next((ws.title for ws in wbv.worksheets if ws.title.strip().upper().startswith(("BACKUP", "BACK UP"))),
                   None)
     return {"path": path, "asli": asli, "sheet": wsv.title, "kepala": k, "info": info, "baris": baris,
-            "ada_sheet_analisa": ada_analisa, "ppn": ppn, "backup": backup}
+            "ada_sheet_analisa": ada_analisa, "ppn": ppn, "backup": backup, "baris_tersembunyi": n_lewat}
 
 
 def item_saja(rab):
