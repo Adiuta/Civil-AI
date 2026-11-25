@@ -28,6 +28,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Perbaikan scan RAB 'math domain error'
+- Scan RAB dengan file analisa yang punya harga analisa nol / negatif / rusak (#VALUE!, NaN) tidak gagal lagi
+  dengan 'math domain error'; analisa seperti itu tidak dipakai untuk pembanding harga.
+
 ### Tanpa file CEK RAB
 - Generate MC-0 / Laporan Lengkap / Perbarui File Lama tidak lagi membuat file '… - CEK RAB.xlsx'. Item tanpa
   analisa tetap ditandai kuning di sheet RAB / MC-0 dan tercantum di log proses.

@@ -302,9 +302,11 @@ def telusuri(nama, satuan, harga_rab, data, n=3):
     for kode, a, sn in nilai:
         sc = bool(sat) and norm_sat(a["satuan"]) == sat
         h_a = a.get("hsp_hitung") or a.get("hsp")
-        rasio = (harga_rab / h_a) if harga_rab and h_a else None
+        # harga analisa / RAB yang nol, negatif atau bukan angka (rumus rusak di file analisa) diabaikan
+        ok = lambda v: isinstance(v, (int, float)) and math.isfinite(v) and v > 0  # noqa: E731
+        rasio = (harga_rab / h_a) if ok(harga_rab) and ok(h_a) else None
         s_h = max(0.0, 1.0 - abs(math.log(rasio)) / math.log(2)) if rasio else 0.0
-        selisih = min((abs(harga_rab - h) / h for h in (a.get("hsp"), a.get("hsp_hitung")) if h and harga_rab),
+        selisih = min((abs(harga_rab - h) / h for h in (a.get("hsp"), a.get("hsp_hitung")) if ok(h) and ok(harga_rab)),
                       default=9)
         # harga persis (<= 0,5%) = bukti kuat; 0,5-1,5% hanya bila namanya juga termasuk yang terbaik
         harga_sama = selisih <= 0.005 or (selisih <= 0.015 and sn >= sn_terbaik - 0.15)
