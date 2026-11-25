@@ -19,7 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 SHEET = "COVER"
 TERAKHIR = None        # argumen bangun() terakhir (kantor.gabung_ke membangun sampul langsung di file tujuan)
-TINGGI = 44            # baris per sampul (1 halaman)
+TINGGI = 43            # baris per sampul (template cover baris 1-43; tanpa baris sela -> tanpa halaman kosong)
+TINGGI_LAMA = 44       # susunan sampul build lama (ada 1 baris sela)
 KOL_PENANDA = 11       # K
 LEBAR_BLOK = 11        # kolom per blok sampul (A..K); blok jenis laporan berikutnya di kanannya
 ANGKA = ["", "SATU", "DUA", "TIGA", "EMPAT", "LIMA", "ENAM", "TUJUH", "DELAPAN", "SEMBILAN", "SEPULUH",
@@ -160,11 +161,13 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
             p0 = str(k.baca(nama, 1, c_pen) or "")
             if not p0.startswith("cover:"):
                 break
+            # jarak antar-sampul di blok ini: 43 (sekarang) atau 44 (file lama, ada baris sela)
+            t_ = TINGGI_LAMA if str(k.baca(nama, 1 + TINGGI_LAMA, c_pen) or "").startswith("cover:") else TINGGI
             n = 0
-            while str(k.baca(nama, 1 + n * TINGGI, c_pen) or "").startswith("cover:"):
-                pen_lama.add(k.baca(nama, 1 + n * TINGGI, c_pen))
+            while str(k.baca(nama, 1 + n * t_, c_pen) or "").startswith("cover:"):
+                pen_lama.add(k.baca(nama, 1 + n * t_, c_pen))
                 n += 1
-            blok.append([p0.split(":")[1], n])
+            blok.append([p0.split(":")[1], n, t_])
         for c in daftar:
             if penanda(c) in pen_lama:
                 log(f"  - sampul {penanda(c)[6:]} sudah ada di COVER (dilewati)")
@@ -174,9 +177,9 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
     # letak tiap sampul baru: (blok, baris ke-)
     letak = []
     for c in daftar:
-        b = next((i for i, (kunci, _) in enumerate(blok) if kunci == c["jenis"]), None)
+        b = next((i for i, (kunci, *_) in enumerate(blok) if kunci == c["jenis"]), None)
         if b is None:
-            blok.append([c["jenis"], 0])
+            blok.append([c["jenis"], 0, TINGGI])
             b = len(blok) - 1
         letak.append((b, blok[b][1]))
         blok[b][1] += 1
@@ -195,7 +198,7 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
         sumber = nama  # blok kiri-atas masih template kosong: sumber salinan (disalin sebelum diisi)
     for b, i in letak:  # blok template (tanpa gambar) ke tempatnya; gambar kop dipasang langsung nanti
         if (b, i) != (0, 0) or lama:
-            k.salin_blok(sumber, 1, 1, TINGGI, LEBAR_BLOK, nama, 1 + i * TINGGI, 1 + b * LEBAR_BLOK)
+            k.salin_blok(sumber, 1, 1, TINGGI, LEBAR_BLOK, nama, 1 + i * blok[b][2], 1 + b * LEBAR_BLOK)
     for b in sorted({b for b, _ in letak}):
         if b:
             k.salin_lebar_kolom(sumber, 1, LEBAR_BLOK, nama, 1 + b * LEBAR_BLOK)
@@ -224,7 +227,7 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
     F = [ll.db_ref(x) for x in ("pemda", "dinas1", "dinas2", "alamat")]
     kop_teks = "=MID(" + "&".join(f'IF({f}="","",CHAR(10)&{f})' for f in F) + ",2,999)" if tata else None
     for c, (b, i) in zip(daftar, letak):
-        top, dk = 1 + i * TINGGI, b * LEBAR_BLOK
+        top, dk = 1 + i * blok[b][2], b * LEBAR_BLOK
         isi = {"judul": c.get("judul") or JUDUL.get(c["jenis"], ""),
                "pekerjaan": f"={ll.db_ref('pekerjaan')}" if tata else teks("pekerjaan"),
                "nospk": f"={ll.db_ref('nospk')}" if tata else teks("nospk"),
@@ -250,11 +253,13 @@ def bangun(k, daftar, data=None, kop_dinas=None, kop_pengawas=None, kop_kontrakt
         kop("kop_kontraktor", kop_kontraktor, f"={ll.db_ref('kontraktor')}" if tata else teks("kontraktor"))
         kop("kop_pengawas", kop_pengawas, f"={ll.db_ref('konsultan')}" if tata else teks("konsultan"))
         k.tulis(nama, top, KOL_PENANDA + dk, penanda(c))
+        # penanda hanya untuk app: tak terlihat (teksnya bisa meluber ke halaman sampul di sebelah kanannya)
+        k.gaya_teks(nama, top, KOL_PENANDA + dk, ukuran=1, warna_hex="FFFFFF")
     # cetak: tiap blok = 1 area (B..J), 1 sampul per halaman, urut blok kiri ke kanan
-    k.pemisah_halaman(nama, [1 + i * TINGGI for i in range(max(n_ for _, n_ in blok))])
+    k.pemisah_halaman(nama, sorted({1 + i * t_ for _, n_, t_ in blok for i in range(n_)}))
     k.pemisah_kolom(nama, [1 + b * LEBAR_BLOK for b in range(1, len(blok))])
-    k.area_cetak_banyak(nama, [(1, 2 + b * LEBAR_BLOK, n_ * TINGGI, 10 + b * LEBAR_BLOK)
-                               for b, (_, n_) in enumerate(blok)])
+    k.area_cetak_banyak(nama, [(1, 2 + b * LEBAR_BLOK, (n_ - 1) * t_ + TINGGI, 10 + b * LEBAR_BLOK)
+                               for b, (_, n_, t_) in enumerate(blok)])
     ada = [nm for nm, p_ in (("dinas", kop_dinas), ("kontraktor", kop_kontraktor), ("pengawas", kop_pengawas))
            if p_ and os.path.exists(p_)]
     log(f"  - COVER: {len(daftar)} sampul " + ("ditambahkan " if lama else "") + "(" +

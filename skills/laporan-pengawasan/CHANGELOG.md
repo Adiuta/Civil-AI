@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### COVER tanpa halaman kosong
+- Sampul ditumpuk rapat **43 baris** (sesuai template, tanpa baris sela ke-44 yang membuat 1 halaman kosong di antara
+  sampul). File lama (jarak 44) dikenali per kolom sehingga sampul tambahan tetap sejajar.
+- Penanda internal sampul (kolom K) tidak terlihat lagi (dulu teksnya bisa meluber ke halaman sampul di sebelahnya).
+
 ### Laporan Lengkap sekali jalan
 - Halaman **Laporan Fisik** dibagi 2 tab: **1. Laporan Lengkap** dan **2. Per Laporan** (7 tombol seperti sebelumnya).
 - **Buat Laporan Lengkap**: file RAB -> scan -> data kontrak & kop -> **checklist** (MC-0 wajib, Kurva S, Mingguan,
