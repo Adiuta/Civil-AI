@@ -763,14 +763,12 @@ def main():
         print(f"  ! KUNING baris {b['r']}: {b['uraian'][:60]} — {b['ket']}")
     import kantor
     kantor.cek_folder_tulis(a.output)
-    cek = os.path.splitext(a.output)[0] + " - CEK RAB.xlsx"
-    try:
+    if a.cek_saja:  # hanya scan: daftar item ke file '<output> - CEK RAB.xlsx'
+        cek = os.path.splitext(a.output)[0] + " - CEK RAB.xlsx"
         br.tulis_laporan(rab, cek)
         print(f"Selesai: {cek}")
-    except OSError as e:  # laporan cek hanya pelengkap: jangan hentikan pembuatan MC-0
-        print(f"  * Laporan CEK RAB tidak tersimpan ({e.strerror or e}): {cek}")
-    if a.cek_saja:
         return
+    # generate MC-0: tanpa file CEK RAB (item kuning tetap ditandai di sheet RAB / MC-0 dan dicetak di log)
     data = dict(DATA_KOSONG)
     for kk, v in rab["info"].items():
         data[kk] = v

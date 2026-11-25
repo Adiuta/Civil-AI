@@ -28,6 +28,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Tanpa file CEK RAB
+- Generate MC-0 / Laporan Lengkap / Perbarui File Lama tidak lagi membuat file '… - CEK RAB.xlsx'. Item tanpa
+  analisa tetap ditandai kuning di sheet RAB / MC-0 dan tercantum di log proses.
+
 ### Menu CCO / Addendum + Time Schedule RE - SCHEDULE
 - Menu **CCO / Addendum** sekarang sekalian membuat **Time Schedule RE - SCHEDULE** (sheet *TS Add*, sampul
   sendiri) — centang di bawah tabel CCO (aktif bawaan), masa pemeliharaan bisa diisi. Di *Laporan Lengkap*, CCO

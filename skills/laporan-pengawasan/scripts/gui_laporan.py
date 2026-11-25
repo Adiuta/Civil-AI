@@ -1494,7 +1494,7 @@ class JendelaLengkap(ui.Jendela):
         self.v_out = tk.StringVar(value=c.get("output", folder_awal))
         ttk.Entry(fo, textvariable=self.v_out, width=60).pack(side="left", padx=6)
         ttk.Button(fo, text="Pilih…", command=self._pilih_out).pack(side="left")
-        ttk.Label(t3, text="Hasil: '<MC-0 / LAPORAN FISIK LENGKAP> - <pekerjaan>.xlsx' + 'CEK RAB' (daftar item kuning). "
+        ttk.Label(t3, text="Hasil: '<MC-0 / LAPORAN FISIK LENGKAP> - <pekerjaan>.xlsx' (item tanpa analisa ditandai kuning). "
                            "Template diisi lewat Microsoft Excel (Windows) atau LibreOffice; rumus, grafik dan gambar "
                            "template tetap utuh. Proses ± 1 menit.", style="Kecil.TLabel", wraplength=900,
                   justify="left").pack(anchor="w", pady=(8, 0))
