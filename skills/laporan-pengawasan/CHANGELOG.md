@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Susunan COVER: 1 kolom per jenis laporan
+- Sampul jenis baru dibuat **di samping** sampul yang sudah ada (blok kolom A–K berderet ke kanan: MC-0 | TS |
+  Mingguan | Bulanan | MC-100 | CCO); Mingguan & Bulanan bertumpuk **ke bawah** di kolomnya. Laporan Harian
+  tanpa sampul. Cetak: tiap blok 1 area cetak, 1 sampul per halaman, urut blok kiri ke kanan.
+- Excel: salinan sheet dikenali dari daftar sheet sebelum/sesudah (bukan sheet aktif — salah saat Excel
+  tersembunyi, penyebab "Excel tidak menyalin sheet 'TS'").
+
 ### Perbaikan simpan ke file yang sama (Excel)
 - Error saat Buat Kurva S ke file yang sama (sheet COVER tidak tersalin, sheet lain ikut hilang di Excel):
   - sheet COVER **tidak lagi disalin** antar-file: sampul baru dibangun langsung di ujung COVER file tujuan

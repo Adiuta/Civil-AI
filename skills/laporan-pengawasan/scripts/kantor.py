@@ -173,6 +173,11 @@ class KantorExcel:
         ws = self._sh(sh)
         ws.PageSetup.PrintArea = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2)).Address
 
+    def area_cetak_banyak(self, sh, daftar):
+        """Beberapa area cetak [(r1, c1, r2, c2)], dicetak berurutan."""
+        ws = self._sh(sh)
+        ws.PageSetup.PrintArea = ",".join(ws.Range(ws.Cells(a, b), ws.Cells(c, d)).Address for a, b, c, d in daftar)
+
     def ganti_nama_sheet(self, lama, baru):
         self._sh(lama).Name = baru
 
@@ -353,13 +358,13 @@ class KantorExcel:
                 src.Visible = -1
                 sebelum = set(self.sheets())
                 src.Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
-                ws = self.xl.ActiveSheet
-                if ws.Parent.FullName != self.wb.FullName:  # Excel menyalin ke workbook baru: tutup, laporkan
-                    wb_x = ws.Parent
-                    wb_x.Close(False)
-                    raise GagalKantor(f"Excel tidak menyalin sheet '{nm}' ke file tujuan")
-                if ws.Name not in sebelum and ws.Name != nm:
-                    ws.Name = nm
+                # salinan dikenali dari daftar sheet workbook tujuan (sheet aktif tidak bisa diandalkan saat
+                # Excel tidak terlihat)
+                baru = [x for x in self.sheets() if x not in sebelum]
+                if not baru:
+                    raise GagalKantor(f"Excel tidak menyalin sheet '{nm}' ke file tujuan (sheet: {self.sheets()})")
+                if nm not in baru:
+                    self.wb.Worksheets(baru[-1]).Name = nm
             while self.xl.Workbooks.Count > n_wb:  # workbook liar lain (bila ada): tutup tanpa simpan
                 wb_x = self.xl.Workbooks(self.xl.Workbooks.Count)
                 if wb_x.FullName in (self.wb.FullName, wb2.FullName):
@@ -692,6 +697,23 @@ class KantorLibre:
         except Exception:
             pass
         ws.setPrintAreas((a,))
+
+    def area_cetak_banyak(self, sh, daftar):
+        from com.sun.star.table import CellRangeAddress
+        alamat = []
+        for r1, c1, r2, c2 in daftar:
+            a = CellRangeAddress()
+            a.Sheet = self.sheets().index(sh)
+            a.StartColumn, a.StartRow, a.EndColumn, a.EndRow = c1 - 1, r1 - 1, c2 - 1, r2 - 1
+            alamat.append(a)
+        ws = self._sh(sh)
+        try:
+            for nm in list(ws.NamedRanges.ElementNames):
+                if nm.startswith("_xlnm.Print_Area"):
+                    ws.NamedRanges.removeByName(nm)
+        except Exception:
+            pass
+        ws.setPrintAreas(tuple(alamat))
 
     def ganti_nama_sheet(self, lama, baru):
         self._sh(lama).Name = baru
