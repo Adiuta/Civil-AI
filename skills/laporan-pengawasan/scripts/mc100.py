@@ -66,7 +66,7 @@ def baca_mc0(path, sheet=None):
             jenis = "item"
         else:
             jenis = "induk"
-        baris.append({"jenis": jenis, "no": b, "uraian": d if jenis == "subitem" else c, "sat": g or None,
+        baris.append({"r": r, "jenis": jenis, "no": b, "uraian": d if jenis == "subitem" else c, "sat": g or None,
                       "vol": vol, "harga": harga, "vol0": _n(ws.cell(r, 11).value), "harga0": _n(ws.cell(r, 12).value)})
     ppn = None
     for r in range(r_rc, r_rc + 4):
@@ -91,6 +91,8 @@ def pasang_realisasi(mc, mg, log=print):
             continue
         sd = it_mg[cocok]["sd"]
         b["vol100"] = round(sd[-1], 4) if sd else 0
+        if it_mg[cocok].get("r") and mg.get("minggu"):  # sel 's/d minggu ini' minggu terakhir (rumus link)
+            b["sel100"] = ll.sel(mg["sheet"], mg["minggu"][-1][3] + 2, it_mg[cocok]["r"])
         j = cocok + 1
     if beda:
         log(f"  * {len(beda)} item MC-0 tidak ada di Mingguan (mis. tanpa harga/bobot) -> volume MC-100 = MC-0: "
@@ -99,7 +101,9 @@ def pasang_realisasi(mc, mg, log=print):
 
 
 def buat(mc, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None, logo_konsultan=None,
-         kop_kontraktor=None, simpan_db=False):
+         kop_kontraktor=None, simpan_db=False, link=False):
+    """link=True (disimpan ke file yang sama): kolom kontrak & MC-0 = link ke sheet MC O (atau CCO), volume MC-100 =
+    link ke s/d minggu terakhir di Mingguan; jumlah harga = volume x harga satuan."""
     import kantor
     import sampul
     baris = mc["baris"]
@@ -123,6 +127,13 @@ def buat(mc, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_o
         log(f"  - {nm} ({time.time() - t0:.0f} dtk)")
     try:
         ll.isi_database(k, P, data)
+        if link and not all(b.get("r") for b in baris):
+            link = False
+        sumber = ({mc["sheet"]} | {b["sel100"].split("'!")[0].strip("'").replace("''", "'")
+                                   for b in baris if b.get("sel100")}) if link else set()
+        for s_ in sorted(sumber):  # tempat rujukan di file sementara (mis. sheet CCO)
+            if s_ not in k.sheets():
+                k.tambah_sheet(s_)
         k.tambah_sheet("_pola")
         urut = ["grup", "subgrup", "induk", "item", "subitem", "kosong"]
         for i, j in enumerate(urut):
@@ -137,6 +148,19 @@ def buat(mc, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_o
             j = b["jenis"]
             k.salin_baris("_pola", urut.index(j) + 1, SHEET, r)
             isi = [None] * 15  # B..P
+            if link and j != "kosong":
+                S_ = lambda c: ll.sel(mc["sheet"], c, b["r"])  # noqa: E731
+                isi[0], isi[1] = ll.link(S_("B")), ll.link(S_("C"))
+                isi[2] = ll.link(S_("D")) if j == "subitem" else None  # D kosong: uraian di C meluber
+                if j in ("item", "subitem"):
+                    isi[5], isi[6], isi[7] = ll.link(S_("G")), ll.link(S_("H")), ll.link(S_("I"))
+                    isi[8] = ll.kali(f"H{r}", f"I{r}")
+                    isi[9], isi[10] = ll.link(S_("K")), ll.link(S_("L"))
+                    isi[11] = ll.kali(f"K{r}", f"L{r}")
+                    isi[12] = ll.link(b["sel100"]) if b.get("sel100") else ll.link(f"K{r}")
+                    isi[13], isi[14] = ll.link(f"L{r}"), ll.kali(f"N{r}", f"O{r}")
+                k.tulis_baris(SHEET, r, 2, isi)
+                continue
             if j == "subitem":
                 isi[1], isi[2] = "-", b["uraian"]
             elif j != "kosong":
@@ -172,7 +196,7 @@ def buat(mc, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_o
         tahap("kop, total & cetak")
         sampul.bangun(k, [{"jenis": "mc100"}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
         for s in k.sheets():
-            if s not in (SHEET, sampul.SHEET) and s != "Database":  # Database ikut: rumus link merujuknya
+            if s not in (SHEET, sampul.SHEET) and s != "Database" and s not in sumber:  # rujukan link
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
@@ -222,7 +246,8 @@ def main():
             data.update({k: v for k, v in json.load(f).items() if v not in (None, "")})
     data.update({k: v for k, v in jd.data_database(a.file).items() if v not in (None, "")})
     buat(mc, data, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None,
-         logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke)
+         logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke,
+         link=bool(a.gabung_ke))
     if a.gabung_ke:
         import kantor
         kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None)

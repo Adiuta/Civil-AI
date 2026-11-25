@@ -43,7 +43,9 @@ def _pola_ts(P):
 
 
 def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None, logo_konsultan=None,
-         kop_kontraktor=None, simpan_db=False):
+         kop_kontraktor=None, simpan_db=False, link=False):
+    """link=True (disimpan ke file yang sama dengan sheet sumber MC-0): no, uraian, satuan, volume, harga satuan
+    = rumus link ke sheet sumber; nilai = volume x harga, bobot = nilai / total, rencana minggu = bobot x porsi."""
     import kantor
     minggu = [(int(n), jd.ke_tanggal(a), jd.ke_tanggal(b)) for n, a, b in jdw["minggu"]]
     N = len(minggu)
@@ -109,26 +111,56 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         b_jumlah2 = b_jumlah + d
         tahap(f"ukuran blok diubah ({d:+d} baris)")
         # 5. baris item
+        src = jdw.get("sumber") or {}
+        kol = src.get("kol") or {}
+        if link and not (src.get("sheet") and all(x in kol for x in ("no", "uraian", "vol", "harga")) and
+                         all(b.get("r") for b in baris)):
+            link = False
+            log("  * sumber MC-0 tidak lengkap: baris TS ditulis sebagai nilai (bukan link)")
+        if link:
+            if src["sheet"] not in k.sheets():  # mis. sheet CCO: tempat rujukan di file sementara
+                k.tambah_sheet(src["sheet"])
+            log(f"  link ke sheet '{src['sheet']}': no, uraian, satuan, volume, harga satuan")
         for i, b in enumerate(baris):
             r = i_awal + i
             j = b["jenis"]
             k.salin_baris("_pola", urut.index(j) + 1, SHEET, r)
             isi = [None] * 9  # B..J
-            if j == "subitem":
-                isi[1], isi[2] = "-", b["uraian"]
+            if link:
+                S_ = lambda c: ll.sel(src["sheet"], c, b["r"])  # noqa: E731
+                isi[0], isi[1] = ll.link(S_(kol["no"])), ll.link(S_(kol["uraian"]))
+                if j == "subitem":  # kolom D hanya untuk subitem; selain itu kosong supaya uraian di C meluber
+                    isi[2] = ll.link(S_(kol["uraian"] + 1))
+                if j in ("item", "subitem"):
+                    isi[5] = ll.link(S_(kol["vol"]))
+                    isi[6] = ll.link(S_(kol["sat"])) if kol.get("sat") else b.get("sat") or None
+                    isi[7] = ll.kali(f"G{r}", S_(kol["harga"]))                 # nilai = volume x harga satuan
+                    isi[8] = f'=IF(N(I{r})=0," ",I{r}/$I${b_jumlah2}*100)'      # bobot
             else:
-                isi[0] = int(b["no"]) if j == "item" and str(b["no"]).isdigit() else b["no"]
-                isi[1] = b["uraian"]
-            if j in ("item", "subitem"):
-                isi[5] = b.get("vol")
-                isi[6] = b.get("sat") or None
-                isi[7] = b.get("jumlah")
-                isi[8] = b.get("bobot")
+                if j == "subitem":
+                    isi[1], isi[2] = "-", b["uraian"]
+                else:
+                    isi[0] = int(b["no"]) if j == "item" and str(b["no"]).isdigit() else b["no"]
+                    isi[1] = b["uraian"]
+                if j in ("item", "subitem"):
+                    isi[5] = b.get("vol")
+                    isi[6] = b.get("sat") or None
+                    isi[7] = b.get("jumlah")
+                    isi[8] = b.get("bobot")
             k.tulis_baris(SHEET, r, 2, isi)
             mg = [None] * N
             if j in ("item", "subitem") and b.get("bobot") and b.get("mulai"):
-                for w, v in jd.bagi(b["bobot"], b["mulai"], b.get("durasi") or 1, N).items():
-                    mg[w - 1] = v
+                bagian = sorted(jd.bagi(b["bobot"], b["mulai"], b.get("durasi") or 1, N).items())
+                for x, (w, v) in enumerate(bagian):
+                    if not link:
+                        mg[w - 1] = v
+                    elif x < len(bagian) - 1:  # link: rencana minggu = bobot item x porsi minggu itu (3 desimal)
+                        mg[w - 1] = f"=ROUND(N($J{r})*{v / b['bobot']:.10g},3)"
+                    else:  # minggu terakhir item = sisa, supaya jumlah per minggu tepat = bobot
+                        H_ = ll.openpyxl.utils.get_column_letter
+                        L0, L1 = H_(KOL_MINGGU + bagian[0][0] - 1), H_(KOL_MINGGU + w - 2)
+                        mg[w - 1] = (f"=ROUND(N($J{r})-SUM({L0}{r}:{L1}{r}),3)" if len(bagian) > 1 else
+                                     f"=ROUND(N($J{r}),3)")
             k.tulis_baris(SHEET, r, KOL_MINGGU, mg)
             # kolom bantu: cek jumlah bobot per minggu = bobot item (template: SUM tetap L..Y, sekarang ikut N)
             L_ = ll.openpyxl.utils.get_column_letter
@@ -186,7 +218,7 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         if nama != SHEET:
             k.ganti_nama_sheet(SHEET, nama)
         for s in k.sheets():
-            if s not in (nama, sampul.SHEET) and s != "Database":  # Database ikut: rumus link merujuknya
+            if s not in (nama, sampul.SHEET, src.get("sheet") if link else None) and s != "Database":  # rujukan link
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
@@ -237,11 +269,12 @@ def main():
         mg = jd.minggu_kalender(mulai, waktu)
         if not mg:
             raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
-        baris = jd.susun(jd.baris_dari_rab(br.baca(a.mc0, sheet=a.sheet or None)), len(mg))
+        rab = br.baca(a.mc0, sheet=a.sheet or None)
+        baris = jd.susun(jd.baris_dari_rab(rab), len(mg))
         data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in data.items()}
         data.update(waktu=str(waktu), tglspk=mulai.isoformat())  # minggu dihitung dari tanggal SPK
         jdw = {"minggu": [[n, x.isoformat(), y.isoformat()] for n, x, y in mg], "baris": baris, "data": data,
-               "pemeliharaan": a.pemeliharaan}
+               "pemeliharaan": a.pemeliharaan, "sumber": jd.sumber_rab(rab)}
     else:
         raise SystemExit("Isi --jadwal atau --mc0.")
     if a.nama_sheet:
@@ -255,6 +288,7 @@ def main():
     per, kum = jd.rencana(jdw["baris"], len(jdw["minggu"]))
     print(f"{len(jdw['minggu'])} minggu; kumulatif rencana: " + " ".join(f"{v:g}" for v in kum))
     buat(jdw, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None, logo_konsultan=a.logo_konsultan or None,
+         link=bool(a.gabung_ke),
          kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke)
     if a.gabung_ke:
         import kantor

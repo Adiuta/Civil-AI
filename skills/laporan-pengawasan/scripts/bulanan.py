@@ -37,14 +37,18 @@ def kelompok_dari(mg, awalan="Bulanan", minggu_min=None, minggu_maks=None):
         b = dict(b)
         if b["jenis"] in ("item", "subitem"):
             b["dalam"] = {n: v for n, v in zip(nomor, b["dalam"])}
+            # sel 'dalam minggu ini' tiap minggu di sheet Mingguan (untuk rumus link)
+            b["sel"] = {n: ll.sel(mg["sheet"], c + 1, b["r"]) for n, _, _, c in mg["minggu"]} if b.get("r") else {}
         baris.append(b)
     pakai = [n for n in nomor if (minggu_min is None or n >= minggu_min) and (minggu_maks is None or n <= minggu_maks)]
     bulan = {}
     for n in pakai:
         bulan.setdefault((n - 1) // MINGGU_PER_BULAN + 1, []).append(n)
-    return {"baris": baris, "bulan": sorted(bulan.items()), "awalan": awalan,
+    return {"baris": baris, "bulan": sorted(bulan.items()), "awalan": awalan, "sheet": mg["sheet"],
             "tanggal": {n: (a_, b_) for n, a_, b_, _ in mg["minggu"]},
-            "rencana": {n: v for n, v in zip(nomor, mg["rencana"])}}
+            "rencana": {n: v for n, v in zip(nomor, mg["rencana"])},
+            "sel_ren": {n: ll.sel(mg["sheet"], c + 4, mg["r_ren"]) for n, _, _, c in mg["minggu"]}
+            if mg.get("r_ren") else {}}
 
 
 def bulan_dari(mg):
@@ -76,13 +80,17 @@ def kelompok_addendum(path, log=print):
         c = next((m for m in range(j, min(j + 15, len(it_pre))) if kunci(it_pre[m]["uraian"]) == kunci(b["uraian"])),
                  None)
         if c is not None:
-            for i, n in enumerate(n for n, *_ in pre["minggu"]):
+            for i, (n, _, _, kol) in enumerate(pre["minggu"]):
                 if n in no_pre:
                     b["dalam"][n] = it_pre[c]["dalam"][i]
+                    if it_pre[c].get("r"):
+                        b.setdefault("sel", {})[n] = ll.sel(pre["sheet"], kol + 1, it_pre[c]["r"])
             j = c + 1
-    for n, a_, b_, _ in pre["minggu"]:
+    for n, a_, b_, kol in pre["minggu"]:
         if n < w_add:
             k2["tanggal"].setdefault(n, (a_, b_))
+            if pre.get("r_ren"):
+                k2["sel_ren"].setdefault(n, ll.sel(pre["sheet"], kol + 4, pre["r_ren"]))
     bulan = {}
     for n in sorted(k2["tanggal"]):
         if (n - 1) // MINGGU_PER_BULAN + 1 >= m_add:
@@ -96,8 +104,22 @@ def kelompok_addendum(path, log=print):
     return kel
 
 
+def _jumlah(minggu, b):
+    """Rumus jumlah volume beberapa minggu dari sel 'dalam minggu ini' di Mingguan (minggu tanpa sel: nilainya)."""
+    bag = [f"N({b['sel'][n]})" for n in minggu if n in b.get("sel", {})]
+    tetap = sum(b["dalam"].get(n, 0) or 0 for n in minggu if n not in b.get("sel", {}))
+    if tetap:
+        bag.append(f"{tetap:.10g}")
+    if not bag:
+        return None
+    e = "+".join(bag)
+    return f'=IF(({e})=0," ",{e})'
+
+
 def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None, logo_konsultan=None,
-         kop_kontraktor=None, simpan_db=False):
+         kop_kontraktor=None, simpan_db=False, link=False):
+    """link=True (disimpan ke file yang sama dengan sheet Mingguan): no, uraian, volume, satuan, bobot, volume bulan
+    lalu / bulan ini (jumlah sel minggu) & rencana = rumus link ke sheet Mingguan."""
     """kelompok: daftar hasil kelompok_dari / kelompok_addendum (tiap kelompok berbaris sendiri)."""
     import kantor
     import sampul
@@ -125,6 +147,14 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
     try:
         ll.isi_database(k, P, data)
         tata = ll.tata_db(k)
+        if link and not all(b.get("r") for kel in kelompok for b in kel["baris"]):
+            link = False
+        sumber = {kel["sheet"] for kel in kelompok if kel.get("sheet")} | \
+            {x.split("'!")[0].strip("'").replace("''", "'") for kel in kelompok for b in kel["baris"]
+             for x in (b.get("sel") or {}).values()}
+        for s_ in sorted(sumber) if link else []:  # tempat rujukan di file sementara (mis. 'Mingguan Add')
+            if s_ not in k.sheets():
+                k.tambah_sheet(s_)
         k.tambah_sheet("_pola")
         urut = ["grup", "subgrup", "induk", "item", "subitem"]
         for i, j in enumerate(urut):
@@ -145,12 +175,18 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
                 j = b["jenis"]
                 k.salin_baris("_pola", urut.index(j) + 1, sh, r)
                 kiri = [None] * 9
-                if j == "subitem":
+                if link:  # no, uraian, volume, satuan, bobot = link ke sheet Mingguan
+                    M_ = lambda c: ll.sel(kel["sheet"], c, b["r"])  # noqa: E731
+                    kiri[0], kiri[1] = ll.link(M_("B")), ll.link(M_("C"))
+                    kiri[2] = ll.link(M_("D")) if j == "subitem" else None  # D kosong: uraian di C meluber
+                    if j in ("item", "subitem"):
+                        kiri[6], kiri[7], kiri[8] = ll.link(M_("H")), ll.link(M_("I")), ll.link(M_("J"))
+                elif j == "subitem":
                     kiri[1], kiri[2] = "-", b["uraian"]
                 else:
                     kiri[0] = int(b["no"]) if j == "item" and str(b["no"]).isdigit() else b["no"]
                     kiri[1] = b["uraian"]
-                if j in ("item", "subitem"):
+                if not link and j in ("item", "subitem"):
                     kiri[6], kiri[7], kiri[8] = b.get("vol"), b.get("sat") or None, b.get("bobot")
                 k.tulis_baris(sh, r, 2, kiri)
                 k.kosongkan(sh, r, K0, r, K0 + 4)
@@ -186,20 +222,28 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
                 k.tulis(nm, b_judul - 4, 13, f"={ln[1]}" if ln else b_)
                 for i, b in items:
                     r = i_awal + i
-                    lalu = sum(v for n, v in b["dalam"].items() if n < mgs[0])
-                    ini = sum(b["dalam"].get(n, 0) for n in mgs)
-                    k.tulis_baris(nm, r, K0, [round(lalu, 4) or None, round(ini, 4) or None,
-                                              f"=IFERROR(K{r}+L{r},\" \")", f"=IFERROR(M{r}/$H{r}*100,\" \")",
+                    if link:  # link: jumlah sel 'dalam minggu ini' di sheet Mingguan
+                        lalu = _jumlah([n for n in b["dalam"] if n < mgs[0]], b)
+                        ini = _jumlah(mgs, b)
+                    else:
+                        lalu = round(sum(v for n, v in b["dalam"].items() if n < mgs[0]), 4) or None
+                        ini = round(sum(b["dalam"].get(n, 0) for n in mgs), 4) or None
+                    k.tulis_baris(nm, r, K0, [lalu, ini,
+                                              f'=IF(N(K{r})+N(L{r})=0," ",N(K{r})+N(L{r}))',
+                                              f"=IFERROR(M{r}/$H{r}*100,\" \")",
                                               f"=IFERROR(N{r}*$J{r}/100,\" \")"])
                 ren = kel["rencana"].get(mgs[-1])
-                k.tulis(nm, r_ren2, K0 + 4, round(ren, 3) if isinstance(ren, (int, float)) else None)
+                if link and kel.get("sel_ren", {}).get(mgs[-1]):
+                    k.tulis(nm, r_ren2, K0 + 4, f"={kel['sel_ren'][mgs[-1]]}")
+                else:
+                    k.tulis(nm, r_ren2, K0 + 4, round(ren, 3) if isinstance(ren, (int, float)) else None)
                 sampul_.append({"jenis": "bulanan", "no": ROMAWI[nb] if nb < len(ROMAWI) else str(nb),
                                 "mulai": a.isoformat(), "akhir": b_.isoformat()})
             tahap(f"{len(kel['bulan'])} sheet {kel['awalan']}")
         # 4. sampul tiap bulan, lalu hanya COVER + sheet bulanan
         sampul.bangun(k, sampul_, data, logo_opd, logo_konsultan, kop_kontraktor, log)
         for s in k.sheets():
-            if s not in nama_sheet and s != sampul.SHEET and s != "Database":  # Database ikut: rumus link merujuknya
+            if s not in nama_sheet and s != sampul.SHEET and s != "Database" and not (link and s in sumber):
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
@@ -238,7 +282,7 @@ def main():
         print(f"{kel['awalan']}: " + ", ".join(f"bulan {ROMAWI[n]} = minggu {m[0]}-{m[-1]}" for n, m in kel["bulan"]))
     sheets = buat(kelompok, data, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None,
                   logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None,
-                  simpan_db=not a.gabung_ke)
+                  simpan_db=not a.gabung_ke, link=bool(a.gabung_ke))
     if a.gabung_ke:
         import kantor
         kantor.gabung_ke(a.gabung_ke, a.output, sheets, a.mesin or None)

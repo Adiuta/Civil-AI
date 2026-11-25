@@ -112,6 +112,12 @@ def minggu_kalender(mulai, hari):
 
 
 # ----------------------------------------------------------------- baris jadwal dari MC-0 / RAB
+def sumber_rab(rab):
+    """Sheet & kolom sumber (hasil baca_rab) untuk rumus link: {'sheet', 'kol': {no, uraian, sat, vol, harga}}."""
+    k = rab.get("kepala") or {}
+    return {"sheet": rab.get("sheet"), "kol": {x: k[x] for x in ("no", "uraian", "sat", "vol", "harga") if k.get(x)}}
+
+
 def baris_dari_rab(rab):
     """Baris time schedule dari hasil baca_rab.baca() sheet MC-0/RAB:
     [{jenis, no, uraian, sat, vol, jumlah, bobot, grup, tahap}] (grup = indeks bangunan, 0 = persiapan/umum)."""
@@ -124,18 +130,18 @@ def baris_dari_rab(rab):
             sg, n_item, konteks = 0, 0, tahap(b["uraian"])
             grup_nama = b["uraian"]
             hasil.append({"jenis": "grup", "no": ROMAWI[g] if g < len(ROMAWI) else str(g), "uraian": b["uraian"],
-                          "grup": g})
+                          "grup": g, "r": b.get("r")})
         elif j == "subgrup":
             sg += 1
             n_item = 0
             konteks = tahap(b["uraian"], tahap(grup_nama))
             hasil.append({"jenis": "subgrup", "no": f"{ROMAWI[g] if g else ''}.{sg}", "uraian": b["uraian"],
-                          "grup": g})
+                          "grup": g, "r": b.get("r")})
         elif j == "induk":
             n_item += 1
             konteks = tahap(b["uraian"], konteks)
             hasil.append({"jenis": "induk", "no": str(n_item), "uraian": b["uraian"], "grup": g,
-                          "tahap": konteks})
+                          "tahap": konteks, "r": b.get("r")})
         elif j in ("item", "subitem"):
             if j == "item":
                 n_item += 1
@@ -143,7 +149,7 @@ def baris_dari_rab(rab):
             hasil.append({"jenis": j, "no": str(n_item) if j == "item" else "-", "uraian": b["uraian"],
                           "sat": b.get("sat"), "vol": b.get("vol"), "harga": b.get("harga"),
                           "jumlah": b.get("jumlah") if b.get("jumlah") is not None else
-                          (b.get("vol") or 0) * (b.get("harga") or 0), "grup": g, "tahap": t})
+                          (b.get("vol") or 0) * (b.get("harga") or 0), "grup": g, "tahap": t, "r": b.get("r")})
             if j == "item":
                 konteks = t if t else konteks
     total = sum(x["jumlah"] or 0 for x in hasil if x["jenis"] in ("item", "subitem"))
@@ -328,7 +334,7 @@ def baca_ts(path, sheet=None, add=False):
             jenis = "item"
         else:
             jenis = "induk"
-        b = {"jenis": jenis, "no": no if jenis != "subitem" else "-", "uraian": ur}
+        b = {"jenis": jenis, "no": no if jenis != "subitem" else "-", "uraian": ur, "r": r}
         if jenis in ("item", "subitem"):
             b.update(vol=vol or 0, sat=t(ws.cell(r, 8).value), jumlah=ws.cell(r, 9).value,
                      bobot=ws.cell(r, 10).value or 0,
@@ -337,7 +343,7 @@ def baca_ts(path, sheet=None, add=False):
     r_kum = next((r for r in range(r_jumlah, r_jumlah + 6) if t(ws.cell(r, 5).value).upper() == "KOMULATIF"), None)
     kum = [ws.cell(r_kum, c).value or 0 for c in k_mg] if r_kum else rencana(
         [dict(b, mulai=None) for b in baris], len(minggu))[1]
-    return {"sheet": sheet, "minggu": minggu, "baris": baris, "kumulatif": kum}
+    return {"sheet": sheet, "minggu": minggu, "baris": baris, "kumulatif": kum, "r_kum": r_kum, "kol_mg": k_mg}
 
 
 # ----------------------------------------------------------------- baca sheet Mingguan
@@ -394,7 +400,7 @@ def baca_mingguan(path, sheet=None):
     r_ren = next((r for r in range(r_jumlah, r_jumlah + 6) if t(ws.cell(r, minggu[0][3] + 2).value).upper() ==
                   "RENCANA"), None) if minggu else None
     rencana = [ws.cell(r_ren, c + 4).value or 0 for _, _, _, c in minggu] if r_ren else []
-    return {"sheet": sheet, "minggu": minggu, "baris": baris, "rencana": rencana}
+    return {"sheet": sheet, "minggu": minggu, "baris": baris, "rencana": rencana, "r_ren": r_ren}
 
 
 def main():

@@ -886,6 +886,7 @@ class JendelaKurvaS(ui.Jendela):
                 import baca_rab as br
                 rab = br.baca(path, sheet=sheet, kelompok=kelompok)
                 hasil["baris"] = self.jd.baris_dari_rab(rab)
+                hasil["sumber"] = self.jd.sumber_rab(rab)  # untuk rumus link TS -> sheet MC-0
                 hasil["data"] = self.jd.data_database(path)
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = str(e)
@@ -903,6 +904,7 @@ class JendelaKurvaS(ui.Jendela):
                 return
             self.sheet = sheet
             self.baris = hasil["baris"]
+            self.sumber = hasil.get("sumber")
             # data kontrak: Database di file MC-0, sisanya dari form Laporan Fisik di app
             data = dict(self.app.cfg.get("lengkap", {}).get("data", {}))
             data.update({k: v for k, v in hasil["data"].items() if v not in (None, "")})
@@ -1034,7 +1036,8 @@ class JendelaKurvaS(ui.Jendela):
         mulai = self.jd.ke_tanggal(self.v_mulai.get().strip())
         data["tglspk"] = mulai.isoformat()  # minggu I dihitung dari tanggal SPK
         jdw = {"minggu": [[n, a.isoformat(), b.isoformat()] for n, a, b in self.minggu], "baris": self.baris,
-               "data": data, "pemeliharaan": self._int(self.v_pel.get()) or 180}
+               "data": data, "pemeliharaan": self._int(self.v_pel.get()) or 180,
+               "sumber": getattr(self, "sumber", None)}
         os.makedirs(DATA_APP, exist_ok=True)
         pj = os.path.join(DATA_APP, "jadwal_kurva.json")
         with open(pj, "w", encoding="utf-8") as f:

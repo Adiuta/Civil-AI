@@ -57,7 +57,9 @@ def _pola_mingguan(P):
 
 
 def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None,
-         logo_konsultan=None, kop_kontraktor=None, simpan_db=False, nama_sheet=SHEET):
+         logo_konsultan=None, kop_kontraktor=None, simpan_db=False, nama_sheet=SHEET, link=False):
+    """link=True (disimpan ke file yang sama dengan sheet TS): no, uraian, volume, satuan, bobot & rencana kumulatif
+    = rumus link ke sheet TS."""
     import kantor
     import sampul
     from openpyxl.utils import get_column_letter as L
@@ -90,6 +92,10 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         log(f"  - {nm} ({time.time() - t0:.0f} dtk)")
     try:
         ll.isi_database(k, P, data)
+        if link and not all(b.get("r") for b in baris):
+            link = False
+        if link and ts["sheet"] not in k.sheets():  # mis. 'TS Add': tempat rujukan di file sementara
+            k.tambah_sheet(ts["sheet"])
         # 1. blok minggu (sisip/hapus di DALAM K..BC) sebelum baris pola disalin
         if N < N_TEMPLATE:
             k.hapus_kolom(SHEET, K0 + N * LEBAR, (N_TEMPLATE - N) * LEBAR)
@@ -118,13 +124,20 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
             j = b["jenis"]
             k.salin_baris("_pola", urut.index(j) + 1, SHEET, r)
             kiri = [None] * 9  # B..J
-            if j == "subitem":
-                kiri[1], kiri[2] = "-", b["uraian"]
+            if link:
+                T = lambda c: ll.sel(ts["sheet"], c, b["r"])  # noqa: E731
+                kiri[0], kiri[1] = ll.link(T("B")), ll.link(T("C"))
+                kiri[2] = ll.link(T("D")) if j == "subitem" else None  # D kosong: uraian di C meluber
+                if j in ("item", "subitem"):
+                    kiri[6], kiri[7], kiri[8] = ll.link(T("G")), ll.link(T("H")), ll.link(T("J"))
             else:
-                kiri[0] = int(b["no"]) if j == "item" and str(b["no"]).isdigit() else b["no"]
-                kiri[1] = b["uraian"]
-            if j in ("item", "subitem"):
-                kiri[6], kiri[7], kiri[8] = b.get("vol"), b.get("sat") or None, b.get("bobot")
+                if j == "subitem":
+                    kiri[1], kiri[2] = "-", b["uraian"]
+                else:
+                    kiri[0] = int(b["no"]) if j == "item" and str(b["no"]).isdigit() else b["no"]
+                    kiri[1] = b["uraian"]
+                if j in ("item", "subitem"):
+                    kiri[6], kiri[7], kiri[8] = b.get("vol"), b.get("sat") or None, b.get("bobot")
             k.tulis_baris(SHEET, r, 2, kiri)
             kanan = [None] * (N * LEBAR)
             if j in ("item", "subitem"):
@@ -134,7 +147,7 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
                     C = [L(c + x) for x in range(LEBAR)]
                     kanan[w * LEBAR + 0] = f"={L(c - LEBAR + 2)}{r}" if w else b.get("awal")
                     kanan[w * LEBAR + 1] = vol_mg[w]
-                    kanan[w * LEBAR + 2] = f"=IFERROR({C[0]}{r}+{C[1]}{r},\" \")"
+                    kanan[w * LEBAR + 2] = f'=IF(N({C[0]}{r})+N({C[1]}{r})=0," ",N({C[0]}{r})+N({C[1]}{r}))'
                     kanan[w * LEBAR + 3] = f"=IFERROR({C[2]}{r}/$H{r}*100,\" \")"
                     kanan[w * LEBAR + 4] = f"=IFERROR({C[3]}{r}*$J{r}/100,\" \")"
                     n_isi += 1 if vol_mg[w] else 0
@@ -153,7 +166,10 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
             k.tulis(SHEET, b_judul - 4, c + 2, f"={ln[1]}" if ln else b_)
             k.tulis(SHEET, b_jumlah2, c + 4, f"=SUM({L(c + 4)}{i_awal}:{L(c + 4)}{i_akhir2 + 1})")
             k.tulis(SHEET, r_ren2, c + 2, "RENCANA")
-            k.tulis(SHEET, r_ren2, c + 4, round(ts["kumulatif"][w], 3) if w < len(ts["kumulatif"]) else None)
+            if link and ts.get("r_kum") and w < len(ts.get("kol_mg") or []):  # rencana = link kumulatif TS
+                k.tulis(SHEET, r_ren2, c + 4, f"={ll.sel(ts['sheet'], ts['kol_mg'][w], ts['r_kum'])}")
+            else:
+                k.tulis(SHEET, r_ren2, c + 4, round(ts["kumulatif"][w], 3) if w < len(ts["kumulatif"]) else None)
             k.tulis(SHEET, r_ren2 + 1, c + 2, "REALISASI")
             k.tulis(SHEET, r_ren2 + 1, c + 4, f"={L(c + 4)}{b_jumlah2}")
             k.tulis(SHEET, r_ren2 + 2, c + 2, "DEVIASI")
@@ -184,7 +200,7 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         if nama_sheet != SHEET:
             k.ganti_nama_sheet(SHEET, nama_sheet)
         for s in k.sheets():
-            if s not in (nama_sheet, sampul.SHEET) and s != "Database":  # Database ikut: rumus link merujuknya
+            if s not in (nama_sheet, sampul.SHEET, ts["sheet"] if link else None) and s != "Database":  # rujukan link
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")
@@ -236,7 +252,8 @@ def potong_addendum(path, ts, log=print):
             b["awal"] = round(awal.get(i, 0) or 0, 4) or None
             i += 1
         baris.append(b)
-    return {"sheet": ts["sheet"], "minggu": ts["minggu"][w:], "baris": baris, "kumulatif": ts["kumulatif"][w:]}
+    return {"sheet": ts["sheet"], "minggu": ts["minggu"][w:], "baris": baris, "kumulatif": ts["kumulatif"][w:],
+            "r_kum": ts.get("r_kum"), "kol_mg": (ts.get("kol_mg") or [])[w:]}
 
 
 def main():
@@ -272,7 +289,7 @@ def main():
     print(f"TS '{ts['sheet']}': {len(ts['minggu'])} minggu, {n_item} item; isi 'dalam minggu ini': {a.isi}")
     buat(ts, data, a.output, a.isi, mesin=a.mesin or None, logo_opd=a.logo_opd or None,
          logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke,
-         nama_sheet=nama_sheet)
+         nama_sheet=nama_sheet, link=bool(a.gabung_ke))
     if a.gabung_ke:
         import kantor
         kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", nama_sheet], a.mesin or None)

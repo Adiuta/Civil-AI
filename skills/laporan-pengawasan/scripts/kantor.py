@@ -1092,6 +1092,7 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
                 log(f"  + sheet '{s}' ditambahkan")
         if cover_lama:
             _tumpuk_cover(k, cover_lama, "COVER", log)
+        k.hitung()  # rumus link (ke Database / sheet sumber) dihitung ulang di file tujuan sebelum disimpan
         k.simpan(tujuan)
     return tujuan
 

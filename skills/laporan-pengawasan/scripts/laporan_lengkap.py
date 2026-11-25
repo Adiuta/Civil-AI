@@ -281,7 +281,7 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
                 for c in range(2, 27):
                     f = mc_f.cell(pr, c).value
                     if isinstance(f, str) and f.startswith("="):
-                        f = re.sub(r"\$M\$\d+", f"$M${tot_mc}", _geser(f, pr, rm))
+                        f = _tanpa_nol(re.sub(r"\$M\$\d+", f"$M${tot_mc}", _geser(f, pr, rm)))
                     isi.append(None if j == "jumlah" else f)
                 k.tulis_baris(sh_mc, rm, 2, isi)
         tahap("RAB & MC-0 ditulis")
@@ -569,6 +569,43 @@ def tata_db(k, sh="Database"):
     while b0 + 1 + nb < len(kolB) and kolB[b0 + 1 + nb]:
         nb += 1
     return {"minggu": 41 + m0, "bulan": 41 + b0, "n_minggu": b0 - m0 - 2, "n_bulan": nb}
+
+
+# ----------------------------------------------------------------- rumus link antar-sheet (data di depannya)
+_REF = r"(?:'[^']+'!|[A-Za-z_]\w*!)?\$?[A-Z]{1,3}\$?\d+"
+
+
+def _tanpa_nol(f):
+    """Rumus baris MC-0 template -> tanpa tampilan 0: link ke sel lain = link() (kosong/0 -> spasi), perkalian 2 sel
+    = kali(), IF(...,0) -> IF(...," "), rumus hitung lain dibungkus IFERROR(...," ")."""
+    m = re.fullmatch(r"=\+?(" + _REF + r")", f)
+    if m:
+        return link(m.group(1))
+    m = re.fullmatch(r"=\+?(" + _REF + r")\*(" + _REF + r")", f)
+    if m:
+        return kali(m.group(1), m.group(2))
+    if re.fullmatch(r"=IF\(.*,0\)", f):
+        return f[:-3] + ',\" \")'.replace("\\", "")
+    if re.search(r"[-+*/]|ROUND\(", f[2:] if f.startswith("=+") else f[1:]):
+        return '=IFERROR(' + f[1:].lstrip("+") + ',\" \")'.replace("\\", "")
+    return f
+
+
+
+def sel(sheet, kol, r):
+    """Rujukan sel di sheet lain: 'MC O'!C20 (kol = nomor kolom atau huruf)."""
+    huruf = kol if isinstance(kol, str) else openpyxl.utils.get_column_letter(kol)
+    return "'" + sheet.replace("'", "''") + f"'!{huruf}{r}"
+
+
+def link(ref):
+    """Rumus link ke sel lain; sel sumber kosong / 0 tampil spasi (" "), bukan 0."""
+    return f'=IF(OR({ref}="",{ref}=0)," ",{ref})'
+
+
+def kali(a, b):
+    """Rumus perkalian (mis. volume x harga satuan); hasil 0 / isian kosong tampil spasi (" ")."""
+    return f'=IF(N({a})*N({b})=0," ",{a}*{b})'
 
 
 def periode_db(data):

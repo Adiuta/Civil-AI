@@ -21,6 +21,18 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Baris pekerjaan link ke sheet sebelumnya (disimpan ke file yang sama)
+- **TS** ← MC O: no, uraian, satuan, volume, harga satuan = link; nilai = volume × harga satuan (dihitung di TS),
+  bobot = nilai / total, rencana tiap minggu = bobot × porsi minggu itu — ubah volume/harga di RAB, TS ikut.
+- **Mingguan** ← TS: no, uraian, volume, satuan, bobot, rencana kumulatif = link.
+- **Bulanan** ← Mingguan: no, uraian, volume, satuan, bobot, rencana = link; volume bulan lalu / bulan ini = jumlah
+  sel "dalam minggu ini" di Mingguan (Bulanan Add: dari Mingguan & Mingguan Add).
+- **MC-100** ← MC O (atau CCO) + Mingguan: kolom kontrak & MC-0 = link, volume MC-100 = link ke s/d minggu terakhir
+  di Mingguan; jumlah harga = volume × harga satuan.
+- **MC O** ← RAB: tidak ada lagi tampilan 0 — isian kosong / 0 tampil spasi (" ") di semua rumus link & perkalian.
+- Personil & pejabat (PPK, PPTK, direktur, pelaksana, inspector, dll.) link ke Database.
+- Disimpan sebagai file baru (bukan file yang sama): baris ditulis sebagai nilai, karena sheet sumbernya tidak ada.
+
 ### Semua data kontrak link ke Database
 - Sheet **Database** memuat semua data kontrak; blok baru **E2:F6**: KOP PEMERINTAH, KOP DINAS 1, KOP DINAS 2,
   KOP ALAMAT, PAGU.
