@@ -21,6 +21,17 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Realisasi Pelaksanaan, indikator dinamis, penomoran CCO
+- Menu baru **Realisasi Pelaksanaan** (`scripts/realisasi.py`, sheet *Real Pel* template): baris pekerjaan, bobot &
+  rencana tiap minggu = link ke TS; REALISASI kumulatif tiap minggu = link ke Laporan Mingguan (minggu tanpa isian
+  'dalam minggu ini' kosong), realisasi per minggu & DEVIASI = rumus; grafik kurva S rencana vs realisasi (garis
+  realisasi berhenti di minggu terakhir yang ada isian — Excel); sampul sendiri. Ada di tab *Per Laporan* dan
+  checklist *Laporan Lengkap*.
+- **Indikator persentase dinamis** (TS & Real Pel) menggantikan baji statis: 2 batang berbasis rumus —
+  **REN** (rencana kumulatif s/d minggu berjalan, TODAY) & **REAL** (realisasi terakhir; TS mengambil dari Real Pel),
+  makin naik makin lebar & pekat per 25 %, angka % sejajar baris rekap + **DEV** (deviasi). Berubah otomatis.
+- **CCO**: nomor tidak dibuat ulang — item MC-0 memakai nomor MC-0, item baru memakai nomor RAB addendum.
+
 ### Pilih minggu / bulan yang dibuat
 - **Laporan Mingguan**: isian *Minggu ke-* (5 · 3-5 · 1,3,5 · terakhir · semua). Disimpan ke file yang sama: hanya
   **blok minggu terpilih** (+ sampulnya) yang dibuat / ditimpa di sheet Mingguan; blok minggu lain & isian

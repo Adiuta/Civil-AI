@@ -264,6 +264,20 @@ class KantorExcel:
     def atur_lebar_bentuk(self, sh, nama, lebar):
         self._sh(sh).Shapes.Item(nama).Width = max(10, lebar)
 
+    def seri_grafik(self, sh, nama, baris_lama, r, c1, c2):
+        """Grafik `nama`: seri yang nilainya di baris `baris_lama` diganti ke baris r kolom c1..c2. -> True bila ada."""
+        ws = self._sh(sh)
+        ch = ws.ChartObjects(nama).Chart
+        for i in range(1, ch.SeriesCollection().Count + 1):
+            s_ = ch.SeriesCollection(i)
+            if re.search(rf"\$?[A-Z]+\${baris_lama}\b", str(s_.Formula)):
+                s_.Values = ws.Range(ws.Cells(r, c1), ws.Cells(r, c2))
+                return True
+        return False
+
+    def lebar_kolom(self, sh, c, lebar):
+        self._sh(sh).Columns(c).ColumnWidth = lebar
+
     def poligon(self, sh, titik, warna_hex, nama=None):
         """Bentuk poligon terisi warna (tanpa garis tepi); titik [(x, y)] dalam satuan posisi_kolom/baris (point)."""
         ff = self._sh(sh).Shapes.BuildFreeform(0, float(titik[0][0]), float(titik[0][1]))
@@ -286,9 +300,11 @@ class KantorExcel:
     def hapus_bentuk(self, sh, nama):
         self._sh(sh).Shapes.Item(nama).Delete()
 
-    def gaya_teks(self, sh, r, c, rata=None, ukuran=None, tebal=None, warna_hex=None):
-        """rata: 'kiri' | 'tengah' | 'kanan'."""
+    def gaya_teks(self, sh, r, c, rata=None, ukuran=None, tebal=None, warna_hex=None, datar=False):
+        """rata: 'kiri' | 'tengah' | 'kanan'; datar=True: teks mendatar (buang putaran teks warisan template)."""
         cell = self._sh(sh).Cells(r, c)
+        if datar:
+            cell.Orientation = 0
         if rata:
             cell.HorizontalAlignment = {"kiri": -4131, "tengah": -4108, "kanan": -4152}[rata]
         if ukuran:
@@ -839,6 +855,29 @@ class KantorLibre:
             for _ in range(n_aksi):
                 self.doc.addActionLock()
 
+    def seri_grafik(self, sh, nama, baris_lama, r, c1, c2):
+        """Grafik `nama`: seri yang nilainya di baris `baris_lama` diganti ke baris r kolom c1..c2."""
+        from openpyxl.utils import get_column_letter as L
+        model = self._bentuk(sh, nama).Model
+        prov = model.getDataProvider()
+        rep_baru = f"$'{sh}'.${L(c1)}${r}:${L(c2)}${r}"
+        for ks in model.getFirstDiagram().getCoordinateSystems():
+            for ct in ks.getChartTypes():
+                for seri in ct.getDataSeries():
+                    for ls in seri.getDataSequences():
+                        v = ls.getValues()
+                        if v.Role == "values-y" and re.search(rf"\${baris_lama}(\b|$)",
+                                                               v.getSourceRangeRepresentation()):
+                            baru = prov.createDataSequenceByRangeRepresentation(rep_baru)
+                            baru.Role = "values-y"
+                            ls.setValues(baru)
+                            return True
+        return False
+
+    def lebar_kolom(self, sh, c, lebar):
+        """Lebar kolom dalam satuan lebar karakter Excel (perkiraan: 1 karakter = 0,19 cm)."""
+        self._sh(sh).Columns.getByIndex(c - 1).Width = int(lebar * 190)
+
     def poligon(self, sh, titik, warna_hex, nama=None):
         """Poligon terisi warna tanpa garis tepi; titik [(x, y)] dalam 1/100 mm (satuan posisi_kolom/baris)."""
         import uno
@@ -860,9 +899,11 @@ class KantorLibre:
     def hapus_bentuk(self, sh, nama):
         self._sh(sh).DrawPage.remove(self._bentuk(sh, nama))
 
-    def gaya_teks(self, sh, r, c, rata=None, ukuran=None, tebal=None, warna_hex=None):
+    def gaya_teks(self, sh, r, c, rata=None, ukuran=None, tebal=None, warna_hex=None, datar=False):
         import uno
         cell = self._sh(sh).getCellByPosition(c - 1, r - 1)
+        if datar:
+            cell.RotateAngle = 0
         if rata:
             cell.HoriJustify = uno.Enum("com.sun.star.table.CellHoriJustify",
                                         {"kiri": "LEFT", "tengah": "CENTER", "kanan": "RIGHT"}[rata])

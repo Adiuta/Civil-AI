@@ -3,7 +3,8 @@
 """
 Laporan fisik LENGKAP sekali jalan: langkah yang dipilih dijalankan berurutan ke SATU file:
 
-    MC-0 -> Kurva S -> Laporan Mingguan -> [CCO -> TS Add -> Mingguan Add] -> Bulanan -> Harian -> MC-100
+    MC-0 -> Kurva S -> Laporan Mingguan -> [CCO -> TS Add -> Mingguan Add] -> Realisasi Pelaksanaan -> Bulanan
+    -> Harian -> MC-100
 
 Tiap langkah memanggil script menunya sendiri (sama seperti tombol di halaman Laporan Fisik), hasilnya digabung
 ke file yang sama (link antar-sheet & ke Database tetap hidup). Bila satu langkah gagal, proses berhenti.
@@ -26,9 +27,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-URUTAN = ("mc0", "kurva", "mingguan", "cco", "bulanan", "harian", "mc100")
+URUTAN = ("mc0", "kurva", "mingguan", "cco", "realpel", "bulanan", "harian", "mc100")
 NAMA = {"mc0": "MC-0", "kurva": "Kurva S", "mingguan": "Laporan Mingguan", "cco": "CCO / Addendum",
         "bulanan": "Laporan Bulanan", "harian": "Laporan Harian", "mc100": "MC-100",
+        "realpel": "Realisasi Pelaksanaan",
         "ts_add": "Re-schedule (TS Add)", "mingguan_add": "Laporan Mingguan Add"}
 
 
@@ -91,6 +93,9 @@ def rencana_langkah(r):
                     hasil.append(("mingguan_add", "mingguan",
                                   [out, "--add", "--isi", r.get("isi_mingguan", "draf"),
                                    "--output", _sementara(out, "mingguan_add"), "--gabung-ke", out] + kop))
+        elif x == "realpel":
+            hasil.append((x, "realisasi", [out, "--pemeliharaan", r.get("pemeliharaan", 180),
+                                           "--output", _sementara(out, "realpel"), "--gabung-ke", out] + kop))
         elif x == "bulanan":
             hasil.append((x, "bulanan", [out, "--bulan", r.get("bulan_bulanan") or "semua",
                                          "--output", _sementara(out, "bulanan"), "--gabung-ke", out] + kop))

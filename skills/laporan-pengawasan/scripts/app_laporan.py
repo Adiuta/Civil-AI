@@ -31,6 +31,7 @@ import pembaru  # noqa: E402,F401
 import jadwal  # noqa: E402,F401
 import kurva_s  # noqa: E402,F401
 import laporan_berantai  # noqa: E402,F401
+import realisasi  # noqa: E402,F401
 import sampul  # noqa: E402,F401
 import mingguan  # noqa: E402,F401
 import bulanan  # noqa: E402,F401
@@ -41,7 +42,7 @@ import cco  # noqa: E402,F401
 def cek():
     """Uji kelengkapan bundel: semua library penting bisa diimpor & file bawaan ada. Kode keluar 0 = OK."""
     hasil, gagal = [], False
-    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "customtkinter", "ui", "sampul", "mingguan", "bulanan", "mc100", "cco", "laporan_berantai",
+    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "customtkinter", "ui", "sampul", "mingguan", "bulanan", "mc100", "cco", "laporan_berantai", "realisasi",
              "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom", "pywintypes", "win32timezone"]
@@ -146,7 +147,7 @@ def main():
         uji_mandiri()
     if len(sys.argv) > 2 and sys.argv[1] == "--jalankan":
         boleh = ("buat_laporan", "buat_ppt", "ai_lokal", "laporan_fisik", "laporan_lengkap", "kurva_s", "mingguan",
-                 "laporan_berantai",
+                 "laporan_berantai", "realisasi",
                  "bulanan", "mc100", "cco", "baca_rab", "jadwal")
         modul = __import__(sys.argv[2]) if sys.argv[2] in boleh else None
         if modul is None:

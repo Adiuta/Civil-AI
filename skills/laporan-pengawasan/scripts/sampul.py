@@ -97,7 +97,7 @@ TEMPLATE_COVER = os.path.join((getattr(sys, "_MEIPASS", "") if getattr(sys, "fro
                               "template", "TEMPLATE COVER.xlsx")
 JUDUL = {"fisik": "LAPORAN FISIK", "mc0": "MUTUAL CHECK ( MC-0 )", "mc100": "MUTUAL CHECK ( MC-100 )",
          "ts": "TIME SCHEDULE", "mingguan": "LAPORAN MINGGUAN", "bulanan": "LAPORAN BULANAN",
-         "addendum": "ADDENDUM / CCO"}
+         "addendum": "ADDENDUM / CCO", "realpel": "REALISASI PELAKSANAAN"}
 BULAN_ID = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
             "November", "Desember"]
 

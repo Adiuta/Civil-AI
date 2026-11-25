@@ -91,7 +91,8 @@ def gabung_addendum(rows, add, log=print):
             daftar.append({"jenis": "induk" if header["jenis"] == "induk" else header["jenis"], "no": header.get("no"),
                            "uraian": header["uraian"], "sat": None, "baru": True})
             header["_dipakai"] = True
-        daftar.append({"jenis": b["jenis"], "no": "" if b["jenis"] == "subitem" else "", "uraian": b["uraian"],
+        daftar.append({"jenis": b["jenis"], "no": "" if b["jenis"] == "subitem" else (b.get("no") or ""),
+                       "uraian": b["uraian"],
                        "sat": b.get("sat"), "vol0": None, "harga0": None, "vol1": b.get("vol") or 0,
                        "harga1": b.get("harga") or 0, "baru": True})
     for pos in sorted(sisip, reverse=True):
@@ -105,15 +106,10 @@ def gabung_addendum(rows, add, log=print):
 
 
 def _nomori(rows):
-    """Nomor item ulang per (sub)grup."""
-    n = 0
+    """Nomor TIDAK dibuat ulang: item MC-0 memakai nomor MC-0, item baru memakai nomor dari RAB addendum
+    (apa adanya). Hanya sub-item diberi tanda '-' (format kolom uraian template)."""
     for r in rows:
-        if r["jenis"] in ("grup", "subgrup"):
-            n = 0
-        elif r["jenis"] in ("item", "induk"):
-            n += 1
-            r["no"] = str(n)
-        elif r["jenis"] == "subitem":
+        if r["jenis"] == "subitem":
             r["no"] = "-"
 
 

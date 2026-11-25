@@ -38,39 +38,102 @@ def tgl_id(d):
 
 
 SKALA_WARNA = ("BDD7EE", "6FA8DC", "2E75B6", "1F3864")  # 0-25 %, 25-50 %, 50-75 %, 75-100 % (makin pekat)
+REAL_WARNA = ("C6EFCE", "8FD19E", "3BA55D", "1E7B3C")   # realisasi: hijau muda -> hijau tua
+BALOK = "\u2588"
 
 
-def _skala_persen(k, kol, calon, r1, r2):
-    """Ganti batang hitam skala 0-100 % (di samping grafik kurva S) dengan baji bertingkat per 25 %: makin ke atas
-    makin lebar & makin pekat, dengan label 0 %, 25 %, 50 %, 75 %, 100 % di batas segmennya."""
-    batang = None
+def _isi_realisasi(k, real, link, b_jumlah2, kol_akhir, minggu, grafik):
+    """Baris REALISASI (per minggu, kumulatif) & DEVIASI dari Laporan Mingguan. Minggu tanpa isian 'dalam minggu
+    ini' = kosong; grafik memakai baris bantu (#N/A) supaya garis realisasi berhenti di minggu terakhir."""
+    L = ll.openpyxl.utils.get_column_letter
+    rp, rk, rd, ren = b_jumlah2 + 3, b_jumlah2 + 4, b_jumlah2 + 5, b_jumlah2 + 2
+    rb = b_jumlah2 + 25  # baris bantu grafik, di luar area cetak
+    K = KOL_MINGGU - 1
+    S, r1, r2 = real.get("sheet"), real.get("r1"), real.get("r2")
+    tampil, bantu = [0], [0]
+    for n, _, _ in minggu:
+        info = (real.get("blok") or {}).get(n)
+        if link and info and S and r1 and r2:
+            cnt = f"COUNT({ll.sel(S, info['dalam'], r1)}:{L(info['dalam'])}{r2})"
+            ref = ll.sel(S, info["kum"][1], info["kum"][0])
+            tampil.append(f'=IF({cnt}=0," ",{ref})')
+            bantu.append(f"=IF({cnt}=0,NA(),{ref})")
+        else:
+            v = (real.get("nilai") or {}).get(n)
+            tampil.append(round(v, 3) if isinstance(v, (int, float)) else None)
+            bantu.append(round(v, 3) if isinstance(v, (int, float)) else "=NA()")
+    k.tulis_baris(SHEET, rk, K, tampil)
+    k.tulis_baris(SHEET, rb, K, bantu)
+    k.tulis(SHEET, rb, 5, "data grafik realisasi (jangan dihapus)")
+    per, dev = [], []
+    for w in range(len(minggu)):
+        c = L(KOL_MINGGU + w)
+        cp = L(KOL_MINGGU + w - 1)
+        per.append(f'=IF(ISNUMBER({c}{rk}),{c}{rk}-N({cp}{rk})," ")')
+        dev.append(f'=IF(ISNUMBER({c}{rk}),{c}{rk}-{c}{ren}," ")')
+    k.tulis_baris(SHEET, rp, KOL_MINGGU, per)
+    k.tulis_baris(SHEET, rd, KOL_MINGGU, dev)
+    for nm in grafik:
+        try:
+            k.seri_grafik(SHEET, nm, rk, rb, K, kol_akhir)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _indikator(k, calon, kol, kol_cek, r1, r2, b_awal, b_judul, b_jumlah2, kol_akhir, ada_realisasi):
+    """Indikator persentase dinamis (rumus, tanpa gambar) di tempat batang skala hitam: 2 batang berdampingan
+    RENCANA s/d minggu berjalan (TODAY) & REALISASI terakhir, makin naik makin lebar & pekat (per 25 %), label %
+    dan DEVIASI. TS tanpa realisasi sendiri mengambil realisasi dari sheet 'Real Pel' (bila ada). -> kolom
+    yang disisipkan (1)."""
+    L = ll.openpyxl.utils.get_column_letter
+    y = h = None
     for nm in calon:
-        x, y, w, h = k.bentuk(SHEET, nm)
-        if h > 5 * w:  # batang tegak sempit (template: 'Rectangle ...')
-            batang = (nm, x, y, w, h)
+        x_, y_, w_, h_ = k.bentuk(SHEET, nm)
+        if h_ > 5 * w_:  # batang hitam template
+            y, h = y_, h_
+            k.hapus_bentuk(SHEET, nm)
             break
-    if not batang:
-        return
-    nm, x, y, w, h = batang
-    k.hapus_bentuk(SHEET, nm)
-    x0, x1 = k.posisi_kolom(SHEET, kol), k.posisi_kolom(SHEET, kol + 1)
-    lebar = (x1 - x0) * 0.55                       # sisi kanan kolom untuk label
-    w_min, kiri = lebar * 0.15, x0 + (x1 - x0) * 0.06
-    celah = h * 0.006
-    for i, warna in enumerate(SKALA_WARNA):
-        f0, f1 = i / 4, (i + 1) / 4
-        yb, yt = y + h * (1 - f0) - (celah if i else 0), y + h * (1 - f1) + (celah if i < 3 else 0)
-        wb, wt = w_min + (lebar - w_min) * f0, w_min + (lebar - w_min) * f1
-        k.poligon(SHEET, [(kiri, yb), (kiri + wb, yb), (kiri + wt, yt), (kiri, yt)], warna,
-                  nama=f"Skala {int(f0 * 100)}-{int(f1 * 100)}%")
-    # label di baris yang memuat tiap batas 25 %
-    pos = [(r, k.posisi_baris(SHEET, r)) for r in range(r1, r2 + 2)]
-    k.kosongkan(SHEET, r1, kol, r2, kol)
-    for f in (0, 0.25, 0.5, 0.75, 1):
-        ty = y + h * (1 - f)
-        r = next((ra for (ra, ya), (_, yb_) in zip(pos, pos[1:]) if ya <= ty < yb_), pos[-2][0] if f == 0 else r1)
-        k.tulis(SHEET, r, kol, f"{int(f * 100)}%")
-        k.gaya_teks(SHEET, r, kol, rata="kanan", ukuran=8, tebal=True, warna_hex=SKALA_WARNA[3])
+    if y is None:
+        y = k.posisi_baris(SHEET, r1)
+        h = k.posisi_baris(SHEET, r2 + 1) - y
+    k.sisip_kolom(SHEET, kol + 1, 1)
+    kol2, kb = kol + 1, kol_cek + 1 + 6
+    k.lebar_kolom(SHEET, kol, 6)
+    k.lebar_kolom(SHEET, kol2, 6)
+    a, z = L(KOL_MINGGU), L(kol_akhir)
+    rs, rk_ren, rk_real = b_judul + 2, b_jumlah2 + 2, b_jumlah2 + 4
+    ren_f = (f"=IF(TODAY()<${a}${rs},0,INDEX(${a}${rk_ren}:${z}${rk_ren},"
+             f"MATCH(TODAY(),${a}${rs}:${z}${rs},1)))")
+    rng = f"${a}${rk_real}:${z}${rk_real}"
+    real_f = (f"=IF(COUNT({rng})=0,0,MAX({rng}))" if ada_realisasi else
+              f"=IFERROR(IF(COUNT(INDIRECT(\"'Real Pel'!{rng}\"))=0,0,MAX(INDIRECT(\"'Real Pel'!{rng}\"))),0)")
+    k.tulis(SHEET, b_judul, kb, "indikator")
+    k.tulis(SHEET, b_judul + 1, kb, ren_f)
+    k.tulis(SHEET, b_judul + 2, kb, real_f)
+    REN, REAL = f"${L(kb)}${b_judul + 1}", f"${L(kb)}${b_judul + 2}"
+    # judul batang di kepala kolom; angka % sejajar baris rekap (rencana kumulatif / realisasi kumulatif / deviasi)
+    for r_, c, teks, warna in ((b_judul, kol, "REN", SKALA_WARNA[3]), (b_judul, kol2, "REAL", REAL_WARNA[3]),
+                               (rk_ren, kol, f'=TEXT({REN},"0.0")&"%"', SKALA_WARNA[3]),
+                               (rk_ren, kol2, "s/d mg ini", SKALA_WARNA[3]),
+                               (rk_real, kol2, f'=TEXT({REAL},"0.0")&"%"', REAL_WARNA[3]),
+                               (rk_real, kol, "terakhir", REAL_WARNA[3]),
+                               (b_jumlah2 + 5, kol, "DEV", "1F3864"),
+                               (b_jumlah2 + 5, kol2, f'=TEXT({REAL}-{REN},"+0.0;-0.0;0.0")&"%"', "1F3864")):
+        k.tulis(SHEET, r_, c, teks)
+        k.gaya_teks(SHEET, r_, c, rata="tengah", ukuran=8, tebal=not teks[:1].isalpha() or teks.isupper(),
+                    warna_hex=warna, datar=True)
+    k.kosongkan(SHEET, r1, kol, r2, kol2)
+    for r in range(r1, r2 + 1):
+        y0, y1 = k.posisi_baris(SHEET, r), k.posisi_baris(SHEET, r + 1)
+        yc = (y0 + y1) / 2
+        if not (y <= yc <= y + h):
+            continue
+        f = (y + h - yc) / h  # 0 di bawah .. 1 di atas
+        thr, lebar, band = f * 100, 1 + int(f * 3.999), min(3, int(f * 4))
+        for c, nilai, warna in ((kol, REN, SKALA_WARNA), (kol2, REAL, REAL_WARNA)):
+            k.tulis(SHEET, r, c, f'=IF({nilai}>={thr:.2f},REPT("{BALOK}",{lebar}),"")')
+            k.gaya_teks(SHEET, r, c, rata="tengah", ukuran=11, warna_hex=warna[band], datar=True)
+    return 1
 
 
 def _tanda_tangan(k, r_dari, kol_akhir_cetak):
@@ -122,7 +185,19 @@ def _pola_ts(P):
 def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None, logo_konsultan=None,
          kop_kontraktor=None, simpan_db=False, link=False):
     """link=True (disimpan ke file yang sama dengan sheet sumber MC-0): no, uraian, satuan, volume, harga satuan
-    = rumus link ke sheet sumber; nilai = volume x harga, bobot = nilai / total, rencana minggu = bobot x porsi."""
+    = rumus link ke sheet sumber; nilai = volume x harga, bobot = nilai / total, rencana minggu = bobot x porsi.
+    jdw['tpl'] = sheet template yang dipakai ('TS' / 'Real Pel'); jdw['cermin'] = sheet TS yang dicerminkan (Realisasi
+    Pelaksanaan: baris & rencana = link ke TS); jdw['realisasi'] = letak realisasi kumulatif di sheet Mingguan."""
+    global SHEET
+    asal = SHEET
+    SHEET = jdw.get("tpl") or asal
+    try:
+        return _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kontraktor, link)
+    finally:
+        SHEET = asal
+
+
+def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kontraktor, link):
     import kantor
     minggu = [(int(n), jd.ke_tanggal(a), jd.ke_tanggal(b)) for n, a, b in jdw["minggu"]]
     N = len(minggu)
@@ -195,11 +270,22 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         # 5. baris item
         src = jdw.get("sumber") or {}
         kol = src.get("kol") or {}
-        if link and not (src.get("sheet") and all(x in kol for x in ("no", "uraian", "vol", "harga")) and
-                         all(b.get("r") for b in baris if b["jenis"] != "kosong")):
+        cermin = jdw.get("cermin")  # Realisasi Pelaksanaan: baris & rencana = link ke sheet TS ini
+        kol_ts = jdw.get("kol_mg") or []
+        if cermin:
+            src = {"sheet": cermin}
+            if link and not (all(b.get("r") for b in baris if b["jenis"] != "kosong") and len(kol_ts) >= N):
+                link = False
+                log("  * letak baris TS tidak lengkap: ditulis sebagai nilai (bukan link)")
+            elif link:
+                if cermin not in k.sheets():
+                    k.tambah_sheet(cermin)
+                log(f"  link ke sheet '{cermin}': baris pekerjaan, bobot & rencana tiap minggu")
+        elif link and not (src.get("sheet") and all(x in kol for x in ("no", "uraian", "vol", "harga")) and
+                           all(b.get("r") for b in baris if b["jenis"] != "kosong")):
             link = False
             log("  * sumber MC-0 tidak lengkap: baris TS ditulis sebagai nilai (bukan link)")
-        if link:
+        if link and not cermin:
             if src["sheet"] not in k.sheets():  # mis. sheet CCO: tempat rujukan di file sementara
                 k.tambah_sheet(src["sheet"])
             log(f"  link ke sheet '{src['sheet']}': no, uraian, satuan, volume, harga satuan")
@@ -210,7 +296,14 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
             isi = [None] * 9  # B..J
             if j == "kosong":  # pemisah antar pekerjaan
                 pass
-            elif link:
+            elif cermin and link:  # Realisasi Pelaksanaan: baris = link ke baris TS yang sama
+                C_ = lambda c: ll.link(ll.sel(cermin, c, b["r"]))  # noqa: E731
+                isi[0], isi[1] = C_("B"), C_("C")
+                if j == "subitem":
+                    isi[2] = C_("D")
+                if j in ("item", "subitem"):
+                    isi[5], isi[6], isi[7], isi[8] = C_("G"), C_("H"), C_("I"), C_("J")
+            elif link and not cermin:
                 S_ = lambda c: ll.sel(src["sheet"], c, b["r"])  # noqa: E731
                 isi[0], isi[1] = ll.link(S_(kol["no"])), ll.link(S_(kol["uraian"]))
                 if j == "subitem":  # kolom D hanya untuk subitem; selain itu kosong supaya uraian di C meluber
@@ -234,7 +327,14 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
                     isi[8] = b.get("bobot")
             k.tulis_baris(SHEET, r, 2, isi)
             mg = [None] * N
-            if j in ("item", "subitem") and b.get("bobot") and b.get("mulai"):
+            if cermin and j in ("item", "subitem"):  # rencana tiap minggu = link / nilai dari TS
+                if link:
+                    # sel minggu kosong = "" (bukan spasi: sel bergaris bawah akan menampakkan garis)
+                    mg = [(lambda ref: f'=IF(N({ref})=0,"",{ref})')(ll.sel(cermin, kol_ts[w], b["r"]))
+                          for w in range(N)]
+                else:
+                    mg = [(v or None) for v in (b.get("mg") or [])[:N]] + [None] * max(0, N - len(b.get("mg") or []))
+            elif j in ("item", "subitem") and b.get("bobot") and b.get("mulai"):
                 bagian = sorted(jd.bagi(b["bobot"], b["mulai"], b.get("durasi") or 1, N).items())
                 for x, (w, v) in enumerate(bagian):
                     if not link:
@@ -263,7 +363,6 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         for nm in grafik:
             x0 = k.bentuk(SHEET, nm)[0]
             k.atur_lebar_bentuk(SHEET, nm, akhir_mg + sisa[nm] - x0)
-        _skala_persen(k, kol_skala, [nm for nm in bentuk_asli if nm not in grafik], b_awal, i_akhir2 + 2)
         tahap(f"{len(baris)} baris item")
         # 6. pita minggu, teks SPK, jumlah, rencana & kumulatif
         k.tulis_baris(SHEET, b_judul + 1, KOL_MINGGU, [n for n, _, _ in minggu])
@@ -293,7 +392,13 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         tetap = set(range(b_jumlah2, b_jumlah2 + 6)) | set(range(i_awal, i_akhir2 + 1))  # item, jumlah, rencana
         n_beku = sp.bekukan(k, SHEET, 1, 1, b_jumlah2 + 30, kol_akhir + 6, lewati=tetap)
         tahap(f"{n_beku} rujukan dibekukan")
-        _tanda_tangan(k, b_jumlah2, kol_akhir + 4)
+        if jdw.get("realisasi"):
+            _isi_realisasi(k, jdw["realisasi"], link, b_jumlah2, kol_akhir, minggu, grafik)
+            tahap("realisasi per minggu, kumulatif & deviasi (dari Laporan Mingguan)")
+        tambah_kol = _indikator(k, [nm for nm in bentuk_asli if nm not in grafik], kol_skala, kol_cek, i_awal,
+                                i_akhir2 + 1, b_awal, b_judul, b_jumlah2, kol_akhir, bool(jdw.get("realisasi")))
+        tahap("indikator rencana / realisasi / deviasi (dinamis)")
+        _tanda_tangan(k, b_jumlah2, kol_akhir + 4 + tambah_kol)
         tahap("tanda tangan: PPK, PPTK, konsultan pengawas, kontraktor")
         # 8. hanya TS
         # 8. sampul Time Schedule (sheet COVER), lalu hanya COVER + TS
@@ -301,12 +406,13 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         nama = jdw.get("nama_sheet") or SHEET
         if jdw.get("judul"):
             k.tulis(SHEET, b_judul - 12, 2, jdw["judul"])
-        sampul.bangun(k, [{"jenis": "ts", "no": jdw.get("penanda") or "",
+        sampul.bangun(k, [{"jenis": jdw.get("jenis_sampul") or "ts", "no": jdw.get("penanda") or "",
                            "judul": jdw.get("judul_sampul")}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
         if nama != SHEET:
             k.ganti_nama_sheet(SHEET, nama)
         for s in k.sheets():
-            if s not in (nama, sampul.SHEET, src.get("sheet") if link else None) and s != "Database":  # rujukan link
+            simpan_juga = {src.get("sheet"), (jdw.get("realisasi") or {}).get("sheet")} if link else set()
+            if s not in (nama, sampul.SHEET) and s not in simpan_juga and s != "Database":  # rujukan link
                 k.hapus_sheet(s)
         k.simpan(path_out)
         tahap("disimpan")

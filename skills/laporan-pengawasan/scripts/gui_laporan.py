@@ -1497,9 +1497,10 @@ class JendelaLengkap(ui.Jendela):
                ("bulanan", "Laporan Bulanan", "rekap tiap 4 minggu + sampul tiap bulan"),
                ("harian", "Laporan Harian", "volume minggu dibagi ke hari kerja (tanpa sampul)"),
                ("cco", "CCO / Addendum", "dari RAB addendum; lalu TS Add & Mingguan Add otomatis"),
+               ("realpel", "Realisasi Pelaksanaan", "kurva S rencana vs realisasi dari Laporan Mingguan"),
                ("mc100", "MC-100", "realisasi s/d minggu terakhir"))
     BUTUH = {"kurva": ("mc0",), "mingguan": ("kurva",), "bulanan": ("mingguan",), "harian": ("mingguan",),
-             "cco": ("mc0",), "mc100": ("mingguan",)}
+             "cco": ("mc0",), "mc100": ("mingguan",), "realpel": ("mingguan",)}
 
     def _tab3_semua(self, t3, c, folder_awal):
         cs = self.app.cfg.get("laporan_lengkap", {})
@@ -1851,9 +1852,11 @@ class JendelaMasukan(ui.Jendela):
             "bulanan": ("Buat Laporan Bulanan", "File yang berisi sheet Mingguan (rekap tiap 4 minggu: bulan I = "
                         "minggu 1-4, II = 5-8, ... sampai selesai)", [("MINGGUAN",)]),
             "mc100": ("Buat MC-100", "File yang berisi sheet MC-0 (MC O) dan Mingguan (volume MC-100 = realisasi "
-                      "s/d minggu terakhir)", [("MC O", "MC-0", "MC 0", "MC0", "MC.O"), ("MINGGUAN",)])}
+                      "s/d minggu terakhir)", [("MC O", "MC-0", "MC 0", "MC0", "MC.O"), ("MINGGUAN",)]),
+            "realpel": ("Buat Realisasi Pelaksanaan", "File yang berisi sheet TS (Kurva S) dan Laporan Mingguan "
+                        "(realisasi kumulatif tiap minggu)", [("TS", "TIME SCHEDULE", "KURVA S"), ("MINGGUAN",)])}
     SKRIP = {"mingguan": ("mingguan.py", "LAPORAN MINGGUAN"), "bulanan": ("bulanan.py", "LAPORAN BULANAN"),
-             "mc100": ("mc100.py", "MC-100")}
+             "mc100": ("mc100.py", "MC-100"), "realpel": ("realisasi.py", "REALISASI PELAKSANAAN")}
 
     def __init__(self, app, jenis):
         super().__init__(app)
@@ -2367,9 +2370,12 @@ class App(ctk.CTk):
          "& selesai 100 % = MC-0) + sampul", True),
         ("cco", "CCO / Addendum", "MC-0 (+ RAB addendum)", "Sheet CCO: MC0 | CCO | tambah/kurang, dari RAB addendum "
          "dan/atau isian tabel; sesudahnya Kurva S dari sheet CCO = TS Add, Mingguan Add, Bulanan Add", True),
+        ("realpel", "Realisasi Pelaksanaan", "Kurva S + Laporan Mingguan", "Kurva S rencana vs realisasi (link ke TS & "
+         "Mingguan), realisasi per minggu / kumulatif / deviasi, indikator dinamis + sampul", True),
     )
 
-    IKON_FISIK = {"mc0": "Σ", "kurva": "∿", "mingguan": "▥", "bulanan": "▤", "harian": "☰", "mc100": "✓", "cco": "⇄"}
+    IKON_FISIK = {"mc0": "Σ", "kurva": "∿", "mingguan": "▥", "bulanan": "▤", "harian": "☰", "mc100": "✓", "cco": "⇄",
+                  "realpel": "↗"}
 
     def _hal_fisik(self, f):
         # variabel lama tetap ada (konfigurasi tersimpan), tidak ditampilkan
@@ -2439,12 +2445,13 @@ class App(ctk.CTk):
         alur.pack(fill="x", padx=24, pady=(18, 0))
         for i, (key, t) in enumerate((("mc0", "MC-0"), ("kurva", "Kurva S"), ("mingguan", "Mingguan"),
                                       ("bulanan", "Bulanan"), ("harian", "Harian"), ("cco", "CCO"),
-                                      ("mc100", "MC-100"))):
+                                      ("realpel", "Realisasi"), ("mc100", "MC-100"))):
             if i:
                 ctk.CTkLabel(alur, text="→", font=ui.huruf(13), text_color=ui.REDUP).pack(side="left", padx=5)
             ctk.CTkLabel(alur, text=f" {self.IKON_FISIK.get(key, '')}  {t} ", height=28, corner_radius=14,
                          font=ui.huruf(12, True), fg_color=ui.AKSEN_LEMBUT, text_color=ui.AKSEN).pack(side="left")
-        poin = ("Checklist laporan: MC-0 (wajib) · Kurva S · Mingguan · Bulanan · Harian · CCO / Addendum · MC-100 — "
+        poin = ("Checklist laporan: MC-0 (wajib) · Kurva S · Mingguan · Bulanan · Harian · CCO / Addendum · "
+                "Realisasi Pelaksanaan · MC-100 — "
                 "laporan yang dibutuhkan ikut tercentang otomatis",
                 "Semua sheet di satu file dan saling link (RAB → MC-0 → TS → Mingguan → Bulanan; data kontrak dari "
                 "Database) — ubah sekali, semua ikut",
@@ -2470,7 +2477,7 @@ class App(ctk.CTk):
             JendelaKurvaS(self)
         elif jenis == "cco":
             JendelaCCO(self)
-        elif jenis in ("harian", "mingguan", "bulanan", "mc100"):
+        elif jenis in ("harian", "mingguan", "bulanan", "mc100", "realpel"):
             JendelaMasukan(self, jenis)
 
     def _pilih_file_fisik(self):
