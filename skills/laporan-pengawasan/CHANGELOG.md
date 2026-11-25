@@ -32,7 +32,7 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Data kontrak kosong **tetap kosong**: jabatan OPD (tidak lagi "Kepala Dinas Koperasi…" dari template), NIP
   (tidak lagi "0"), pagu (tidak lagi 100.000.000 contoh) & sisa pagu, tanggal SPMK (tidak lagi disamakan SPK).
 - Tanggal yang ditulis lewat Excel tidak lagi bergeser (17/11 tertulis 16/11 16:00 karena zona waktu WITA), termasuk tanggal minggu di Kurva S.
-- Excel: error "We can't do that to a merged cell" saat mengosongkan isian cover (sel gabungan) diperbaiki.
+- Excel: error "We can't do that to a merged cell" saat mengosongkan isian cover (sel gabungan) diperbaiki: sel gabungan dikosongkan lewat sel kiri-atasnya (bukan ClearContents), sel yang sudah kosong tidak disentuh.
 
 ### Perbaikan Buat MC-0
 - Error `No module named 'win32timezone'` saat menulis tanggal ke Excel (exe): modul ikut dibundel & dicek `--cek`.

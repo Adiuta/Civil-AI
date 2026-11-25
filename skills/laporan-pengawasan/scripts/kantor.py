@@ -216,8 +216,7 @@ class KantorExcel:
     def tulis(self, sh, r, c, v):
         cell = self._sh(sh).Cells(r, c)
         if v is None:
-            # sel gabungan (merge): Excel menolak ClearContents pada satu sel di dalamnya
-            (cell.MergeArea if cell.MergeCells else cell).ClearContents()
+            _kosongkan_sel(cell)
         elif isinstance(v, str) and v.startswith("="):
             cell.Formula = v
         elif isinstance(v, (dt.datetime, dt.date)):
@@ -265,13 +264,10 @@ class KantorExcel:
         rng = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2))
         try:
             rng.ClearContents()
-        except Exception:  # blok memotong sel gabungan: kosongkan per sel (area gabungan utuh, sekali saja)
+        except Exception:  # blok memotong sel gabungan: kosongkan per sel
             for cell in rng.Cells:
-                if cell.MergeCells:
-                    if cell.Address == cell.MergeArea.Cells(1, 1).Address:
-                        cell.MergeArea.ClearContents()
-                elif cell.Formula not in ("", None):
-                    cell.ClearContents()
+                if cell.Formula not in ("", None):
+                    _kosongkan_sel(cell)
 
     def rumus(self, sh, r, c):
         return self._sh(sh).Cells(r, c).Formula
@@ -994,6 +990,34 @@ class KantorLibre:
             except Exception:
                 pass
         shutil.rmtree(getattr(self, "_profil", ""), ignore_errors=True)
+
+
+def _kosongkan_sel(cell):
+    """Kosongkan isi sel Excel. Sel gabungan (merge): ClearContents bisa ditolak ("We can't do that to a merged
+    cell"), jadi isi sel kiri-atas area gabungan diset kosong."""
+    try:
+        if (cell.MergeArea.Cells(1, 1) if cell.MergeCells else cell).Formula in ("", None):
+            return  # sudah kosong: tidak perlu menyentuh Excel
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if not cell.MergeCells:
+            cell.ClearContents()
+            return
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        sel = cell.MergeArea.Cells(1, 1)
+    except Exception:  # noqa: BLE001
+        sel = cell
+    for cara in (lambda: setattr(sel, "Formula", ""), lambda: setattr(sel, "Value", None),
+                 lambda: cell.MergeArea.ClearContents()):
+        try:
+            cara()
+            return
+        except Exception:  # noqa: BLE001
+            continue
+    raise GagalKantor(f"Sel {cell.Address} tidak bisa dikosongkan")
 
 
 def _serial(d):
