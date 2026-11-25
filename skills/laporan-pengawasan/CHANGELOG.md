@@ -21,6 +21,9 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Form Buat MC-0 / Laporan Lengkap
+- Isian **File data kontrak (opsional)** dipindah dari tab 1 ke tab **2. Data kontrak** (di atas isian yang diisinya).
+
 ### COVER tanpa halaman kosong
 - Sampul ditumpuk rapat **43 baris** (sesuai template, tanpa baris sela ke-44 yang membuat 1 halaman kosong di antara
   sampul). File lama (jarak 44) dikenali per kolom sehingga sampul tambahan tetap sejajar.

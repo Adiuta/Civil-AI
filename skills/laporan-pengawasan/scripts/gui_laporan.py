@@ -1373,16 +1373,13 @@ class JendelaLengkap(ui.Jendela):
         ff.pack(fill="x", pady=(8, 4))
         baris = (("File RAB", self.v_rab, "RAB kontraktor (boleh berisi sheet REKAP ANALISA & analisa)", True),
                  ("File analisa (opsional)", self.v_ana, "bila RAB tanpa sheet analisa: workbook AHSP Cipta Karya "
-                  "lain; kosong = AHSP SE 30/2025 bawaan", True),
-                 ("File data kontrak (opsional)", self.v_dk, "Excel berisi data kontrak (sheet Database laporan fisik "
-                  "atau daftar label : isi) — mengisi tab 2. Data kontrak", True))
+                  "lain; kosong = AHSP SE 30/2025 bawaan", True))
         for i, (lb, var, ket, aktif) in enumerate(baris):
             ttk.Label(ff, text=lb, width=22).grid(row=i * 2, column=0, sticky="w")
             ttk.Entry(ff, textvariable=var, state="normal" if aktif else "disabled").grid(row=i * 2, column=1,
                                                                                          sticky="ew", padx=6)
-            aksi = (lambda: self._pilih_kontrak()) if var is self.v_dk else (lambda v=var: self._pilih(v))
             ttk.Button(ff, text="Pilih…", state="normal" if aktif else "disabled",
-                       command=aksi).grid(row=i * 2, column=2)
+                       command=lambda v=var: self._pilih(v)).grid(row=i * 2, column=2)
             ttk.Label(ff, text=ket, style="Kecil.TLabel").grid(row=i * 2 + 1, column=1, sticky="w", padx=6)
         ttk.Checkbutton(ff, text="Ada addendum (minta RAB addendum / CCO) — tahap 3", variable=self.v_add,
                         state="disabled").grid(row=6, column=1, sticky="w", padx=6, pady=(4, 0))
@@ -1409,6 +1406,15 @@ class JendelaLengkap(ui.Jendela):
         # ---------- tab 2
         self.v = {}
         simpan = c.get("data", {})
+        fdk = ttk.Frame(t2)
+        fdk.pack(fill="x", pady=(0, 8))
+        ttk.Label(fdk, text="File data kontrak (opsional)").grid(row=0, column=0, sticky="w")
+        ttk.Entry(fdk, textvariable=self.v_dk).grid(row=0, column=1, sticky="ew", padx=6)
+        ttk.Button(fdk, text="Pilih…", command=self._pilih_kontrak).grid(row=0, column=2)
+        ttk.Label(fdk, text="Excel berisi data kontrak (sheet Database laporan fisik atau daftar label : isi) — "
+                            "isian di bawah terisi otomatis; tetap bisa diketik / dikoreksi.",
+                  style="Kecil.TLabel").grid(row=1, column=1, sticky="w", padx=6)
+        fdk.columnconfigure(1, weight=1)
         kanvas = ctk.CTkScrollableFrame(t2, fg_color="transparent", corner_radius=0)
         kanvas.pack(fill="both", expand=True)
         for j, (judul, isian) in enumerate(self.FORM):
