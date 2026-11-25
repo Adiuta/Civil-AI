@@ -181,6 +181,9 @@ class KantorExcel:
     def ganti_nama_sheet(self, lama, baru):
         self._sh(lama).Name = baru
 
+    def pindah_sheet(self, nama, sebelum):
+        self._sh(nama).Move(Before=self._sh(sebelum))
+
     def _salin_ke(self, src, sebelum=None):
         """Salin sheet `src` (dari workbook mana pun) ke workbook ini, sebelum sheet `sebelum` atau di akhir.
         Hanya Copy(Before=...) yang dipakai: lewat otomasi, Copy(After=...) bisa diabaikan Excel sehingga sheet
@@ -221,6 +224,9 @@ class KantorExcel:
             s_.Left = x
         if y is not None:
             s_.Top = y
+
+    def atur_tinggi_bentuk(self, sh, nama, tinggi):
+        self._sh(sh).Shapes.Item(nama).Height = max(1, tinggi)
 
     def tampilkan_kolom(self, sh, c1, c2, lebar_dari=None):
         """Munculkan kolom c1..c2; lebar disamakan dengan kolom `lebar_dari` bila diisi."""
@@ -780,6 +786,9 @@ class KantorLibre:
     def ganti_nama_sheet(self, lama, baru):
         self._sh(lama).Name = baru
 
+    def pindah_sheet(self, nama, sebelum):
+        self.doc.Sheets.moveByName(nama, self.sheets().index(sebelum))
+
     def salin_sheet(self, sumber, baru, sesudah=None):
         """Duplikat sheet (isi, format, gambar, pengaturan halaman) dengan nama baru."""
         idx = self.sheets().index(sesudah or sumber) + 1
@@ -801,6 +810,14 @@ class KantorLibre:
                 p.Y = int(y)
             s_.Position = p
         self._tanpa_kunci(pindah)
+
+    def atur_tinggi_bentuk(self, sh, nama, tinggi):
+        def atur():
+            s_ = self._bentuk(sh, nama)
+            z = s_.Size
+            z.Height = max(10, int(tinggi))
+            s_.Size = z
+        self._tanpa_kunci(atur)
 
     def tampilkan_kolom(self, sh, c1, c2, lebar_dari=None):
         cols = self._sh(sh).Columns
@@ -1303,9 +1320,14 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         perbarui = {s: b for s, b in (blok or {}).items() if s in salin and s in k.sheets()}
         for s in perbarui:
             k.ganti_nama_sheet(s, f"_LAMA_{s}"[:31])
+        diganti = {}  # sheet lama yang dibuat ulang: diganti nama dulu supaya rujukan sheet lain tidak jadi #REF!
         for s in salin:
             if s in k.sheets() and s != "COVER":
-                k.hapus_sheet(s)
+                if len(GANTI + s) <= 31 and GANTI + s not in k.sheets():
+                    k.ganti_nama_sheet(s, GANTI + s)
+                    diganti[s] = GANTI + s
+                else:
+                    k.hapus_sheet(s)
         cover_lama = None
         if "COVER" in salin and "COVER" in k.sheets():
             # sampul ditumpuk: COVER lama dipertahankan, sampul baru ditambahkan di bawahnya
@@ -1330,6 +1352,16 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         for s in salin:
             if s != "COVER" or not cover_lama:
                 log(f"  + sheet '{s}' ditambahkan")
+        if diganti:  # rujukan sheet lain (mis. Mingguan -> TS) dialihkan ke sheet baru, lalu sheet lama dihapus
+            n = _alihkan_rujukan(k, diganti, [x for x in k.sheets() if x not in diganti.values() and x not in baru])
+            for asli, lama in diganti.items():
+                try:
+                    k.pindah_sheet(asli, lama)  # sheet baru menempati posisi sheet lama
+                except Exception:  # noqa: BLE001
+                    pass
+                k.hapus_sheet(lama)
+            if n:
+                log(f"  {n} rumus di sheet lain diarahkan ke sheet baru ({', '.join(diganti)})")
         if cover_lama:
             _tumpuk_cover(k, cover_lama, "COVER", log)
         for s, b in perbarui.items():
@@ -1347,6 +1379,31 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         k.simpan(tujuan)
         log(f"  sheet sesudah digabung: {k.sheets()}")
     return tujuan
+
+
+GANTI = "_GANTI_"
+
+
+def _alihkan_rujukan(k, diganti, sheets):
+    """Rumus di `sheets` yang merujuk sheet lama (bernama GANTI + nama) diarahkan ke sheet baru bernama sama
+    (Excel: '_GANTI_TS'! / _GANTI_TS!; LibreOffice: $_GANTI_TS. / $'_GANTI_TS'.). Kembalikan jumlah rumus."""
+    n = 0
+    for sh in sheets:
+        r2, c2 = k.baris_terakhir(sh), k.kolom_terakhir(sh)
+        if r2 < 1 or c2 < 1:
+            continue
+        for ri, baris in enumerate(k.baca_rumus_blok(sh, 1, 1, r2, c2), 1):
+            for ci, f in enumerate(baris, 1):
+                if not (isinstance(f, str) and f.startswith("=") and GANTI in f):
+                    continue
+                f2 = f
+                for asli, lama in diganti.items():
+                    for akhir in ("'", "!", "."):
+                        f2 = f2.replace(lama + akhir, asli + akhir)
+                if f2 != f:
+                    k.tulis_rumus_asli(sh, ri, ci, f2)
+                    n += 1
+    return n
 
 
 def _lepas_nama(file_sumber, sheets, mesin=None, log=print):

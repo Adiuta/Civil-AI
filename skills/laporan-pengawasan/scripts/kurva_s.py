@@ -37,8 +37,6 @@ def tgl_id(d):
     return f"{d.day} {BULAN[d.month]} {d.year}"
 
 
-SKALA_WARNA = ("BDD7EE", "6FA8DC", "2E75B6", "1F3864")  # 0-25 %, 25-50 %, 50-75 %, 75-100 % (makin pekat)
-REAL_WARNA = ("C6EFCE", "8FD19E", "3BA55D", "1E7B3C")   # realisasi: hijau muda -> hijau tua
 BALOK = "\u2588"
 
 
@@ -80,70 +78,20 @@ def _isi_realisasi(k, real, link, b_jumlah2, kol_akhir, minggu, grafik):
             pass
 
 
-def _indikator(k, calon, kol, kol_cek, r1, r2, b_awal, b_judul, b_jumlah2, kol_akhir, ada_realisasi):
-    """Indikator persentase dinamis (rumus, tanpa gambar) di tempat batang skala hitam: 2 batang berdampingan
-    RENCANA s/d minggu berjalan (TODAY) & REALISASI terakhir, makin naik makin lebar & pekat (per 25 %), label %
-    dan DEVIASI. TS tanpa realisasi sendiri mengambil realisasi dari sheet 'Real Pel' (bila ada). -> kolom
-    yang disisipkan (1)."""
-    L = ll.openpyxl.utils.get_column_letter
-    y = h = None
+def _skala_hitam(k, kol, calon, r_atas, r_bawah):
+    """Batang hitam skala 0-100 % di kanan kurva S (seperti template/contoh pengguna): label 100 % di baris item
+    pertama, 0 % di baris kosong sesudah item terakhir, batang di antaranya (tinggi disesuaikan jumlah baris)."""
     for nm in calon:
-        x_, y_, w_, h_ = k.bentuk(SHEET, nm)
-        if h_ > 5 * w_:  # batang hitam template
-            y, h = y_, h_
-            k.hapus_bentuk(SHEET, nm)
+        x, y, w, h = k.bentuk(SHEET, nm)
+        if h > 5 * w:  # batang tegak sempit (template: 'Rectangle ...')
+            y0, y1 = k.posisi_baris(SHEET, r_atas + 1), k.posisi_baris(SHEET, r_bawah)
+            k.pindah_bentuk(SHEET, nm, y=y0)
+            k.atur_tinggi_bentuk(SHEET, nm, y1 - y0)
             break
-    if y is None:
-        y = k.posisi_baris(SHEET, r1)
-        h = k.posisi_baris(SHEET, r2 + 1) - y
-    k.sisip_kolom(SHEET, kol + 1, 1)
-    kol2, kb = kol + 1, kol_cek + 1 + 6
-    k.lebar_kolom(SHEET, kol, 6)
-    k.lebar_kolom(SHEET, kol2, 6)
-    a, z = L(KOL_MINGGU), L(kol_akhir)
-    rs, rk_ren, rk_real = b_judul + 2, b_jumlah2 + 2, b_jumlah2 + 4
-    ren_f = (f"=IF(TODAY()<${a}${rs},0,INDEX(${a}${rk_ren}:${z}${rk_ren},"
-             f"MATCH(TODAY(),${a}${rs}:${z}${rs},1)))")
-    rng = f"${a}${rk_real}:${z}${rk_real}"
-    real_f = (f"=IF(COUNT({rng})=0,0,MAX({rng}))" if ada_realisasi else
-              f"=IFERROR(IF(COUNT(INDIRECT(\"'Real Pel'!{rng}\"))=0,0,MAX(INDIRECT(\"'Real Pel'!{rng}\"))),0)")
-    # deviasi = realisasi terakhir - rencana kumulatif pada MINGGU YANG SAMA (bukan minggu berjalan)
-    rng_ren = f"${a}${rk_ren}:${z}${rk_ren}"
-    if ada_realisasi:
-        dev_f = f"=IF(COUNT({rng})=0,0,LOOKUP(2,1/ISNUMBER({rng}),{rng})-LOOKUP(2,1/ISNUMBER({rng}),{rng_ren}))"
-    else:
-        rp, rr = f"INDIRECT(\"'Real Pel'!{rng}\")", f"INDIRECT(\"'Real Pel'!{rng_ren}\")"
-        dev_f = f"=IFERROR(IF(COUNT({rp})=0,0,LOOKUP(2,1/ISNUMBER({rp}),{rp})-LOOKUP(2,1/ISNUMBER({rp}),{rr})),0)"
-    k.tulis(SHEET, b_judul, kb, "indikator")
-    k.tulis(SHEET, b_judul + 1, kb, ren_f)
-    k.tulis(SHEET, b_judul + 2, kb, real_f)
-    k.tulis(SHEET, b_judul + 3, kb, dev_f)
-    REN, REAL = f"${L(kb)}${b_judul + 1}", f"${L(kb)}${b_judul + 2}"
-    DEV = f"${L(kb)}${b_judul + 3}"
-    # judul batang di kepala kolom; angka % sejajar baris rekap (rencana kumulatif / realisasi kumulatif / deviasi)
-    for r_, c, teks, warna in ((b_judul, kol, "REN", SKALA_WARNA[3]), (b_judul, kol2, "REAL", REAL_WARNA[3]),
-                               (rk_ren, kol, f'=TEXT({REN},"0.0")&"%"', SKALA_WARNA[3]),
-                               (rk_ren, kol2, "s/d mg ini", SKALA_WARNA[3]),
-                               (rk_real, kol2, f'=TEXT({REAL},"0.0")&"%"', REAL_WARNA[3]),
-                               (rk_real, kol, "terakhir", REAL_WARNA[3]),
-                               (b_jumlah2 + 5, kol, "DEV", "1F3864"),
-                               (b_jumlah2 + 5, kol2, f'=TEXT({DEV},"+0.0;-0.0;0.0")&"%"', "1F3864")):
-        k.tulis(SHEET, r_, c, teks)
-        k.gaya_teks(SHEET, r_, c, rata="tengah", ukuran=8, tebal=not teks[:1].isalpha() or teks.isupper(),
-                    warna_hex=warna, datar=True)
-    k.kosongkan(SHEET, r1, kol, r2, kol2)
-    for r in range(r1, r2 + 1):
-        y0, y1 = k.posisi_baris(SHEET, r), k.posisi_baris(SHEET, r + 1)
-        yc = (y0 + y1) / 2
-        if not (y <= yc <= y + h):
-            continue
-        f = (y + h - yc) / h  # 0 di bawah .. 1 di atas
-        thr, lebar, band = f * 100, 1 + int(f * 3.999), min(3, int(f * 4))
-        for c, nilai, warna in ((kol, REN, SKALA_WARNA), (kol2, REAL, REAL_WARNA)):
-            k.tulis(SHEET, r, c, f'=IF({nilai}>={thr:.2f},REPT("{BALOK}",{lebar}),"")')
-            k.gaya_teks(SHEET, r, c, rata="tengah", ukuran=11, warna_hex=warna[band], datar=True)
-    return 1
-
+    k.kosongkan(SHEET, r_atas, kol, r_bawah, kol)
+    for r, teks in ((r_atas, "100%"), (r_bawah, "0%")):
+        k.tulis(SHEET, r, kol, teks)
+        k.gaya_teks(SHEET, r, kol, rata="tengah", ukuran=8, tebal=True, datar=True)
 
 def _tanda_tangan(k, r_dari, kol_akhir_cetak):
     """Blok tanda tangan TS: 4 pihak (PPK, PPTK, konsultan pengawas, kontraktor) tersebar selebar area cetak.
@@ -404,10 +352,9 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
         if jdw.get("realisasi"):
             _isi_realisasi(k, jdw["realisasi"], link, b_jumlah2, kol_akhir, minggu, grafik)
             tahap("realisasi per minggu, kumulatif & deviasi (dari Laporan Mingguan)")
-        tambah_kol = _indikator(k, [nm for nm in bentuk_asli if nm not in grafik], kol_skala, kol_cek, i_awal,
-                                i_akhir2 + 1, b_awal, b_judul, b_jumlah2, kol_akhir, bool(jdw.get("realisasi")))
-        tahap("indikator rencana / realisasi / deviasi (dinamis)")
-        _tanda_tangan(k, b_jumlah2, kol_akhir + 4 + tambah_kol)
+        _skala_hitam(k, kol_skala, [nm for nm in bentuk_asli if nm not in grafik], i_awal, i_akhir2 + 1)
+        tahap("batang skala 0-100 %")
+        _tanda_tangan(k, b_jumlah2, kol_akhir + 4)
         tahap("tanda tangan: PPK, PPTK, konsultan pengawas, kontraktor")
         # 8. hanya TS
         # 8. sampul Time Schedule (sheet COVER), lalu hanya COVER + TS

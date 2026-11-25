@@ -21,10 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
-### Perbaikan indikator TS / Real Pel
-- DEV di indikator sekarang = realisasi terakhir − rencana kumulatif pada **minggu yang sama** (sama dengan baris
-  DEVIASI). Sebelumnya dibandingkan dengan rencana minggu berjalan (hari ini), jadi bisa tampil +74% padahal
-  deviasi 0.
+### Real Pel & TS mengikuti contoh pengguna; link tidak putus saat sheet dibuat ulang
+- Bar kanan TS & Real Pel kembali **batang hitam skala 0–100 %** seperti contoh (label 100 % di baris item pertama,
+  0 % di bawah item terakhir, tinggi batang menyesuaikan jumlah baris). Indikator REN/REAL/DEV dihapus.
+- Tanda tangan tetap 4 (kontraktor penyedia = kontraktor pelaksana).
+- **Perbaikan penting:** membuat ulang sheet yang dirujuk sheet lain (mis. TS dibuat ulang padahal Mingguan / Real
+  Pel / Bulanan me-link ke TS) dulu membuat rumus sheet lain jadi #REF!. Sekarang sheet lama diganti nama dulu,
+  rumus sheet lain diarahkan ke sheet baru, lalu sheet lama dihapus; posisi sheet tetap.
 
 ### Laporan Harian ikut aturan baru
 - Harian yang disimpan ke file laporan itu sendiri (*sama file* / Laporan Lengkap): kop (pekerjaan, lokasi, No/Tgl/
