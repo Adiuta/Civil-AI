@@ -107,10 +107,19 @@ def _indikator(k, calon, kol, kol_cek, r1, r2, b_awal, b_judul, b_jumlah2, kol_a
     rng = f"${a}${rk_real}:${z}${rk_real}"
     real_f = (f"=IF(COUNT({rng})=0,0,MAX({rng}))" if ada_realisasi else
               f"=IFERROR(IF(COUNT(INDIRECT(\"'Real Pel'!{rng}\"))=0,0,MAX(INDIRECT(\"'Real Pel'!{rng}\"))),0)")
+    # deviasi = realisasi terakhir - rencana kumulatif pada MINGGU YANG SAMA (bukan minggu berjalan)
+    rng_ren = f"${a}${rk_ren}:${z}${rk_ren}"
+    if ada_realisasi:
+        dev_f = f"=IF(COUNT({rng})=0,0,LOOKUP(2,1/ISNUMBER({rng}),{rng})-LOOKUP(2,1/ISNUMBER({rng}),{rng_ren}))"
+    else:
+        rp, rr = f"INDIRECT(\"'Real Pel'!{rng}\")", f"INDIRECT(\"'Real Pel'!{rng_ren}\")"
+        dev_f = f"=IFERROR(IF(COUNT({rp})=0,0,LOOKUP(2,1/ISNUMBER({rp}),{rp})-LOOKUP(2,1/ISNUMBER({rp}),{rr})),0)"
     k.tulis(SHEET, b_judul, kb, "indikator")
     k.tulis(SHEET, b_judul + 1, kb, ren_f)
     k.tulis(SHEET, b_judul + 2, kb, real_f)
+    k.tulis(SHEET, b_judul + 3, kb, dev_f)
     REN, REAL = f"${L(kb)}${b_judul + 1}", f"${L(kb)}${b_judul + 2}"
+    DEV = f"${L(kb)}${b_judul + 3}"
     # judul batang di kepala kolom; angka % sejajar baris rekap (rencana kumulatif / realisasi kumulatif / deviasi)
     for r_, c, teks, warna in ((b_judul, kol, "REN", SKALA_WARNA[3]), (b_judul, kol2, "REAL", REAL_WARNA[3]),
                                (rk_ren, kol, f'=TEXT({REN},"0.0")&"%"', SKALA_WARNA[3]),
@@ -118,7 +127,7 @@ def _indikator(k, calon, kol, kol_cek, r1, r2, b_awal, b_judul, b_jumlah2, kol_a
                                (rk_real, kol2, f'=TEXT({REAL},"0.0")&"%"', REAL_WARNA[3]),
                                (rk_real, kol, "terakhir", REAL_WARNA[3]),
                                (b_jumlah2 + 5, kol, "DEV", "1F3864"),
-                               (b_jumlah2 + 5, kol2, f'=TEXT({REAL}-{REN},"+0.0;-0.0;0.0")&"%"', "1F3864")):
+                               (b_jumlah2 + 5, kol2, f'=TEXT({DEV},"+0.0;-0.0;0.0")&"%"', "1F3864")):
         k.tulis(SHEET, r_, c, teks)
         k.gaya_teks(SHEET, r_, c, rata="tengah", ukuran=8, tebal=not teks[:1].isalpha() or teks.isupper(),
                     warna_hex=warna, datar=True)

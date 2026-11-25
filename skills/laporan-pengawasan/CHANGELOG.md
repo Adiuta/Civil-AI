@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Perbaikan indikator TS / Real Pel
+- DEV di indikator sekarang = realisasi terakhir − rencana kumulatif pada **minggu yang sama** (sama dengan baris
+  DEVIASI). Sebelumnya dibandingkan dengan rencana minggu berjalan (hari ini), jadi bisa tampil +74% padahal
+  deviasi 0.
+
 ### Laporan Harian ikut aturan baru
 - Harian yang disimpan ke file laporan itu sendiri (*sama file* / Laporan Lengkap): kop (pekerjaan, lokasi, No/Tgl/
   Nilai SPK, kontraktor, konsultan) & nama penanda tangan (Inspector, Petugas K3, Pelaksana) = **rumus link ke
