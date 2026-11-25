@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Bobot dari MC-0
+- Bobot TS = **bobot di sheet MC-0** (kolom bobot yang dibulatkan, template: V = ROUND(U,3), atau yang diisi manual
+  pengguna) — link bila disimpan ke file yang sama, nilai bila file baru. Mingguan mengacu bobot TS, Bulanan
+  mengacu Mingguan (rantai link MC-0 -> TS -> Mingguan -> Bulanan). Peringatan di log bila total bobot MC-0 bukan 100 %.
+
 ### Time Schedule: 4 tanda tangan
 - TS selalu punya 4 tanda tangan: **PPK, PPTK, konsultan pengawas, kontraktor** — tersebar rata selebar area cetak
   (dulu blok kontraktor ikut terhapus bersama kolom minggu yang tidak terpakai bila proyek < 14 minggu). Nama,

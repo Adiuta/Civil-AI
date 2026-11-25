@@ -112,10 +112,41 @@ def minggu_kalender(mulai, hari):
 
 
 # ----------------------------------------------------------------- baris jadwal dari MC-0 / RAB
+def bobot_mc0(path, sheet):
+    """Kolom bobot di sheet MC-0 (template: V = ROUND(U,3), boleh diisi manual): kolom di kanan tabel yang
+    totalnya (baris REAL COST) = 100; bila ada beberapa (U & V), yang paling kanan. -> (kolom, {baris: bobot})."""
+    import openpyxl
+    try:
+        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+        ws = wb[sheet]
+        rows = list(ws.iter_rows(min_row=1, max_row=min(ws.max_row or 2000, 2000), max_col=30, values_only=True))
+    except Exception:  # noqa: BLE001
+        return None, {}
+    r_rc = next((i for i, row in enumerate(rows) if len(row) > 5 and
+                 str(row[5] or "").strip().upper().startswith("REAL COST")), None)
+    if r_rc is None:
+        return None, {}
+    calon = [c for c in range(18, 30) if c < len(rows[r_rc]) and isinstance(rows[r_rc][c], (int, float))
+             and abs(rows[r_rc][c] - 100) < 0.5]
+    if not calon:
+        return None, {}
+    c = max(calon)
+    nilai = {}
+    for i in range(r_rc):
+        v = rows[i][c] if c < len(rows[i]) else None
+        if isinstance(v, (int, float)):
+            nilai[i + 1] = v
+    return c + 1, nilai
+
+
 def sumber_rab(rab):
     """Sheet & kolom sumber (hasil baca_rab) untuk rumus link: {'sheet', 'kol': {no, uraian, sat, vol, harga}}."""
     k = rab.get("kepala") or {}
-    return {"sheet": rab.get("sheet"), "kol": {x: k[x] for x in ("no", "uraian", "sat", "vol", "harga") if k.get(x)}}
+    hasil = {"sheet": rab.get("sheet"), "kol": {x: k[x] for x in ("no", "uraian", "sat", "vol", "harga") if k.get(x)}}
+    kol, _ = bobot_mc0(rab.get("path"), rab.get("sheet")) if rab.get("path") else (None, {})
+    if kol:
+        hasil["kol"]["bobot"] = kol
+    return hasil
 
 
 def baris_dari_rab(rab):
@@ -154,10 +185,16 @@ def baris_dari_rab(rab):
                 konteks = t if t else konteks
     total = sum(x["jumlah"] or 0 for x in hasil if x["jenis"] in ("item", "subitem"))
     items = [x for x in hasil if x["jenis"] in ("item", "subitem")]
+    # bobot dari MC-0 (kolom bobot yang dibulatkan / diisi manual pengguna) bila ada; selain itu dihitung
+    _, bobot_mc = bobot_mc0(rab.get("path"), rab.get("sheet")) if rab.get("path") else (None, {})
+    pakai_mc = bool(bobot_mc) and all(x.get("r") in bobot_mc or not x.get("jumlah") for x in items)
     for x in items:
-        x["bobot"] = round((x["jumlah"] or 0) / total * 100, 3) if total else 0.0
+        if pakai_mc:
+            x["bobot"] = round(bobot_mc.get(x.get("r"), 0) or 0, 6)
+        else:
+            x["bobot"] = round((x["jumlah"] or 0) / total * 100, 3) if total else 0.0
         x["tahap"] = x.get("tahap") or "struktur"
-    if items and total:  # sisa pembulatan ke item terbesar supaya total bobot tepat 100
+    if items and total and not pakai_mc:  # sisa pembulatan ke item terbesar supaya total bobot tepat 100
         besar = max(items, key=lambda x: x["bobot"])
         besar["bobot"] = round(besar["bobot"] + 100 - sum(x["bobot"] for x in items), 3)
     # grup persiapan (mis. "PEKERJAAN PERSIAPAN") bukan bangunan

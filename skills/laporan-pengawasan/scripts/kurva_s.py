@@ -95,6 +95,10 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
     baris = [b for b in jdw["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item", "subitem")]
     data = dict(ll.DATA_KOSONG, **{k: v for k, v in (jdw.get("data") or {}).items() if v not in (None, "")})
     pemeliharaan = jdw.get("pemeliharaan") or 180
+    tot_bobot = sum(b.get("bobot") or 0 for b in baris if b["jenis"] in ("item", "subitem"))
+    if abs(tot_bobot - 100) > 0.0005:
+        log(f"  * total bobot dari MC-0 = {tot_bobot:.3f} % (bukan 100 %): periksa kolom bobot (pembulatan / isian "
+            "manual) di sheet MC-0")
     P = ll.pola_template(template)
     pola = _pola_ts(P)
     wv = P["_wv"][SHEET]
@@ -176,7 +180,8 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
                     isi[5] = ll.link(S_(kol["vol"]))
                     isi[6] = ll.link(S_(kol["sat"])) if kol.get("sat") else b.get("sat") or None
                     isi[7] = ll.kali(f"G{r}", S_(kol["harga"]))                 # nilai = volume x harga satuan
-                    isi[8] = f'=IF(N(I{r})=0," ",I{r}/$I${b_jumlah2}*100)'      # bobot
+                    isi[8] = (ll.link(S_(kol["bobot"])) if kol.get("bobot") else      # bobot = bobot MC-0
+                              f'=IF(N(I{r})=0," ",I{r}/$I${b_jumlah2}*100)')
             else:
                 if j == "subitem":
                     isi[1], isi[2] = "-", b["uraian"]
