@@ -334,13 +334,18 @@ def ikut_ts_awal(baris, path, n_minggu, w_add):
     except SystemExit:
         return None
     lama = [b for b in ts["baris"] if b["jenis"] in ("item", "subitem") and b.get("bobot")]
-    item = [x for x in baris if x["jenis"] in ("item", "subitem") and x.get("bobot")]
+    lama_semua = [b for b in ts["baris"] if b["jenis"] in ("item", "subitem")]
+    semua = [x for x in baris if x["jenis"] in ("item", "subitem")]
+    for ib, il in cocokkan(semua, lama_semua):  # kolom KONTRAK: termasuk item yang dihapus di addendum (bobot 0)
+        semua[ib]["kontrak"] = {"sheet": ts["sheet"], "r": lama_semua[il]["r"], "vol": lama_semua[il].get("vol"),
+                                "bobot": lama_semua[il].get("bobot"), "kol": ts.get("kol") or {}}
+    item = [x for x in semua if x.get("bobot")]
     pas = cocokkan(item, lama)
     ikut = set()
     for ib, il in pas:
         porsi = {w + 1: v for w, v in enumerate(lama[il].get("mg") or []) if v and w < n_minggu}
+        x = item[ib]
         if porsi:
-            x = item[ib]
             x["porsi"] = {str(w): v for w, v in porsi.items()}
             x["mulai"], x["durasi"] = min(porsi), max(porsi) - min(porsi) + 1
             ikut.add(ib)
@@ -431,21 +436,40 @@ def baca_ts(path, sheet=None, add=False):
             if d.min and d.max and d.min <= c <= d.max:
                 return bool(d.hidden)
         return bool(ws.column_dimensions[get_column_letter(c)].hidden)
-    k_mg = [c for c in range(12, ws.max_column + 1) if isinstance(ws.cell(r_mg, c).value, (int, float))
-            and ws.cell(r_mg, c).value == c - 11 and not tersembunyi(c)]
+    # kolom dikenali dari kepala tabel: VOLUME / BOBOT (RE - SCHEDULE: sub-kolom KONTRAK | ADD. -> pakai ADD.),
+    # nomor minggu 1, 2, 3, ... di baris di bawah judul (TS app: minggu mulai L; RE - SCHEDULE: N)
+    def kolom_judul(awal, cadangan):
+        c = next((c for c in range(3, 20) if t(ws.cell(r_judul, c).value).upper().startswith(awal)), None)
+        if c is None:
+            return cadangan, False
+        add = t(ws.cell(r_judul + 2, c).value).upper().startswith("KONTRAK")
+        return (c + 1 if add else c), add
+    k_vol, add_vol = kolom_judul("VOLUME", 7)
+    k_bobot, _ = kolom_judul("BOBOT", 10)
+    k_sat = k_vol + 1
+    k_nilai = next((c for c in range(3, 20) if t(ws.cell(r_judul, c).value).upper().startswith("NILAI")), 9)
+    c1 = next((c for c in range(k_bobot + 1, min(ws.max_column, k_bobot + 6) + 1)
+               if ws.cell(r_mg, c).value == 1), 12)
+    k_mg = []
+    for c in range(c1, ws.max_column + 1):
+        v = ws.cell(r_mg, c).value
+        if not (isinstance(v, (int, float)) and v == c - c1 + 1):
+            break
+        if not tersembunyi(c):
+            k_mg.append(c)
     minggu = []
     for c in k_mg:
         a, b = ke_tanggal(ws.cell(r_mg + 1, c).value), ke_tanggal(ws.cell(r_mg + 2, c).value)
-        minggu.append((c - 11, a, b))
+        minggu.append((c - c1 + 1, a, b))
     r_jumlah = next(r for r in range(r_mg + 3, ws.max_row + 1) if t(ws.cell(r, 5).value).upper() == "JUMLAH")
     baris = []
     for r in range(r_mg + 3, r_jumlah):
         no, ur, d_ = t(ws.cell(r, 2).value), t(ws.cell(r, 3).value), t(ws.cell(r, 4).value)
-        vol = ws.cell(r, 7).value
+        vol = ws.cell(r, k_vol).value
         if not (no or ur or d_):
             continue
         vol = vol if isinstance(vol, (int, float)) else None
-        bobot = ws.cell(r, 10).value if isinstance(ws.cell(r, 10).value, (int, float)) else 0
+        bobot = ws.cell(r, k_bobot).value if isinstance(ws.cell(r, k_bobot).value, (int, float)) else 0
         if jenis_nomor(no) == "grup":
             jenis = "grup"
         elif jenis_nomor(no) == "subgrup":
@@ -458,14 +482,16 @@ def baca_ts(path, sheet=None, add=False):
             jenis = "induk"
         b = {"jenis": jenis, "no": no if jenis != "subitem" else "-", "uraian": ur, "r": r}
         if jenis in ("item", "subitem"):
-            b.update(vol=vol or 0, sat=t(ws.cell(r, 8).value), jumlah=ws.cell(r, 9).value,
-                     bobot=ws.cell(r, 10).value or 0,
+            b.update(vol=vol or 0, sat=t(ws.cell(r, k_sat).value), jumlah=ws.cell(r, k_nilai).value,
+                     bobot=bobot or 0,
                      mg=[(ws.cell(r, c).value if isinstance(ws.cell(r, c).value, (int, float)) else 0) for c in k_mg])
         baris.append(b)
     r_kum = next((r for r in range(r_jumlah, r_jumlah + 6) if t(ws.cell(r, 5).value).upper() == "KOMULATIF"), None)
     kum = [ws.cell(r_kum, c).value or 0 for c in k_mg] if r_kum else rencana(
         [dict(b, mulai=None) for b in baris], len(minggu))[1]
-    return {"sheet": sheet, "minggu": minggu, "baris": baris, "kumulatif": kum, "r_kum": r_kum, "kol_mg": k_mg}
+    L = get_column_letter
+    return {"sheet": sheet, "minggu": minggu, "baris": baris, "kumulatif": kum, "r_kum": r_kum, "kol_mg": k_mg,
+            "kol": {"vol": L(k_vol), "sat": L(k_sat), "nilai": L(k_nilai), "bobot": L(k_bobot)}, "add": add_vol}
 
 
 # ----------------------------------------------------------------- baca sheet Mingguan

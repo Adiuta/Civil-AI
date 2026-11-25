@@ -261,6 +261,14 @@ class KantorExcel:
         if n > 0:
             self._kolom(sh, c, n).Insert()
 
+    def gabung_sel(self, sh, r1, c1, r2, c2, gabung=True):
+        ws = self._sh(sh)
+        rng = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2))
+        if gabung:
+            rng.MergeCells = True
+        else:
+            rng.UnMerge()
+
     def hapus_kolom(self, sh, c, n):
         if n > 0:
             self._kolom(sh, c, n).Delete()
@@ -849,6 +857,9 @@ class KantorLibre:
     def sisip_kolom(self, sh, c, n):
         if n > 0:
             self._sh(sh).Columns.insertByIndex(c - 1, n)
+
+    def gabung_sel(self, sh, r1, c1, r2, c2, gabung=True):
+        self._sh(sh).getCellRangeByPosition(c1 - 1, r1 - 1, c2 - 1, r2 - 1).merge(bool(gabung))
 
     def hapus_kolom(self, sh, c, n):
         if n > 0:

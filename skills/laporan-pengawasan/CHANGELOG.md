@@ -32,6 +32,9 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Menu **CCO / Addendum** sekarang sekalian membuat **Time Schedule RE - SCHEDULE** (sheet *TS Add*, sampul
   sendiri) — centang di bawah tabel CCO (aktif bawaan), masa pemeliharaan bisa diisi. Di *Laporan Lengkap*, CCO
   selalu diikuti RE - SCHEDULE (tidak harus mencentang Kurva S).
+- Kolom RE - SCHEDULE seperti 'SC add': **VOLUME [KONTRAK | ADD. I | sat]** dan **BOBOT [KONTRAK | ADD. I]**.
+  KONTRAK = link ke volume / bobot item di TS awal (termasuk item yang dihapus di addendum); item baru '-'.
+  Mingguan Add & pembaca TS lain mengenali kolom dari judul tabel (ADD. dipakai), jadi tetap benar.
 - Isi RE - SCHEDULE seperti contoh 'SC add': item yang ada di TS awal **tetap di minggu jadwal awalnya** dengan
   bobot CCO; item baru addendum dijadwalkan mulai minggu addendum berlaku.
 

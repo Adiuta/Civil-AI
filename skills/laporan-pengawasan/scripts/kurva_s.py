@@ -93,6 +93,60 @@ def _skala_hitam(k, kol, calon, r_atas, r_bawah):
         k.tulis(SHEET, r, kol, teks)
         k.gaya_teks(SHEET, r, kol, rata="tengah", ukuran=8, tebal=True, datar=True)
 
+def _kolom_kontrak(k, b_judul, b_jumlah2, ke):
+    """RE - SCHEDULE (format 'SC add'): kolom G = VOLUME KONTRAK disisipkan di kiri volume addendum dan kolom
+    BOBOT KONTRAK di kiri bobot addendum. Isi KONTRAK = link ke volume / bobot item di TS awal (item baru: '-').
+    Sesudahnya: G vol kontrak | H vol add | I sat | J nilai (tersembunyi) | K bobot kontrak | L bobot add | M SPK |
+    minggu mulai N."""
+    r1, r2 = b_judul, b_judul + 3
+    r_akhir = b_jumlah2 + 5
+    k.gabung_sel(SHEET, r1, 7, r2, 8, False)   # VOLUME G39:H42
+    k.gabung_sel(SHEET, r1, 10, r2, 10, False)  # BOBOT J39:J42
+    k.sisip_kolom(SHEET, 7, 1)                  # G baru (volume kontrak)
+    k.salin_kolom(SHEET, 8, 7, 1, r1, r_akhir)
+    k.sisip_kolom(SHEET, 11, 1)                 # K baru (bobot kontrak), bobot addendum -> L
+    k.salin_kolom(SHEET, 12, 11, 1, r1, r_akhir)
+    k.tampilkan_kolom(SHEET, 11, 11, 12)
+    k.lebar_kolom(SHEET, 7, 11)
+    k.lebar_kolom(SHEET, 8, 11)
+    teks_add = f"ADD. {ke}".strip()
+    for c1, c2, judul, (ka, kb) in ((7, 9, "VOLUME", (7, 8)), (11, 12, "BOBOT", (11, 12))):
+        for r in range(r1, r2 + 1):
+            for c in range(c1, c2 + 1):
+                k.tulis(SHEET, r, c, None)
+        k.gabung_sel(SHEET, r1, c1, r1 + 1, c2)
+        k.tulis(SHEET, r1, c1, judul)
+        for c, t in ((ka, "KONTRAK"), (kb, teks_add)):
+            k.gabung_sel(SHEET, r1 + 2, c, r2, c)
+            k.tulis(SHEET, r1 + 2, c, t)
+        if c2 - c1 == 2:
+            k.gabung_sel(SHEET, r1 + 2, c2, r2, c2)
+        for r in range(r1, r2 + 1):
+            for c in range(c1, c2 + 1):
+                k.gaya_teks(SHEET, r, c, rata="tengah")
+
+
+def _isi_kontrak(k, sh, baris, i_awal, link):
+    """Isi kolom KONTRAK RE - SCHEDULE (G volume, K bobot); dipanggil SESUDAH sheet diberi nama akhir supaya
+    rujukan ke sheet TS awal tidak ikut berganti nama."""
+    for i, b in enumerate(baris):
+        if b["jenis"] not in ("item", "subitem"):
+            continue
+        r, kt = i_awal + i, b.get("kontrak")
+        if not kt:
+            vol = bob = "-"
+        elif link:
+            kol = kt.get("kol") or {}
+            ref = lambda c: ll.sel(kt["sheet"], c, kt["r"])  # noqa: E731
+            vol = f'=IF(OR({ref(kol.get("vol", "G"))}="",{ref(kol.get("vol", "G"))}=0),"-",{ref(kol.get("vol", "G"))})'
+            bob = f'=IF(OR({ref(kol.get("bobot", "J"))}="",{ref(kol.get("bobot", "J"))}=0),"-",' \
+                  f'{ref(kol.get("bobot", "J"))})'
+        else:
+            vol, bob = kt.get("vol") or "-", kt.get("bobot") or "-"
+        k.tulis(sh, r, 7, vol)
+        k.tulis(sh, r, 11, bob)
+
+
 def _tanda_tangan(k, r_dari, kol_akhir_cetak):
     """Blok tanda tangan TS: 4 pihak (PPK, PPTK, konsultan pengawas, kontraktor) tersebar selebar area cetak.
     Template menaruh blok kontraktor di kolom X/AB (di dalam kolom minggu) sehingga ikut terhapus bila minggu < 14;
@@ -356,6 +410,13 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
         tahap("batang skala 0-100 %")
         _tanda_tangan(k, b_jumlah2, kol_akhir + 4)
         tahap("tanda tangan: PPK, PPTK, konsultan pengawas, kontraktor")
+        if jdw.get("kontrak_add"):  # RE - SCHEDULE: kolom VOLUME & BOBOT = KONTRAK | ADD.
+            ts_awal = {b["kontrak"]["sheet"] for b in baris if b.get("kontrak")}
+            _kolom_kontrak(k, b_judul, b_jumlah2, jdw["kontrak_add"])
+            simpan_ts_awal = ts_awal if link else set()
+            tahap("kolom KONTRAK | ADD. (volume & bobot)")
+        else:
+            simpan_ts_awal = set()
         # 8. hanya TS
         # 8. sampul Time Schedule (sheet COVER), lalu hanya COVER + TS
         import sampul
@@ -366,8 +427,13 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
                            "judul": jdw.get("judul_sampul")}], data, logo_opd, logo_konsultan, kop_kontraktor, log)
         if nama != SHEET:
             k.ganti_nama_sheet(SHEET, nama)
+        if simpan_ts_awal or jdw.get("kontrak_add"):
+            for s_ in simpan_ts_awal - set(k.sheets()):  # tempat rujukan TS awal di file sementara
+                k.tambah_sheet(s_)
+            _isi_kontrak(k, nama, baris, i_awal, link)
         for s in k.sheets():
-            simpan_juga = {src.get("sheet"), (jdw.get("realisasi") or {}).get("sheet")} if link else set()
+            simpan_juga = ({src.get("sheet"), (jdw.get("realisasi") or {}).get("sheet")} | simpan_ts_awal
+                           if link else set())
             if s not in (nama, sampul.SHEET) and s not in simpan_juga and s != "Database":  # rujukan link
                 k.hapus_sheet(s)
         k.simpan(path_out)
@@ -421,12 +487,14 @@ def main():
             raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
         rab = br.baca(a.mc0, sheet=a.sheet or None)
         baris = jd.susun(jd.baris_dari_rab(rab), len(mg))
+        kontrak_add = None
         if (a.nama_sheet or "").upper().endswith("ADD"):  # re-schedule: ikut minggu TS awal, item baru sesudah addendum
             import cco
             pn = cco.baca_penanda(a.mc0) or {}
             w_add = next((n for n, x, y in mg if pn.get("mulai") and x <= pn["mulai"] <= y), 1)
             info = jd.ikut_ts_awal(baris, a.mc0, len(mg), w_add)
             if info:
+                kontrak_add = pn.get("ke") or "I"
                 print(f"Re-schedule: {info['ikut']} item tetap di minggu jadwal '{info['ts']}' (bobot CCO); "
                       f"{len(info['baru'])} item baru mulai minggu {w_add}"
                       + (": " + "; ".join(info["baru"][:5]) if info["baru"] else ""))
@@ -434,6 +502,8 @@ def main():
         data.update(waktu=str(waktu), tglspk=mulai.isoformat())  # minggu dihitung dari tanggal SPK
         jdw = {"minggu": [[n, x.isoformat(), y.isoformat()] for n, x, y in mg], "baris": baris, "data": data,
                "pemeliharaan": a.pemeliharaan, "sumber": jd.sumber_rab(rab)}
+        if kontrak_add:
+            jdw["kontrak_add"] = kontrak_add
     else:
         raise SystemExit("Isi --jadwal atau --mc0.")
     if a.nama_sheet:

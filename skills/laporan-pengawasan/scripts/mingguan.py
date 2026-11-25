@@ -139,7 +139,9 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
                 kiri[0], kiri[1] = ll.link(T("B")), ll.link(T("C"))
                 kiri[2] = ll.link(T("D")) if j == "subitem" else None  # D kosong: uraian di C meluber
                 if j in ("item", "subitem"):
-                    kiri[6], kiri[7], kiri[8] = ll.link(T("G")), ll.link(T("H")), ll.link(T("J"))
+                    kt = ts.get("kol") or {}
+                    kiri[6], kiri[7], kiri[8] = (ll.link(T(kt.get("vol", "G"))), ll.link(T(kt.get("sat", "H"))),
+                                                 ll.link(T(kt.get("bobot", "J"))))
             else:
                 if j == "subitem":
                     kiri[1], kiri[2] = "-", b["uraian"]
@@ -281,7 +283,7 @@ def potong_addendum(path, ts, log=print):
             i += 1
         baris.append(b)
     return {"sheet": ts["sheet"], "minggu": ts["minggu"][w:], "baris": baris, "kumulatif": ts["kumulatif"][w:],
-            "r_kum": ts.get("r_kum"), "kol_mg": (ts.get("kol_mg") or [])[w:]}
+            "r_kum": ts.get("r_kum"), "kol_mg": (ts.get("kol_mg") or [])[w:], "kol": ts.get("kol") or {}}
 
 
 def main():
