@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Perbaikan simpan ke file yang sama (Excel)
+- Error "Exception occurred ... -2147352565" saat Buat Kurva S ke file yang sama: sheet hasil (COVER/TS) dicek
+  setelah disalin; bila salinan grup Excel tidak masuk ke file tujuan, sheet disalin satu per satu (workbook liar
+  ditutup), nama yang berbeda dikembalikan, dan pesan galat menyebut daftar sheet bila tetap gagal.
+
 ### Baris pekerjaan link ke sheet sebelumnya (disimpan ke file yang sama)
 - **TS** ← MC O: no, uraian, satuan, volume, harga satuan = link; nilai = volume × harga satuan (dihitung di TS),
   bobot = nilai / total, rencana tiap minggu = bobot × porsi minggu itu — ubah volume/harga di RAB, TS ikut.
