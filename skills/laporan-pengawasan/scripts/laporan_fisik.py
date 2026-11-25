@@ -49,7 +49,7 @@ def baca_item_mingguan(ws):
             break
     if not blok:
         return [], {}, None
-    item, parent, kelompok = [], None, None
+    item, parent, kelompok, r_induk = [], None, None, None
     total = {}
     for r in range(hdr + 1, ws.max_row + 1):
         if txt(ws.cell(r, 8).value).upper() == "JUMLAH":
@@ -61,13 +61,15 @@ def baca_item_mingguan(ws):
         b, c_, d_ = txt(ws.cell(r, 2).value), ws.cell(r, 3).value, ws.cell(r, 4).value
         bobot = ws.cell(r, 10).value
         if bl.is_romawi(b) and txt(c_):
-            kelompok, parent = b, None
+            kelompok, parent, r_induk = b, None, None
             continue
         if not isinstance(bobot, (int, float)) or not bobot:
             if txt(c_) and txt(c_) not in ("0", "-"):
-                parent = txt(c_)
+                parent, r_induk = txt(c_), r
             continue
-        x = {"baris": r, "no": b, "nama": bl.nama_item(c_, d_, parent), "kelompok": kelompok,
+        c_rapi = " ".join(txt(c_).split())
+        induk = r_induk if (c_rapi == "-" or (not c_rapi and txt(d_))) and parent else None
+        x = {"baris": r, "baris_induk": induk, "no": b, "nama": bl.nama_item(c_, d_, parent), "kelompok": kelompok,
              "satuan": txt(ws.cell(r, 9).value), "volume": ws.cell(r, 8).value, "bobot": float(bobot), "minggu": {}}
         for k, c in blok:
             g = lambda dc: ws.cell(r, c + dc).value  # noqa: E731
@@ -718,12 +720,14 @@ def main():
                     ai = None
             hasil = gf.generate(p["data"], label, jenis, a.minggu or "terakhir", a.bulan or "terakhir",
                                 gabung=not a.pisah, pdf=not a.tanpa_pdf, libur=gf.baca_libur(a.libur), out_dir=out,
-                                ahsp_path=a.ahsp or None, ai=ai)
+                                ahsp_path=a.ahsp or None, ai=ai, link=bool(a.gabung_ke))
             if a.gabung_ke:  # tambahkan sheet hasil ke file laporan fisik itu sendiri
                 import kantor
                 for h in hasil:
                     if h.lower().endswith(".xlsx"):
-                        sheets = openpyxl.load_workbook(h, read_only=True).sheetnames
+                        wb_h = openpyxl.load_workbook(h)
+                        # sheet tersembunyi = sheet bantu rujukan (Database / Mingguan), sudah ada di file tujuan
+                        sheets = [ws.title for ws in wb_h.worksheets if ws.sheet_state == "visible"]
                         kantor.gabung_ke(p["data"], h, sheets)
                 print(f"Selesai: {p['data']}")
         if a.cetak:

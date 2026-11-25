@@ -213,6 +213,42 @@ def nilai_nama(wbv, nama):
     return None
 
 
+def rujukan_nama(wbv, nama):
+    """Rujukan sel absolut nama range (mis. 'pekerjaan' -> "'Database'!$C$5") di workbook laporan fisik, atau None."""
+    dn = wbv.defined_names.get(nama) or next((v for k, v in wbv.defined_names.items() if k.lower() == nama.lower()),
+                                             None)
+    if dn is None:
+        return None
+    try:
+        for sh, c in dn.destinations:
+            if sh in wbv.sheetnames and ":" not in c:
+                return "'" + sh.replace("'", "''") + "'!" + ("$" + c.lstrip("$") if "$" in c else
+                                                           openpyxl.utils.absolute_coordinate(c))
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _link(ref):
+    """Rumus link (kosong / 0 tampil spasi)."""
+    return f'=IF(OR({ref}="",{ref}=0)," ",{ref})'
+
+
+def _sheet_bantu(wb_out, nama, wbv=None):
+    """Sheet tersembunyi bernama sama dengan sheet sumber (Database / Mingguan), berisi NILAI sheet sumber (kolom
+    A:J), supaya rumus link di file sementara sah & PDF-nya terisi; saat digabung ke file laporan, rujukannya
+    diarahkan ke sheet asli (sheet bantu ini tidak disalin)."""
+    if nama in wb_out.sheetnames:
+        return
+    ws = wb_out.create_sheet(nama)
+    ws.sheet_state = "hidden"
+    if wbv is not None and nama in wbv.sheetnames:
+        for baris in wbv[nama].iter_rows(min_col=1, max_col=10):
+            for c in baris:
+                if c.value not in (None, "") and not isinstance(c, openpyxl.cell.cell.MergedCell):
+                    ws.cell(c.row, c.column, c.value)
+
+
 def indeks_harian(ws):
     """{tanggal: (baris0, kolom0)} blok harian di sheet Harian (tanggal di sel kanan 'Tanggal')."""
     hasil = {}
@@ -341,11 +377,13 @@ def baca_libur(spec):
 
 
 def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=None, catatan=None, ai=None,
-               lokasi=None):
+               lokasi=None, link=False):
     """Satu sheet berisi laporan harian semua tanggal pada minggu-minggu terpilih (1 halaman per hari),
     memakai template harian bawaan (sama untuk semua paket). Aturan (aturan_harian.py):
     kop & nama Inspector/Pelaksana dari sheet Mingguan; volume minggu dibagi ke hari kerja berurutan;
-    tenaga = koefisien x volume hari itu; cuaca Cerah; alat sesuai pekerjaan hari itu (aturan / AI lokal)."""
+    tenaga = koefisien x volume hari itu; cuaca Cerah; alat sesuai pekerjaan hari itu (aturan / AI lokal).
+    link=True (digabung ke file laporan itu sendiri): kop & tanda tangan = rumus link ke Database, nama & satuan
+    pekerjaan = link ke sheet Mingguan. Angka 0 tidak ditampilkan."""
     import aturan_harian as ar
     ahsp_data = ahsp_data or {}  # {nama item: {"tenaga": {..}, "bahan": [(n, sat, koef)], "alat": [(n, sat, koef)]}}
     libur = libur or {}
@@ -370,7 +408,26 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 kop[k] = v
     kurang = [k for k in ("pekerjaan", "nospk", "kontraktor", "inspector", "pelaksana") if not kop.get(k)]
     if kurang:
-        catatan.append("Data kop/tanda tangan tidak ditemukan di sheet Mingguan: " + ", ".join(kurang))
+        catatan.append("Data kop/tanda tangan belum diisi (Database / sheet Mingguan): " + ", ".join(kurang))
+    # rumus link ke Database (nama range file laporan -> rujukan sel langsung)
+    rumus_kop = {}
+    if link:
+        for k in ("pekerjaan", "lokasi", "nospk", "tglspak", "nilaispk", "kontraktor", "konsultan", "inspector",
+                  "pelaksana", "petugask3"):
+            ref = rujukan_nama(wbv, k)
+            if not ref:
+                continue
+            _sheet_bantu(wb_out, ref.split("!")[0].strip("'").replace("''", "'"), wbv)
+            if k == "tglspak":
+                rumus_kop[k] = f'=IF(N({ref})=0," ",TEXT({ref},"[$-421]dd mmmm yyyy"))'
+            elif k == "nilaispk":
+                rumus_kop[k] = f'=IF(N({ref})=0," ",{ref})'
+            elif k in ("inspector", "pelaksana", "petugask3"):  # nama bergaris bawah: kosong, bukan spasi
+                rumus_kop[k] = f'=IF(OR({ref}="",{ref}=0),"",{ref})'
+            else:
+                rumus_kop[k] = _link(ref)
+    if isinstance(kop.get("tglspak"), (dt.date, dt.datetime)):
+        kop["tglspak"] = tgl_indo(kop["tglspak"])
     # posisi label di template (relatif blok)
     LBL_KOP = (("PEKERJAAN", "pekerjaan"), ("LOKASI", "lokasi"), ("NO. SPK", "nospk"), ("TGL. SPK", "tglspak"),
                ("NILAI SPK", "nilaispk"), ("PENYEDIA", "kontraktor"), ("KONSULTAN PENGAWAS", "konsultan"))
@@ -404,11 +461,13 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
         lok = re.sub(r"^\s*PEKERJAAN\s+", "", nama_kel[x["kelompok"]], flags=re.I).strip().title()
         return f"{x['nama']} {lok}"
     basis = {}  # nama tampil -> nama item di laporan fisik (kunci AHSP / telusur)
+    asal = {}  # nama tampil -> (sheet Mingguan, baris, baris induk, akhiran lokasi) untuk rumus link
     item_minggu = {}
     for nm, (it, _) in d["mingguan_item"].items():
         for x in it:
             nt = tampil(x)
             basis[nt] = x["nama"]
+            asal[nt] = (nm, x["baris"], x.get("baris_induk"), nt[len(x["nama"]):])
             for k, m in x["minggu"].items():
                 v = lf.angka(m["ini"])
                 if v and v > 0:
@@ -478,9 +537,9 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
             hari_ini = [] if hari_libur else per_hari.get(t, [])
             # kop + tanda tangan (1) — nilai langsung, bukan rumus nama range
             for r, c, k in pos_kop:
-                _tulis(dst, peta_b[r], peta_k[c], kop.get(k))
+                _tulis(dst, peta_b[r], peta_k[c], rumus_kop.get(k) or kop.get(k))
             for r, c, k in pos_ttd:
-                _tulis(dst, peta_b[r], peta_k[c], kop.get(k))
+                _tulis(dst, peta_b[r], peta_k[c], rumus_kop.get(k) or kop.get(k))
             # hari & tanggal (bahasa Indonesia, teks)
             pos = _cari_label(src, r0, c0, "TANGGAL")
             if pos:
@@ -505,13 +564,23 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 baris_pk = baris_pk[:10] + [(f"… dan {len(baris_pk) - 10} baris lainnya", None, "", False)]
             for i, (nama, vol, sat, tebal) in enumerate(baris_pk):
                 r_, c_ = P(10 + i, 12)
-                _tulis(dst, r_, c_, nama)
+                isi_nama, isi_sat = nama, sat
+                if link and vol is not None and nama in asal:  # link ke uraian & satuan di sheet Mingguan
+                    sh_m, r_m, r_ind, akhir = asal[nama]
+                    _sheet_bantu(wb_out, sh_m, wbv)
+                    q = "'" + sh_m.replace("'", "''") + "'!"
+                    uraian = (f'TRIM({q}$C${r_ind})&" - "&TRIM({q}$D${r_m})' if r_ind
+                              else f'TRIM(IF(TRIM({q}$C${r_m})="",{q}$D${r_m},{q}$C${r_m}))')
+                    akhir = akhir.replace('"', '""')
+                    isi_nama = f"={uraian}" + (f'&"{akhir}"' if akhir else "")
+                    isi_sat = f"={q}$I${r_m}&\"\""
+                _tulis(dst, r_, c_, isi_nama)
                 if tebal:
                     f0 = dst.cell(r_, c_).font
                     dst.cell(r_, c_).font = Font(name=f0.name, size=f0.size, color=f0.color, italic=f0.italic, bold=True)
                 if vol is not None:
-                    _tulis(dst, *P(10 + i, 13), vol)
-                    _tulis(dst, *P(10 + i, 14), sat)
+                    _tulis(dst, *P(10 + i, 13), vol if vol else " ")
+                    _tulis(dst, *P(10 + i, 14), isi_sat)
                     lokasi.setdefault(basis.get(nama, nama), []).append((dst.title, dst.cell(r_, c_).coordinate, t))
             # tenaga = koefisien x volume hari itu (3)
             orang, tanpa = ar.tenaga_hari(hari_ini, ahsp_data)
@@ -536,7 +605,16 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                     continue
                 j = next((v for kk, v in orang.items() if kk.lower() == nm_t.lower()), 0)
                 _tulis(dst, *P(10 + i, 1), nm_t)
-                _tulis(dst, *P(10 + i, 3), j)
+                _tulis(dst, *P(10 + i, 3), j if j else None)  # tanpa angka 0
+            # jumlah tenaga & APD (helm/rompi): jumlah 0 tampil spasi, bukan 0 / "-"
+            pos = _cari_label(src, r0 + 10, c0, "JUMLAH", tinggi=13, lebar=3)
+            if pos:
+                a1, a2 = (dst.cell(P(10, 3)[0], P(10, 3)[1]).coordinate, dst.cell(*P(18, 3)).coordinate)
+                _tulis(dst, peta_b[pos[0]], peta_k[pos[1] + 2], f'=IF(SUM({a1}:{a2})=0," ",SUM({a1}:{a2}))')
+            pos = _cari_label(src, r0 + 20, c0, "HELM", tinggi=10, lebar=3)
+            if pos:
+                a1, a2 = (dst.cell(*P(13, 3)).coordinate, dst.cell(*P(18, 3)).coordinate)
+                _tulis(dst, peta_b[pos[0]], peta_k[pos[1] + 2], f'=IF(SUM({a1}:{a2})=0," ",SUM({a1}:{a2}))')
             if lain:
                 catatan.append((f"{tgl_indo(t)}: tenaga {', '.join(lain)} tidak muat di baris tenaga template.",)
                                + sel_hari)
@@ -553,7 +631,7 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 _tulis(dst, *P(10 + i, 5), bn)
                 _tulis(dst, *P(10 + i, 6), round(jml, 2))
                 _tulis(dst, *P(10 + i, 7), sat)
-                _tulis(dst, *P(10 + i, 8), 0)
+                _tulis(dst, *P(10 + i, 8), " ")  # jumlah ditolak: tanpa angka 0
             # alat sesuai pekerjaan hari ini (5)
             alat = ar.alat_hari(hari_ini, orang)
             if alat and ai is not None:
@@ -568,7 +646,9 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                     _tulis(dst, *P(dr, dc), None)
             for i, (an, j, sat) in enumerate(alat[:10]):
                 _tulis(dst, *P(10 + i, 9), an)
-                _tulis(dst, *P(10 + i, 10), j)
+                _tulis(dst, *P(10 + i, 10), j if j else " ")
+                if isinstance(j, (int, float)) and float(j).is_integer():
+                    dst.cell(*P(10 + i, 10)).number_format = "#,##0"
                 _tulis(dst, *P(10 + i, 11), sat)
             baris_tulis += tinggi
             pemisah.append(baris_tulis - 1)
@@ -821,8 +901,9 @@ def ke_pdf(path_xlsx):
 
 # ----------------------------------------------------------------- utama
 def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakhir", gabung=True, pdf=True,
-             libur=None, out_dir=".", ahsp_path=None, ai=None):
-    """jenis: subset dari ['harian','mingguan','bulanan','kurva']. Kembalikan daftar file hasil."""
+             libur=None, out_dir=".", ahsp_path=None, ai=None, link=False):
+    """jenis: subset dari ['harian','mingguan','bulanan','kurva']. Kembalikan daftar file hasil.
+    link=True: hasil akan digabung ke file laporan itu sendiri (harian: rumus link ke Database & Mingguan)."""
     d = lf.muat(path_xlsx)
     d["_path"] = path_xlsx
     wbv = d["_wb"]
@@ -838,7 +919,7 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
 
     def _harian_noted(wb, j):
         lokasi = {}
-        sh = gen_harian(wbv, d, wb, mg, libur, j, resolver, catatan, ai, lokasi)
+        sh = gen_harian(wbv, d, wb, mg, libur, j, resolver, catatan, ai, lokasi, link=link)
         if sh is not None:
             buat_noted(wb, label, tel, catatan, sumber_ahsp, path_xlsx, lokasi)
         return sh
@@ -871,7 +952,7 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
         except PermissionError:
             raise SystemExit(f"Tidak bisa menyimpan (file sedang dibuka?): {p}")
         hasil.append(p)
-        print(f"  {os.path.basename(p)}: {', '.join(wb.sheetnames)}")
+        print(f"  {os.path.basename(p)}: {', '.join(w.title for w in wb.worksheets if w.sheet_state == 'visible')}")
         if pdf:
             pp = ke_pdf(p)
             if pp:

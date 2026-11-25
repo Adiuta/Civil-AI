@@ -21,6 +21,14 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Harian ikut aturan baru
+- Harian yang disimpan ke file laporan itu sendiri (*sama file* / Laporan Lengkap): kop (pekerjaan, lokasi, No/Tgl/
+  Nilai SPK, kontraktor, konsultan) & nama penanda tangan (Inspector, Petugas K3, Pelaksana) = **rumus link ke
+  Database**; nama & satuan pekerjaan hari ini = **link ke sheet Mingguan** (penomoran RAB ikut). Volume harian
+  tetap angka hasil pembagian.
+- Tanpa angka 0: tenaga 0 kosong, jumlah tenaga / helm / rompi 0 tampil spasi, 'jumlah yang ditolak' spasi,
+  jumlah alat tanpa desimal. Tgl SPK tampil '20 November 2026' (juga di file terpisah).
+
 ### Realisasi Pelaksanaan, indikator dinamis, penomoran CCO
 - Menu baru **Realisasi Pelaksanaan** (`scripts/realisasi.py`, sheet *Real Pel* template): baris pekerjaan, bobot &
   rencana tiap minggu = link ke TS; REALISASI kumulatif tiap minggu = link ke Laporan Mingguan (minggu tanpa isian
