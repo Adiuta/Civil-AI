@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Folder hasil yang tidak bisa ditulisi
+- Laporan Lengkap / MC-0 / Perbarui File Lama mengecek folder hasil di awal. Folder yang tidak bisa ditulisi
+  (mis. Google Drive *Other computers* = cadangan komputer lain, hanya-baca dari PC ini) langsung diberi pesan
+  jelas + saran memilih folder lain, bukan galat "No such file or directory" di tengah proses.
+- Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
+- Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
+
 ### Menu CCO / Addendum + Time Schedule RE - SCHEDULE
 - Menu **CCO / Addendum** sekarang sekalian membuat **Time Schedule RE - SCHEDULE** (sheet *TS Add*, sampul
   sendiri) — centang di bawah tabel CCO (aktif bawaan), masa pemeliharaan bisa diisi. Di *Laporan Lengkap*, CCO

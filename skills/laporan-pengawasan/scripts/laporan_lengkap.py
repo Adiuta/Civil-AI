@@ -761,9 +761,14 @@ def main():
     print(f"RAB '{rab['sheet']}': {n} item; " + ", ".join(f"{k} {v}" for k, v in sorted(hit.items())))
     for b in kuning:
         print(f"  ! KUNING baris {b['r']}: {b['uraian'][:60]} — {b['ket']}")
+    import kantor
+    kantor.cek_folder_tulis(a.output)
     cek = os.path.splitext(a.output)[0] + " - CEK RAB.xlsx"
-    br.tulis_laporan(rab, cek)
-    print(f"Selesai: {cek}")
+    try:
+        br.tulis_laporan(rab, cek)
+        print(f"Selesai: {cek}")
+    except OSError as e:  # laporan cek hanya pelengkap: jangan hentikan pembuatan MC-0
+        print(f"  * Laporan CEK RAB tidak tersimpan ({e.strerror or e}): {cek}")
     if a.cek_saja:
         return
     data = dict(DATA_KOSONG)

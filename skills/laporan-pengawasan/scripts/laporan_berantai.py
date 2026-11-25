@@ -122,6 +122,8 @@ def jalankan(r):
         raise SystemExit("Tidak ada laporan yang dipilih.")
     if "mc0" not in r.get("langkah", []) and not os.path.exists(r["output"]):
         raise SystemExit(f"File laporan tidak ada: {r['output']}")
+    import kantor
+    kantor.cek_folder_tulis(r["output"])
     print(f"Laporan lengkap: {len(langkah)} langkah -> {r['output']}")
     print("  " + " -> ".join(NAMA[k] for k, _, _ in langkah))
     t0 = time.time()
@@ -131,8 +133,9 @@ def jalankan(r):
         try:
             _jalankan(modul, args)
         except Exception as e:  # noqa: BLE001
-            raise SystemExit(f"\nGagal di langkah {i} ({NAMA[kunci]}): {e}\nLangkah sebelumnya sudah tersimpan di "
-                             f"{r['output']}; perbaiki lalu lanjutkan dari menu {NAMA[kunci]}.")
+            lanjut = (f"\nLangkah sebelumnya sudah tersimpan di {r['output']}; perbaiki lalu lanjutkan dari menu "
+                      f"{NAMA[kunci]}." if i > 1 or "mc0" not in r.get("langkah", []) else "")
+            raise SystemExit(f"\nGagal di langkah {i} ({NAMA[kunci]}): {e}{lanjut}")
         print(f"[{i}/{len(langkah)}] {NAMA[kunci]} selesai ({time.time() - t1:.0f} dtk)")
     print(f"\nSelesai semua ({time.time() - t0:.0f} dtk): {r['output']}")
 

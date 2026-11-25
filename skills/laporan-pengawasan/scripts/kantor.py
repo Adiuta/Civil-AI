@@ -28,6 +28,24 @@ class GagalKantor(Exception):
     pass
 
 
+def cek_folder_tulis(path_file):
+    """Pastikan folder file hasil ada & bisa ditulisi (buat bila belum ada). Gagal -> SystemExit dengan penjelasan
+    (mis. folder Google Drive 'Other computers' = cadangan komputer lain, hanya-baca dari PC ini)."""
+    folder = os.path.dirname(os.path.abspath(path_file))
+    try:
+        os.makedirs(folder, exist_ok=True)
+        fd, uji = tempfile.mkstemp(prefix="~uji_tulis_", suffix=".tmp", dir=folder)
+        os.close(fd)
+        os.remove(uji)
+    except OSError as e:
+        saran = ("Folder 'Other computers' di Google Drive berisi cadangan dari komputer lain dan tidak bisa "
+                 "ditulisi dari PC ini. " if "other computers" in folder.lower() else "")
+        raise SystemExit(f"Folder hasil tidak bisa ditulisi:\n  {folder}\n  ({e.strerror or e})\n{saran}"
+                         "Pilih folder lain untuk menyimpan hasil (mis. folder di 'My Drive' / 'Drive Saya' atau "
+                         "folder lokal seperti Documents), lalu ulangi.")
+    return folder
+
+
 def buka(path, mesin=None):
     """mesin: 'excel', 'libre', atau None (otomatis: Excel di Windows bila tersedia, lalu LibreOffice)."""
     urutan = [mesin] if mesin else (["excel", "libre"] if IS_WIN else ["libre"])

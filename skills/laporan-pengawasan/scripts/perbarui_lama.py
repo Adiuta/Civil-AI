@@ -165,6 +165,8 @@ def main():
     lama, out = os.path.abspath(a.lama), os.path.abspath(a.output)
     if lama == out:
         raise SystemExit("File hasil harus berbeda dari file lama (file lama tidak diubah).")
+    import kantor
+    kantor.cek_folder_tulis(out)
     if os.path.exists(out):
         os.remove(out)
     print(f"Perbarui laporan lama: {os.path.basename(lama)} -> {os.path.basename(out)}")
