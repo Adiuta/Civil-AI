@@ -84,15 +84,15 @@ def rencana_langkah(r):
             if c.get("sheet_add"):
                 a += ["--sheet-add", c["sheet_add"]]
             hasil.append((x, "cco", a))
-            if "kurva" in pilih:  # re-schedule addendum dari sheet CCO
-                hasil.append(("ts_add", "kurva_s", ["--mc0", out, "--sheet", "CCO", "--nama-sheet", "TS Add",
-                                                    "--judul", "RE - SCHEDULE", "--pemeliharaan",
-                                                    r.get("pemeliharaan", 180),
-                                                    "--output", _sementara(out, "ts_add"), "--gabung-ke", out] + kop))
-                if "mingguan" in pilih:
-                    hasil.append(("mingguan_add", "mingguan",
-                                  [out, "--add", "--isi", r.get("isi_mingguan", "draf"),
-                                   "--output", _sementara(out, "mingguan_add"), "--gabung-ke", out] + kop))
+            # re-schedule addendum (TS Add, judul RE - SCHEDULE) dari sheet CCO selalu ikut
+            hasil.append(("ts_add", "kurva_s", ["--mc0", out, "--sheet", "CCO", "--nama-sheet", "TS Add",
+                                                "--judul", "RE - SCHEDULE", "--pemeliharaan",
+                                                r.get("pemeliharaan", 180),
+                                                "--output", _sementara(out, "ts_add"), "--gabung-ke", out] + kop))
+            if "mingguan" in pilih:
+                hasil.append(("mingguan_add", "mingguan",
+                              [out, "--add", "--isi", r.get("isi_mingguan", "draf"),
+                               "--output", _sementara(out, "mingguan_add"), "--gabung-ke", out] + kop))
         elif x == "realpel":
             hasil.append((x, "realisasi", [out, "--pemeliharaan", r.get("pemeliharaan", 180),
                                            "--output", _sementara(out, "realpel"), "--gabung-ke", out] + kop))

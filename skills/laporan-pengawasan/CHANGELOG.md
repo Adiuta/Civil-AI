@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Menu CCO / Addendum + Time Schedule RE - SCHEDULE
+- Menu **CCO / Addendum** sekarang sekalian membuat **Time Schedule RE - SCHEDULE** (sheet *TS Add*, sampul
+  sendiri) — centang di bawah tabel CCO (aktif bawaan), masa pemeliharaan bisa diisi. Di *Laporan Lengkap*, CCO
+  selalu diikuti RE - SCHEDULE (tidak harus mencentang Kurva S).
+- Isi RE - SCHEDULE seperti contoh 'SC add': item yang ada di TS awal **tetap di minggu jadwal awalnya** dengan
+  bobot CCO; item baru addendum dijadwalkan mulai minggu addendum berlaku.
+
 ### Tahap 4: Perbarui laporan fisik lama
 - Menu baru **Perbarui Laporan Fisik Lama** (tab *Laporan Lengkap*, juga pilihan di form Buat MC-0;
   `scripts/perbarui_lama.py`): file laporan fisik format lama → **file baru** format template baru (file lama tidak

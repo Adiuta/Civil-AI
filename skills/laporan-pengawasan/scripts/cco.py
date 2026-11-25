@@ -14,6 +14,7 @@ Bobot (kolom U/V) dihitung dari jumlah CCO. Tanggal mulai berlaku & nomor addend
 CLI:
   python cco.py FILE_MC0.xlsx --output HASIL.xlsx --mulai 2026-07-17 [--ke I]
          [--addendum RAB_ADD.xlsx --sheet-add NAMA --kelompok N] [--baris baris.json] [--gabung-ke FILE]
+         [--reschedule [--pemeliharaan 180]]   (+ time schedule RE - SCHEDULE / sheet 'TS Add')
 """
 import json
 import os
@@ -258,6 +259,9 @@ def main():
     ap.add_argument("--kop-pengawas", "--logo-konsultan", dest="logo_konsultan", default="",
                     help="gambar kop konsultan pengawas (cover)")
     ap.add_argument("--kop-kontraktor", default="")
+    ap.add_argument("--reschedule", action="store_true",
+                    help="sesudah CCO: buat juga time schedule RE - SCHEDULE (sheet 'TS Add') dari sheet CCO")
+    ap.add_argument("--pemeliharaan", type=int, default=180, help="--reschedule: masa pemeliharaan (hari)")
     a = ap.parse_args()
     mulai = jd.ke_tanggal(a.mulai)
     if not mulai:
@@ -285,9 +289,30 @@ def main():
         import kantor
         kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None, sampul=__import__("sampul").TERAKHIR)
         os.remove(a.output)
-        print(f"Selesai: {a.gabung_ke}")
-    else:
-        print(f"Selesai: {a.output}")
+    hasil = a.gabung_ke or a.output
+    if a.reschedule:
+        reschedule(hasil, a)
+    print(f"Selesai: {hasil}")
+
+
+def reschedule(path, a):
+    """Time schedule RE - SCHEDULE (sheet 'TS Add') dari sheet CCO, ditambahkan ke file `path`."""
+    import kurva_s
+    print("\nRe-schedule (TS Add) dari sheet CCO ...")
+    tmp = os.path.join(os.path.dirname(os.path.abspath(path)), "_sementara")
+    os.makedirs(tmp, exist_ok=True)
+    args = ["--mc0", path, "--sheet", SHEET, "--nama-sheet", "TS Add", "--judul", "RE - SCHEDULE",
+            "--pemeliharaan", str(a.pemeliharaan), "--output", os.path.join(tmp, "ts_add.xlsx"), "--gabung-ke", path]
+    for opsi, v in (("--kop-dinas", a.logo_opd), ("--kop-pengawas", a.logo_konsultan),
+                    ("--kop-kontraktor", a.kop_kontraktor)):
+        if v:
+            args += [opsi, v]
+    lama = sys.argv
+    sys.argv = ["kurva_s.py"] + args
+    try:
+        kurva_s.main()
+    finally:
+        sys.argv = lama
 
 
 if __name__ == "__main__":

@@ -313,6 +313,47 @@ def sebaran(x, n_minggu):
     return dict(sorted(hasil.items()))
 
 
+def cocokkan(baru, lama):
+    """Pasangan (indeks baru, indeks lama) dua daftar item ({'uraian'}), berdasar urutan & uraian."""
+    import difflib
+    norm = lambda s: re.sub(r"[^a-z0-9]+", " ", " ".join(str(s or "").split()).lower()).strip()  # noqa: E731
+    a, b = [norm(x["uraian"]) for x in baru], [norm(x["uraian"]) for x in lama]
+    if len(a) == len(b) and sum(x == y for x, y in zip(a, b)) >= 0.8 * len(a):
+        return list(zip(range(len(a)), range(len(b))))
+    pas = []
+    for blk in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+        pas += [(blk.a + i, blk.b + i) for i in range(blk.size)]
+    return pas
+
+
+def ikut_ts_awal(baris, path, n_minggu, w_add):
+    """Re-schedule addendum: item yang ada di TS awal tetap di minggu-minggu jadwal awalnya (bobot = bobot CCO,
+    sebaran per minggu sebanding TS awal); item baru dijadwalkan mulai minggu addendum (w_add). -> info."""
+    try:
+        ts = baca_ts(path)
+    except SystemExit:
+        return None
+    lama = [b for b in ts["baris"] if b["jenis"] in ("item", "subitem") and b.get("bobot")]
+    item = [x for x in baris if x["jenis"] in ("item", "subitem") and x.get("bobot")]
+    pas = cocokkan(item, lama)
+    ikut = set()
+    for ib, il in pas:
+        porsi = {w + 1: v for w, v in enumerate(lama[il].get("mg") or []) if v and w < n_minggu}
+        if porsi:
+            x = item[ib]
+            x["porsi"] = {str(w): v for w, v in porsi.items()}
+            x["mulai"], x["durasi"] = min(porsi), max(porsi) - min(porsi) + 1
+            ikut.add(ib)
+    baru = []
+    for i, x in enumerate(item):
+        if i not in ikut:
+            x.pop("porsi", None)
+            x["mulai"] = max(int(x.get("mulai") or 1), w_add)
+            x["durasi"] = max(1, min(int(x.get("durasi") or 1), n_minggu - x["mulai"] + 1))
+            baru.append(x["uraian"])
+    return {"ts": ts["sheet"], "ikut": len(ikut), "baru": baru}
+
+
 def rencana(baris, n_minggu):
     """(per_minggu, kumulatif) dalam % dari jadwal baris."""
     per = [0.0] * n_minggu

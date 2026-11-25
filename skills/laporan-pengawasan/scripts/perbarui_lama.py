@@ -15,7 +15,6 @@ baru, sebagai FILE BARU (file lama tidak diubah):
            [--pemeliharaan 180] [--tanpa-harian] [--kop-dinas ... --kop-kontraktor ... --kop-pengawas ...]
 """
 import datetime as dt
-import difflib
 import json
 import os
 import re
@@ -116,17 +115,6 @@ def baca_sc(path, sheet=None):
     return sheet, hasil
 
 
-def cocokkan(baru, lama):
-    """Pasangan (indeks baru, indeks lama) item TS baru vs item time schedule lama, berdasar urutan & uraian."""
-    a, b = [_norm(x["uraian"]) for x in baru], [_norm(x["uraian"]) for x in lama]
-    if len(a) == len(b) and sum(x == y for x, y in zip(a, b)) >= 0.8 * len(a):
-        return list(zip(range(len(a)), range(len(b))))
-    pas = []
-    for blk in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
-        pas += [(blk.a + i, blk.b + i) for i in range(blk.size)]
-    return pas
-
-
 def susun_jadwal(path_baru, sc, pemeliharaan, sheet_mc0="MC O"):
     """jdw Kurva S dari MC-0 file baru (sama dengan Kurva S otomatis), sebaran per minggu dari time schedule lama."""
     import baca_rab as br
@@ -140,7 +128,7 @@ def susun_jadwal(path_baru, sc, pemeliharaan, sheet_mc0="MC O"):
     rab = br.baca(path_baru, sheet=sheet_mc0)
     baris = jd.susun(jd.baris_dari_rab(rab), N)
     item = [x for x in baris if x["jenis"] in ("item", "subitem") and x.get("bobot")]
-    pas = cocokkan(item, sc)
+    pas = jd.cocokkan(item, sc)
     lewat = 0
     for ib, il in pas:
         porsi = {w: v for w, v in sc[il]["porsi"].items() if w <= N}

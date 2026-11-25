@@ -1136,6 +1136,14 @@ class JendelaCCO(ui.Jendela):
         ttk.Entry(s_, textvariable=self.v_out, width=32).pack(side="left", padx=4)
         ttk.Button(s_, text="Pilih…", command=lambda: app.pilih_folder(self.v_out, "Folder hasil")).pack(side="left")
         ttk.Button(s_, text="Generate", style="Aksi.TButton", command=self.generate).pack(side="right")
+        s2 = ttk.Frame(f)
+        s2.pack(fill="x", pady=(6, 0))
+        self.v_resch = tk.BooleanVar(value=c.get("reschedule", True))
+        ttk.Checkbutton(s2, text="Buat juga Time Schedule RE - SCHEDULE (sheet 'TS Add', dari volume CCO)",
+                        variable=self.v_resch).pack(side="left")
+        ttk.Label(s2, text="masa pemeliharaan (hari)").pack(side="left", padx=(14, 4))
+        self.v_pml = tk.StringVar(value=str(c.get("pemeliharaan", 180)))
+        ttk.Entry(s2, textvariable=self.v_pml, width=6).pack(side="left")
 
     def _pilih(self, var):
         p = filedialog.askopenfilename(parent=self, filetypes=[("Excel", "*.xlsx *.xlsm *.xls")])
@@ -1306,13 +1314,16 @@ class JendelaCCO(ui.Jendela):
         nama = os.path.splitext(os.path.basename(path))[0]
         hasil = os.path.join(DATA_APP if gabung else out, f"CCO {self.v_ke.get()} - {nama}.xlsx")
         self.app.cfg["cco"] = {"file": path, "addendum": self.v_add.get(), "mulai": self.v_mulai.get(),
-                               "ke": self.v_ke.get(), "simpan": self.v_simpan.get(), "output": self.v_out.get()}
+                               "ke": self.v_ke.get(), "simpan": self.v_simpan.get(), "output": self.v_out.get(),
+                               "reschedule": self.v_resch.get(), "pemeliharaan": self.v_pml.get().strip()}
         self.app._simpan()
         a = [os.path.join(HERE, "cco.py"), path, "--output", hasil, "--mulai", mulai.isoformat(), "--ke",
              self.v_ke.get().strip() or "I", "--baris", pj, "--data", pd] + arg_logo(self.app)
         if gabung:
             a += ["--gabung-ke", path]
             hasil = path
+        if self.v_resch.get():
+            a += ["--reschedule", "--pemeliharaan", self.v_pml.get().strip() or "180"]
         judul = self.title()
         self.destroy()
         self.app.jalankan(a, judul, hasil=hasil)

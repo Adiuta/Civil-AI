@@ -421,6 +421,15 @@ def main():
             raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
         rab = br.baca(a.mc0, sheet=a.sheet or None)
         baris = jd.susun(jd.baris_dari_rab(rab), len(mg))
+        if (a.nama_sheet or "").upper().endswith("ADD"):  # re-schedule: ikut minggu TS awal, item baru sesudah addendum
+            import cco
+            pn = cco.baca_penanda(a.mc0) or {}
+            w_add = next((n for n, x, y in mg if pn.get("mulai") and x <= pn["mulai"] <= y), 1)
+            info = jd.ikut_ts_awal(baris, a.mc0, len(mg), w_add)
+            if info:
+                print(f"Re-schedule: {info['ikut']} item tetap di minggu jadwal '{info['ts']}' (bobot CCO); "
+                      f"{len(info['baru'])} item baru mulai minggu {w_add}"
+                      + (": " + "; ".join(info["baru"][:5]) if info["baru"] else ""))
         data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in data.items()}
         data.update(waktu=str(waktu), tglspk=mulai.isoformat())  # minggu dihitung dari tanggal SPK
         jdw = {"minggu": [[n, x.isoformat(), y.isoformat()] for n, x, y in mg], "baris": baris, "data": data,
