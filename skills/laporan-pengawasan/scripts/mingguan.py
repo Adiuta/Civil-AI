@@ -183,6 +183,13 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         for rr in range(r_ttd2, r_ttd2 + 3):
             if ll._t(k.baca(SHEET, rr, 5)).upper().startswith("KONSULTAN"):
                 k.tulis(SHEET, rr + 1, 5, f"=UPPER({ll.db_ref('konsultan')})")
+        # penanda tangan konsultan: Team Leader bila ada di Database, selain itu Inspector (Inspector: laporan harian)
+        tl, ins = ll.db_ref("teamleader"), ll.db_ref("inspector")
+        for rr in range(r_ttd2, r_ttd2 + 12):
+            if ll._t(k.baca(SHEET, rr, 5)).upper() in ("INSPECTOR", "TEAM LEADER"):
+                k.tulis(SHEET, rr - 1, 5, f'=IF({tl}="",{ins},{tl})')
+                k.tulis(SHEET, rr, 5, f'=IF({tl}="","Inspector","Team Leader")')
+                break
         tahap("rujukan dibekukan")
         # 6. cetak: 1 minggu per halaman (kolom A:J diulang), seluruh blok baris
         k.pemisah_halaman(SHEET, [])  # buang pemisah manual template (baris 73)

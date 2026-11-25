@@ -21,6 +21,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Mingguan: tanda tangan konsultan & baris rekap
+- Penanda tangan konsultan: **Team Leader** bila ada di Database, selain itu **Inspector** (nama & jabatan ikut
+  otomatis bila Database diubah). Laporan Harian tetap Inspector.
+- Rekap bawah tiap minggu (file yang sama): RENCANA = link kumulatif Time Schedule, REALISASI = jumlah di atasnya,
+  DEVIASI = realisasi - rencana.
+
 ### Time Schedule: indikator persentase 0-100 %
 - Batang hitam skala di samping kurva S diganti **baji bertingkat per 25 %**: makin ke atas makin lebar & makin
   pekat (biru muda -> navy), label 0 %, 25 %, 50 %, 75 %, 100 % di tiap batas segmen.
