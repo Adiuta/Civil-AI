@@ -181,11 +181,33 @@ class KantorExcel:
     def ganti_nama_sheet(self, lama, baru):
         self._sh(lama).Name = baru
 
+    def _salin_ke(self, src, sebelum=None):
+        """Salin sheet `src` (dari workbook mana pun) ke workbook ini, sebelum sheet `sebelum` atau di akhir.
+        Hanya Copy(Before=...) yang dipakai: lewat otomasi, Copy(After=...) bisa diabaikan Excel sehingga sheet
+        tersalin ke workbook baru. Kembalikan nama sheet salinan (dikenali dari daftar sheet)."""
+        awal = self.sheets()
+        n_wb = self.xl.Workbooks.Count
+        target = self._sh(sebelum) if sebelum else self.wb.Worksheets(self.wb.Worksheets.Count)
+        src.Copy(Before=target)
+        baru = [x for x in self.sheets() if x not in awal]
+        jaga = {self.wb.FullName, src.Parent.FullName}
+        while self.xl.Workbooks.Count > n_wb:  # salinan nyasar ke workbook baru: tutup tanpa simpan
+            wb_x = self.xl.Workbooks(self.xl.Workbooks.Count)
+            if wb_x.FullName in jaga:
+                break
+            wb_x.Close(False)
+        if not baru:
+            raise GagalKantor(f"Excel tidak menyalin sheet '{src.Name}' ke file tujuan (sheet: {self.sheets()})")
+        if not sebelum:  # sheet terakhir dipindah ke depan salinan -> salinan jadi sheet terakhir
+            target.Move(Before=self.wb.Worksheets(baru[0]))
+        return baru[0]
+
     def salin_sheet(self, sumber, baru, sesudah=None):
-        """Duplikat sheet (isi, format, gambar, pengaturan halaman) dengan nama baru."""
-        ws = self._sh(sumber)
-        ws.Copy(After=self._sh(sesudah or sumber))
-        self.wb.ActiveSheet.Name = baru
+        """Duplikat sheet (isi, format, gambar, pengaturan halaman) dengan nama baru, sesudah `sesudah`/`sumber`."""
+        semua = self.sheets()
+        i = semua.index(sesudah or sumber)
+        nm = self._salin_ke(self._sh(sumber), semua[i + 1] if i + 1 < len(semua) else None)
+        self.wb.Worksheets(nm).Name = baru
 
     def posisi_baris(self, sh, r):
         return self._sh(sh).Rows(r).Top
@@ -331,11 +353,7 @@ class KantorExcel:
         wb2 = self.xl.Workbooks.Open(os.path.abspath(path), UpdateLinks=0, ReadOnly=True)
         try:
             src = wb2.Worksheets(nama_src)
-            if sebelum:
-                src.Copy(Before=self._sh(sebelum))
-            else:
-                src.Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
-            ws = self.xl.ActiveSheet
+            ws = self.wb.Worksheets(self._salin_ke(src, sebelum))
             ws.Name = nama_dst
             ws.Visible = -1
         finally:
@@ -348,23 +366,17 @@ class KantorExcel:
                 pass
 
     def impor_banyak(self, path, nama):
-        """Salin sheet dari workbook lain SATU per SATU (salinan grup sheet Excel tidak selalu masuk ke workbook
-        tujuan). Tiap salinan dikenali dari sheet aktif sesudah Copy, lalu diberi nama semula."""
+        """Salin sheet dari workbook lain SATU per SATU (lewat _salin_ke: Copy(Before=...), dikenali dari daftar
+        sheet), lalu diberi nama semula."""
         wb2 = self.xl.Workbooks.Open(os.path.abspath(path), UpdateLinks=0, ReadOnly=True)
         n_wb = self.xl.Workbooks.Count
         try:
             for nm in nama:
                 src = wb2.Worksheets(nm)
                 src.Visible = -1
-                sebelum = set(self.sheets())
-                src.Copy(After=self.wb.Worksheets(self.wb.Worksheets.Count))
-                # salinan dikenali dari daftar sheet workbook tujuan (sheet aktif tidak bisa diandalkan saat
-                # Excel tidak terlihat)
-                baru = [x for x in self.sheets() if x not in sebelum]
-                if not baru:
-                    raise GagalKantor(f"Excel tidak menyalin sheet '{nm}' ke file tujuan (sheet: {self.sheets()})")
-                if nm not in baru:
-                    self.wb.Worksheets(baru[-1]).Name = nm
+                baru = self._salin_ke(src)
+                if baru != nm:
+                    self.wb.Worksheets(baru).Name = nm
             while self.xl.Workbooks.Count > n_wb:  # workbook liar lain (bila ada): tutup tanpa simpan
                 wb_x = self.xl.Workbooks(self.xl.Workbooks.Count)
                 if wb_x.FullName in (self.wb.FullName, wb2.FullName):

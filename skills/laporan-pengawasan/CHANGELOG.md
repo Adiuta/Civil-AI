@@ -25,6 +25,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Sampul jenis baru dibuat **di samping** sampul yang sudah ada (blok kolom A–K berderet ke kanan: MC-0 | TS |
   Mingguan | Bulanan | MC-100 | CCO); Mingguan & Bulanan bertumpuk **ke bawah** di kolomnya. Laporan Harian
   tanpa sampul. Cetak: tiap blok 1 area cetak, 1 sampul per halaman, urut blok kiri ke kanan.
+- Excel: **penyebab "Excel tidak menyalin sheet 'TS'"** — lewat otomasi, Copy(After=sheet terakhir) diabaikan
+  Excel sehingga sheet tersalin ke workbook baru yang tak terlihat. Semua salinan sheet kini memakai
+  Copy(Before=...) (cara yang sudah terbukti di Buat MC-0) lalu sheet terakhir dipindah ke depannya; workbook
+  nyasar ditutup tanpa disimpan.
 - Excel: salinan sheet dikenali dari daftar sheet sebelum/sesudah (bukan sheet aktif — salah saat Excel
   tersembunyi, penyebab "Excel tidak menyalin sheet 'TS'").
 
