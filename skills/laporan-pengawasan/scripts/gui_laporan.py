@@ -1348,7 +1348,7 @@ class JendelaLengkap(ui.Jendela):
         self.app, self.ll, self.mode = app, ll, mode
         self.rab = None
         c = app.cfg.get("lengkap", {})
-        self.title("Buat MC-0 (dari RAB)" if mode == "mc0" else "Laporan fisik lengkap")
+        self.title({"mc0": "Buat MC-0 (dari RAB)", "semua": "Buat Laporan Lengkap"}.get(mode, "Laporan fisik lengkap"))
         self.transient(app)
         self.geometry("1000x760")
         nb = ttk.Notebook(self)
@@ -1356,7 +1356,7 @@ class JendelaLengkap(ui.Jendela):
         t1, t2, t3 = ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10)
         nb.add(t1, text="1. File & scan RAB")
         nb.add(t2, text="2. Data kontrak")
-        nb.add(t3, text="3. Bagian & generate")
+        nb.add(t3, text="3. Laporan & generate" if mode == "semua" else "3. Bagian & generate")
         # ---------- tab 1
         self.v_mode = tk.StringVar(value="baru")
         fm = ttk.Frame(t1)
@@ -1439,6 +1439,11 @@ class JendelaLengkap(ui.Jendela):
             row=2, column=0, columnspan=len(self.FORM), sticky="w", padx=4, pady=(6, 0))
         # ---------- tab 3
         self.vb = {}
+        if mode == "semua":
+            self._tab3_semua(t3, c, folder_awal)
+            self.sheet_rab, self.kelompok = "", None
+            self.v_rab.trace_add("write", lambda *_: self._file_berubah())
+            return
         if mode == "mc0":
             for key in self.BAGIAN_MC0:
                 self.vb[key] = tk.BooleanVar(value=True)
@@ -1478,6 +1483,165 @@ class JendelaLengkap(ui.Jendela):
         ttk.Button(t3, text="Generate", style="Aksi.TButton", command=self.generate).pack(anchor="e", pady=(16, 0))
         self.sheet_rab, self.kelompok = "", None
         self.v_rab.trace_add("write", lambda *_: self._file_berubah())
+
+    # ------------------------------------------------------------ Laporan Lengkap (mode "semua")
+    LANGKAH = (("mc0", "MC-0", "Database, COVER, RAB, MC-0 dari RAB (wajib, dasar semua laporan)"),
+               ("kurva", "Kurva S", "Time schedule & kurva S, jadwal otomatis per tahap kerja"),
+               ("mingguan", "Laporan Mingguan", "1 blok per minggu + sampul tiap minggu"),
+               ("bulanan", "Laporan Bulanan", "rekap tiap 4 minggu + sampul tiap bulan"),
+               ("harian", "Laporan Harian", "volume minggu dibagi ke hari kerja (tanpa sampul)"),
+               ("cco", "CCO / Addendum", "dari RAB addendum; lalu TS Add & Mingguan Add otomatis"),
+               ("mc100", "MC-100", "realisasi s/d minggu terakhir"))
+    BUTUH = {"kurva": ("mc0",), "mingguan": ("kurva",), "bulanan": ("mingguan",), "harian": ("mingguan",),
+             "cco": ("mc0",), "mc100": ("mingguan",)}
+
+    def _tab3_semua(self, t3, c, folder_awal):
+        cs = self.app.cfg.get("laporan_lengkap", {})
+        ttk.Label(t3, text="Laporan yang dibuat (berurutan ke SATU file)", font=("Segoe UI", 10, "bold"),
+                  foreground="#1F3864").pack(anchor="w")
+        fl = ttk.Frame(t3)
+        fl.pack(fill="x", pady=(4, 0))
+        self.v_langkah = {}
+        pilih_lama = set(cs.get("langkah", ["mc0", "kurva", "mingguan", "bulanan"]))
+        for i, (key, judul, ket) in enumerate(self.LANGKAH):
+            self.v_langkah[key] = tk.BooleanVar(value=key == "mc0" or key in pilih_lama)
+            ttk.Checkbutton(fl, text=judul, variable=self.v_langkah[key], state="disabled" if key == "mc0" else
+                            "normal", command=lambda k_=key: self._langkah_berubah(k_)).grid(
+                row=i, column=0, sticky="w", pady=1)
+            ttk.Label(fl, text=ket, style="Kecil.TLabel").grid(row=i, column=1, sticky="w", padx=10)
+        # pilihan tiap laporan
+        fp = ttk.LabelFrame(t3, text="Pilihan", padding=8)
+        fp.pack(fill="x", pady=(10, 0))
+        self.v_pel = tk.StringVar(value=str(cs.get("pemeliharaan", 180)))
+        self.v_isi_mg = tk.StringVar(value=cs.get("isi_mingguan", "draf"))
+        self.v_mg_harian = tk.StringVar(value=cs.get("minggu_harian", "terakhir"))
+        self.v_add = tk.StringVar(value=cs.get("addendum", ""))
+        self.v_sheet_add = tk.StringVar(value=cs.get("sheet_add", ""))
+        self.v_mulai_add = tk.StringVar(value=cs.get("mulai_add", ""))
+        self.v_ke_add = tk.StringVar(value=cs.get("ke_add", "I"))
+        r = 0
+        ttk.Label(fp, text="Kurva S: masa pemeliharaan (hari)").grid(row=r, column=0, sticky="w")
+        ttk.Spinbox(fp, from_=0, to=720, increment=30, textvariable=self.v_pel, width=8).grid(
+            row=r, column=1, sticky="w", padx=6)
+        r += 1
+        ttk.Label(fp, text="Mingguan: isi 'dalam minggu ini'").grid(row=r, column=0, sticky="w", pady=2)
+        fr = ttk.Frame(fp)
+        fr.grid(row=r, column=1, columnspan=3, sticky="w", padx=6)
+        ttk.Radiobutton(fr, text="draf dari rencana kurva S", value="draf", variable=self.v_isi_mg).pack(side="left")
+        ttk.Radiobutton(fr, text="kosong (diisi manual)", value="kosong", variable=self.v_isi_mg).pack(
+            side="left", padx=10)
+        r += 1
+        ttk.Label(fp, text="Harian: minggu ke-").grid(row=r, column=0, sticky="w", pady=2)
+        ttk.Combobox(fp, textvariable=self.v_mg_harian, values=["terakhir", "semua"], width=12).grid(
+            row=r, column=1, sticky="w", padx=6)
+        ttk.Label(fp, text="mis. terakhir · semua · 3 · 1-4", style="Kecil.TLabel").grid(row=r, column=2,
+                                                                                       sticky="w")
+        r += 1
+        ttk.Label(fp, text="CCO: file RAB addendum").grid(row=r, column=0, sticky="w", pady=(6, 2))
+        ttk.Entry(fp, textvariable=self.v_add, width=50).grid(row=r, column=1, columnspan=2, sticky="ew", padx=6,
+                                                             pady=(6, 2))
+        ttk.Button(fp, text="Pilih…", command=lambda: self._pilih(self.v_add)).grid(row=r, column=3, pady=(6, 2))
+        r += 1
+        fa = ttk.Frame(fp)
+        fa.grid(row=r, column=1, columnspan=3, sticky="w", padx=6)
+        ttk.Label(fa, text="sheet").pack(side="left")
+        ttk.Entry(fa, textvariable=self.v_sheet_add, width=14).pack(side="left", padx=(4, 12))
+        ttk.Label(fa, text="tanggal mulai addendum (dd/mm/yyyy)").pack(side="left")
+        ttk.Entry(fa, textvariable=self.v_mulai_add, width=12).pack(side="left", padx=(4, 12))
+        ttk.Label(fa, text="addendum ke-").pack(side="left")
+        ttk.Entry(fa, textvariable=self.v_ke_add, width=5).pack(side="left", padx=4)
+        ttk.Label(fp, text="sheet kosong = dicari otomatis", style="Kecil.TLabel").grid(row=r + 1, column=1,
+                                                                                    sticky="w", padx=6)
+        fp.columnconfigure(2, weight=1)
+        # simpan
+        self.v_kuning = tk.BooleanVar(value=c.get("kuning", True))
+        ttk.Checkbutton(t3, text="Tandai KUNING item tanpa analisa di sheet RAB hasil", variable=self.v_kuning).pack(
+            anchor="w", pady=(8, 0))
+        fo = ttk.Frame(t3)
+        fo.pack(fill="x", pady=(8, 0))
+        ttk.Label(fo, text="Folder hasil").pack(side="left")
+        self.v_out = tk.StringVar(value=cs.get("output") or c.get("output", folder_awal))
+        ttk.Entry(fo, textvariable=self.v_out, width=60).pack(side="left", padx=6)
+        ttk.Button(fo, text="Pilih…", command=self._pilih_out).pack(side="left")
+        ttk.Label(t3, text="Hasil: 'LAPORAN FISIK - <pekerjaan>.xlsx' berisi semua sheet yang dipilih (saling "
+                           "link: RAB -> MC-0 -> TS -> Mingguan -> Bulanan; data kontrak dari Database) + sampul "
+                           "tiap laporan di sheet COVER. Proses beberapa menit; bila satu langkah gagal, langkah "
+                           "sebelumnya tetap tersimpan.", style="Kecil.TLabel", wraplength=900,
+                  justify="left").pack(anchor="w", pady=(8, 0))
+        ttk.Button(t3, text="Buat Laporan Lengkap  ▶", style="Aksi.TButton", command=self.generate_semua).pack(
+            anchor="e", pady=(12, 0))
+
+    def _langkah_berubah(self, key):
+        """Centang laporan -> laporan yang dibutuhkannya ikut dicentang; hapus centang -> yang bergantung ikut lepas."""
+        if self.v_langkah[key].get():
+            for b in self.BUTUH.get(key, ()):
+                if not self.v_langkah[b].get():
+                    self.v_langkah[b].set(True)
+                    self._langkah_berubah(b)
+        else:
+            for k_, butuh in self.BUTUH.items():
+                if key in butuh and self.v_langkah[k_].get():
+                    self.v_langkah[k_].set(False)
+                    self._langkah_berubah(k_)
+
+    def generate_semua(self):
+        import jadwal as jd
+        if not self.rab:
+            messagebox.showerror(self.title(), "Scan RAB dulu (tab 1).", parent=self)
+            return
+        langkah = [k_ for k_, _, _ in self.LANGKAH if self.v_langkah[k_].get()]
+        cco = {}
+        if "cco" in langkah:
+            mulai = jd.ke_tanggal(self.v_mulai_add.get().strip())
+            if not (self.v_add.get().strip() and os.path.exists(self.v_add.get().strip()) and mulai):
+                messagebox.showerror(self.title(), "CCO: pilih file RAB addendum dan isi tanggal mulai addendum "
+                                     "(dd/mm/yyyy).", parent=self)
+                return
+            cco = {"addendum": self.v_add.get().strip(), "sheet_add": self.v_sheet_add.get().strip(),
+                   "mulai": mulai.isoformat(), "ke": self.v_ke_add.get().strip() or "I"}
+        out = self.v_out.get().strip() or os.path.dirname(self.v_rab.get().strip())
+        data = {k: v.get().strip() for k, v in self.v.items()}
+        nama = re.sub(r'[\\/:*?"<>|]+', " ", data.get("pekerjaan") or "PROYEK")[:80].strip()
+        hasil = os.path.join(out, f"LAPORAN FISIK - {nama}.xlsx")
+        if os.path.exists(hasil) and not messagebox.askyesno(
+                self.title(), f"File sudah ada:\n{hasil}\n\nTimpa (dibuat ulang dari awal)?", parent=self):
+            return
+        os.makedirs(DATA_APP, exist_ok=True)
+        pj = os.path.join(DATA_APP, "data_lengkap.json")
+        with open(pj, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        kop = {k_: v.get().strip() for k_, v in self.v_kop.items()}
+        libur = self.app.cfg.get("libur", [])
+        rencana = {"output": hasil, "rab": self.v_rab.get().strip(), "sheet": self.rab["sheet"],
+                   "kelompok": self.kelompok + 1 if self.kelompok is not None else 0,
+                   "analisa": self.v_ana.get().strip(), "data": pj, "kop": arg_logo(self.app, kop),
+                   "tanpa_kuning": not self.v_kuning.get(), "langkah": langkah,
+                   "pemeliharaan": self._angka(self.v_pel.get(), 180), "isi_mingguan": self.v_isi_mg.get(),
+                   "cco": cco, "harian": {"minggu": self.v_mg_harian.get().strip() or "terakhir",
+                                          "libur": "; ".join(f"{iso}={ket}" if ket else iso for iso, ket in libur),
+                                          "ahsp": self.app.cfg.get("generate", {}).get("ahsp", ""), "pdf": False}}
+        pr = os.path.join(DATA_APP, "rencana_lengkap.json")
+        with open(pr, "w", encoding="utf-8") as f:
+            json.dump(rencana, f, ensure_ascii=False, indent=1)
+        self.app.cfg["lengkap"] = dict(self.app.cfg.get("lengkap", {}), rab=self.v_rab.get().strip(),
+                                       analisa=self.v_ana.get().strip(), data=data, kuning=self.v_kuning.get(),
+                                       file_kontrak=self.v_dk.get().strip(), **kop)
+        self.app.cfg["laporan_lengkap"] = {"langkah": langkah, "pemeliharaan": self.v_pel.get(),
+                                           "isi_mingguan": self.v_isi_mg.get(),
+                                           "minggu_harian": self.v_mg_harian.get(), "addendum": self.v_add.get(),
+                                           "sheet_add": self.v_sheet_add.get(), "mulai_add": self.v_mulai_add.get(),
+                                           "ke_add": self.v_ke_add.get(), "output": out}
+        self.app._simpan()
+        judul = self.title()
+        self.destroy()
+        self.app.jalankan([os.path.join(HERE, "laporan_berantai.py"), "--rencana", pr], judul, hasil=hasil)
+
+    @staticmethod
+    def _angka(v, cadangan):
+        try:
+            return int(float(str(v).strip()))
+        except ValueError:
+            return cadangan
 
     def _pilih_kontrak(self):
         p = filedialog.askopenfilename(parent=self, title="Pilih file Excel data kontrak",
@@ -2163,8 +2327,18 @@ class App(ctk.CTk):
         # variabel lama tetap ada (konfigurasi tersimpan), tidak ditampilkan
         self.v_fisik2, self.v_out2 = tk.StringVar(), tk.StringVar()
         self.f_paket2 = ttk.Frame(f)
+        nb = self.nb_fisik = ui.Notebook(f)
+        nb.pack(fill="both", expand=True, padx=32)
+        t_lengkap = ctk.CTkFrame(nb, fg_color="transparent")
+        f = ctk.CTkFrame(nb, fg_color="transparent")  # tab per laporan (isi lama)
+        nb.add(t_lengkap, text="  1. Laporan Lengkap  ")
+        nb.add(f, text="  2. Per Laporan  ")
+        nb.select(0 if self.cfg.get("tab_fisik", 0) == 0 else 1)
+        nb._seg.configure(command=lambda nama: (nb._pilih_nama(nama),
+                                                self.cfg.__setitem__("tab_fisik", nb.index())))
+        self._tab_lengkap(t_lengkap)
         alur = ctk.CTkFrame(f, fg_color="transparent")
-        alur.pack(fill="x", padx=32, pady=(0, 10))
+        alur.pack(fill="x", padx=0, pady=(0, 10))
         for i, t in enumerate(("RAB", "MC-0", "Kurva S", "Mingguan", "Bulanan / Harian / MC-100")):
             if i:
                 ctk.CTkLabel(alur, text="→", font=ui.huruf(13), text_color=ui.REDUP).pack(side="left", padx=6)
@@ -2172,9 +2346,9 @@ class App(ctk.CTk):
                          fg_color=ui.AKSEN_LEMBUT, text_color=ui.AKSEN).pack(side="left")
         ctk.CTkLabel(f, text="Tiap tombol meminta file masukannya sendiri; hasil bisa disimpan ke file yang sama "
                              "atau sebagai file baru.", font=ui.huruf(12), text_color=ui.REDUP, anchor="w").pack(
-            fill="x", padx=34, pady=(0, 6))
+            fill="x", padx=2, pady=(0, 6))
         grid = ctk.CTkFrame(f, fg_color="transparent")
-        grid.pack(fill="both", expand=True, padx=24)
+        grid.pack(fill="both", expand=True, padx=0)
         for i, (key, judul, masukan, ket, aktif) in enumerate(self.KARTU_FISIK):
             k = ui.Kartu(grid)
             k.grid(row=i // 3, column=i % 3, sticky="nsew", padx=8, pady=8)
@@ -2197,6 +2371,49 @@ class App(ctk.CTk):
                 self.tombol_fisik.append(b)
         for c in range(3):
             grid.grid_columnconfigure(c, weight=1, uniform="kartu")
+
+    def _tab_lengkap(self, f):
+        """Tab 'Laporan Lengkap': semua laporan fisik dari 1 file RAB sekali jalan, pilih lewat checklist."""
+        k = ui.Kartu(f)
+        k.pack(fill="x", pady=(0, 10))
+        atas = ctk.CTkFrame(k, fg_color="transparent")
+        atas.pack(fill="x", padx=24, pady=(22, 0))
+        ctk.CTkLabel(atas, text="★", width=48, height=48, corner_radius=12, font=ui.huruf(22, True),
+                     fg_color=ui.AKSEN_LEMBUT, text_color=ui.AKSEN).pack(side="left")
+        judul = ctk.CTkFrame(atas, fg_color="transparent")
+        judul.pack(side="left", padx=(14, 0), fill="x", expand=True)
+        ctk.CTkLabel(judul, text="Buat Laporan Lengkap", font=ui.huruf(20, True), text_color=ui.TEKS,
+                     anchor="w").pack(fill="x")
+        ctk.CTkLabel(judul, text="Dari 1 file RAB langsung jadi 1 file laporan fisik: pilih laporan yang dibuat "
+                                 "lewat checklist, sisanya otomatis.", font=ui.huruf(13), text_color=ui.REDUP,
+                     anchor="w", justify="left", wraplength=760).pack(fill="x")
+        alur = ctk.CTkFrame(k, fg_color="transparent")
+        alur.pack(fill="x", padx=24, pady=(18, 0))
+        for i, (key, t) in enumerate((("mc0", "MC-0"), ("kurva", "Kurva S"), ("mingguan", "Mingguan"),
+                                      ("bulanan", "Bulanan"), ("harian", "Harian"), ("cco", "CCO"),
+                                      ("mc100", "MC-100"))):
+            if i:
+                ctk.CTkLabel(alur, text="→", font=ui.huruf(13), text_color=ui.REDUP).pack(side="left", padx=5)
+            ctk.CTkLabel(alur, text=f" {self.IKON_FISIK.get(key, '')}  {t} ", height=28, corner_radius=14,
+                         font=ui.huruf(12, True), fg_color=ui.AKSEN_LEMBUT, text_color=ui.AKSEN).pack(side="left")
+        poin = ("Checklist laporan: MC-0 (wajib) · Kurva S · Mingguan · Bulanan · Harian · CCO / Addendum · MC-100 — "
+                "laporan yang dibutuhkan ikut tercentang otomatis",
+                "Semua sheet di satu file dan saling link (RAB → MC-0 → TS → Mingguan → Bulanan; data kontrak dari "
+                "Database) — ubah sekali, semua ikut",
+                "Sampul tiap laporan di sheet COVER; CCO otomatis lanjut ke TS Add & Mingguan Add",
+                "Bila satu langkah gagal, langkah sebelumnya tetap tersimpan dan bisa dilanjutkan dari tab "
+                "'Per Laporan'")
+        for t in poin:
+            ctk.CTkLabel(k, text="•  " + t, font=ui.huruf(12), text_color=ui.REDUP, anchor="w", justify="left",
+                         wraplength=820).pack(fill="x", padx=26, pady=(8, 0))
+        b = ui.Button(k, text="Buat Laporan Lengkap  →", style="Aksi.TButton",
+                      command=lambda: JendelaLengkap(self, self.cfg.get("laporan_lengkap", {}).get("output", "")
+                                                     or self.cfg.get("lengkap", {}).get("output", ""), mode="semua"))
+        b.pack(anchor="w", padx=24, pady=(18, 24))
+        self.tombol_fisik.append(b)
+        ctk.CTkLabel(f, text="Butuh satu laporan saja, atau melanjutkan file yang sudah ada? Pakai tab "
+                             "'2. Per Laporan'.", font=ui.huruf(12), text_color=ui.REDUP, anchor="w").pack(
+            fill="x", padx=2)
 
     def buat_fisik(self, jenis):
         if jenis == "mc0":

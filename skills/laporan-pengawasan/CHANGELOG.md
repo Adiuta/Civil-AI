@@ -21,6 +21,15 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Lengkap sekali jalan
+- Halaman **Laporan Fisik** dibagi 2 tab: **1. Laporan Lengkap** dan **2. Per Laporan** (7 tombol seperti sebelumnya).
+- **Buat Laporan Lengkap**: file RAB -> scan -> data kontrak & kop -> **checklist** (MC-0 wajib, Kurva S, Mingguan,
+  Bulanan, Harian, CCO / Addendum, MC-100; laporan yang dibutuhkan ikut tercentang otomatis) + pilihan (masa
+  pemeliharaan, isi Mingguan draf/kosong, minggu Harian, RAB addendum + tanggal mulai CCO). Semua dibuat berurutan
+  ke **satu file** `LAPORAN FISIK - <pekerjaan>.xlsx` (`scripts/laporan_berantai.py`): MC-0 -> Kurva S -> Mingguan
+  -> [CCO -> TS Add -> Mingguan Add] -> Bulanan -> Harian -> MC-100. Bila satu langkah gagal, langkah sebelumnya
+  tetap tersimpan.
+
 ### Laporan Mingguan: tanda tangan konsultan & baris rekap
 - Penanda tangan konsultan: **Team Leader** bila ada di Database, selain itu **Inspector** (nama & jabatan ikut
   otomatis bila Database diubah). Laporan Harian tetap Inspector.
