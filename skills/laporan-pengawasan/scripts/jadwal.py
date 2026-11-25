@@ -301,12 +301,24 @@ def bagi(bobot, mulai, d, n_minggu):
     return hasil
 
 
+def sebaran(x, n_minggu):
+    """{minggu: bobot} item: 'porsi' tetap (mis. dari time schedule lama, {minggu: nilai}) diskalakan ke bobot item
+    (3 desimal, sisa pembulatan ke minggu terakhir); tanpa porsi -> dibagi rata (bagi)."""
+    porsi = {int(w): float(v) for w, v in (x.get("porsi") or {}).items() if v and 1 <= int(w) <= n_minggu}
+    if not porsi:
+        return bagi(x["bobot"], x["mulai"], x.get("durasi") or 1, n_minggu)
+    tot, w_akhir = sum(porsi.values()), max(porsi)
+    hasil = {w: round(v / tot * x["bobot"], 3) for w, v in sorted(porsi.items()) if w != w_akhir}
+    hasil[w_akhir] = round(x["bobot"] - sum(hasil.values()), 3)
+    return dict(sorted(hasil.items()))
+
+
 def rencana(baris, n_minggu):
     """(per_minggu, kumulatif) dalam % dari jadwal baris."""
     per = [0.0] * n_minggu
     for x in baris:
         if x["jenis"] in ("item", "subitem") and x.get("bobot") and x.get("mulai"):
-            for w, v in bagi(x["bobot"], x["mulai"], x["durasi"], n_minggu).items():
+            for w, v in sebaran(x, n_minggu).items():
                 per[w - 1] += v
     kum, s = [], 0.0
     for v in per:

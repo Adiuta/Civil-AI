@@ -1362,8 +1362,9 @@ class JendelaLengkap(ui.Jendela):
         fm = ttk.Frame(t1)
         fm.pack(fill="x")
         ttk.Radiobutton(fm, text="Proyek baru dari RAB", value="baru", variable=self.v_mode).pack(side="left")
-        ttk.Radiobutton(fm, text="Perbarui laporan fisik lama (tahap 4, segera hadir)", value="lama",
-                        variable=self.v_mode, state="disabled").pack(side="left", padx=12)
+        ttk.Radiobutton(fm, text="Perbarui laporan fisik lama…", value="lama", variable=self.v_mode,
+                        command=lambda: (self.v_mode.set("baru"), self.destroy(), JendelaPerbarui(app))).pack(
+            side="left", padx=12)
         self.v_rab = tk.StringVar(value=c.get("rab", ""))
         self.v_ana = tk.StringVar(value=c.get("analisa", ""))
         self.v_dk = tk.StringVar(value=c.get("file_kontrak", ""))
@@ -1840,6 +1841,93 @@ class JendelaLengkap(ui.Jendela):
         judul = self.title()  # ambil sebelum jendela ditutup
         self.destroy()
         self.app.jalankan(a, judul, hasil=hasil)
+
+
+class JendelaPerbarui(ui.Jendela):
+    """Tahap 4: laporan fisik lama (template lama) -> file baru format template baru."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        c = app.cfg.get("perbarui_lama", {})
+        self.title("Perbarui Laporan Fisik Lama")
+        self.transient(app)
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        biru = dict(font=("Segoe UI", 10, "bold"), foreground="#1F3864")
+        ttk.Label(f, text="File laporan fisik lama (Database, RAB, MC O, SC/TS, Mingguan …)", **biru).grid(
+            row=0, column=0, columnspan=3, sticky="w")
+        self.v_lama = tk.StringVar(value=c.get("lama", ""))
+        ttk.Entry(f, textvariable=self.v_lama, width=70).grid(row=1, column=0, columnspan=2, sticky="ew", pady=4)
+        ttk.Button(f, text="Pilih…", command=self._pilih).grid(row=1, column=2, padx=4)
+        ttk.Label(f, text="Simpan sebagai file baru (file lama tidak diubah)", **biru).grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        self.v_out = tk.StringVar(value=c.get("output", ""))
+        ttk.Entry(f, textvariable=self.v_out, width=70).grid(row=3, column=0, columnspan=2, sticky="ew", pady=4)
+        ttk.Button(f, text="Simpan ke…", command=self._simpan_ke).grid(row=3, column=2, padx=4)
+        ttk.Label(f, text="kosong = '<nama file lama> - BARU.xlsx' di folder yang sama", style="Kecil.TLabel").grid(
+            row=4, column=0, columnspan=3, sticky="w")
+        fo = ttk.LabelFrame(f, text="Laporan Mingguan: kolom 'Dalam Minggu Ini'", padding=6)
+        fo.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        self.v_isi = tk.StringVar(value=c.get("isi", "draf"))
+        ttk.Radiobutton(fo, text="Dibagi sesuai TS (draf, koreksi sesuai lapangan di Excel)", value="draf",
+                        variable=self.v_isi).pack(anchor="w")
+        ttk.Radiobutton(fo, text="Kosong (diisi sendiri; Harian & MC-100 dibuat belakangan)", value="kosong",
+                        variable=self.v_isi).pack(anchor="w")
+        fp = ttk.Frame(f)
+        fp.grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(fp, text="Masa pemeliharaan (hari)").pack(side="left")
+        self.v_pml = tk.StringVar(value=str(c.get("pemeliharaan", 180)))
+        ttk.Entry(fp, textvariable=self.v_pml, width=6).pack(side="left", padx=6)
+        self.v_harian = tk.BooleanVar(value=c.get("harian", True))
+        ttk.Checkbutton(f, text="Buat ulang Laporan Harian (aturan baru, semua minggu)", variable=self.v_harian).grid(
+            row=7, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        ttk.Label(f, text="Dibuat: Database, COVER, RAB, MC-0, TS (sebaran per minggu persis dari SC/TS lama), "
+                          "Mingguan, Realisasi Pelaksanaan, Bulanan, Harian, MC-100. Addendum (CCO) belum ikut — "
+                          "buat lewat menu CCO. Kop COVER dari form Buat MC-0.",
+                  style="Kecil.TLabel", wraplength=620, justify="left").grid(row=8, column=0, columnspan=3,
+                                                                             sticky="w", pady=(10, 0))
+        b = ttk.Frame(f)
+        b.grid(row=9, column=0, columnspan=3, sticky="e", pady=(12, 0))
+        ttk.Button(b, text="Batal", command=self.destroy).pack(side="right")
+        ttk.Button(b, text="Perbarui  →", style="Aksi.TButton", command=self.mulai).pack(side="right", padx=6)
+        f.columnconfigure(0, weight=1)
+
+    def _pilih(self):
+        p = filedialog.askopenfilename(parent=self, filetypes=[("Excel", "*.xlsx *.xlsm")])
+        if p:
+            self.v_lama.set(os.path.normpath(p))
+
+    def _simpan_ke(self):
+        p = filedialog.asksaveasfilename(parent=self, defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")])
+        if p:
+            self.v_out.set(os.path.normpath(p))
+
+    def mulai(self):
+        lama = self.v_lama.get().strip()
+        if not os.path.isfile(lama):
+            messagebox.showerror(self.title(), "Pilih file laporan fisik lama dulu.", parent=self)
+            return
+        out = self.v_out.get().strip() or os.path.splitext(lama)[0] + " - BARU.xlsx"
+        if os.path.normcase(os.path.abspath(out)) == os.path.normcase(os.path.abspath(lama)):
+            messagebox.showerror(self.title(), "File hasil harus berbeda dari file lama.", parent=self)
+            return
+        if os.path.exists(out) and not messagebox.askyesno(self.title(), f"{out}\nsudah ada. Timpa?", parent=self):
+            return
+        try:
+            pml = int(self.v_pml.get().strip() or 180)
+        except ValueError:
+            messagebox.showerror(self.title(), "Masa pemeliharaan harus angka (hari).", parent=self)
+            return
+        self.app.cfg["perbarui_lama"] = {"lama": lama, "output": self.v_out.get().strip(), "isi": self.v_isi.get(),
+                                         "pemeliharaan": pml, "harian": self.v_harian.get()}
+        self.app._simpan()
+        a = [os.path.join(HERE, "perbarui_lama.py"), lama, "--output", out, "--isi", self.v_isi.get(),
+             "--pemeliharaan", str(pml)] + arg_logo(self.app)
+        if not self.v_harian.get():
+            a.append("--tanpa-harian")
+        self.destroy()
+        self.app.jalankan(a, "Perbarui laporan fisik lama", hasil=out)
 
 
 class JendelaMasukan(ui.Jendela):
@@ -2466,6 +2554,22 @@ class App(ctk.CTk):
                                                      or self.cfg.get("lengkap", {}).get("output", ""), mode="semua"))
         b.pack(anchor="w", padx=24, pady=(18, 24))
         self.tombol_fisik.append(b)
+        k2 = ui.Kartu(f)
+        k2.pack(fill="x", pady=(0, 10))
+        a2 = ctk.CTkFrame(k2, fg_color="transparent")
+        a2.pack(fill="x", padx=24, pady=(18, 0))
+        ctk.CTkLabel(a2, text="↻", width=48, height=48, corner_radius=12, font=ui.huruf(22, True),
+                     fg_color=ui.AKSEN_LEMBUT, text_color=ui.AKSEN).pack(side="left")
+        j2 = ctk.CTkFrame(a2, fg_color="transparent")
+        j2.pack(side="left", padx=(14, 0), fill="x", expand=True)
+        ctk.CTkLabel(j2, text="Perbarui Laporan Fisik Lama", font=ui.huruf(18, True), text_color=ui.TEKS,
+                     anchor="w").pack(fill="x")
+        ctk.CTkLabel(j2, text="File laporan fisik format lama → file baru format template baru (data kontrak, RAB, "
+                              "MC-0, jadwal SC lama persis, Mingguan, Real Pel, Bulanan, Harian, MC-100).",
+                     font=ui.huruf(12), text_color=ui.REDUP, anchor="w", justify="left", wraplength=760).pack(fill="x")
+        b2 = ui.Button(k2, text="Perbarui File Lama  →", style="Aksi.TButton", command=lambda: JendelaPerbarui(self))
+        b2.pack(anchor="w", padx=24, pady=(14, 20))
+        self.tombol_fisik.append(b2)
         ctk.CTkLabel(f, text="Butuh satu laporan saja, atau melanjutkan file yang sudah ada? Pakai tab "
                              "'2. Per Laporan'.", font=ui.huruf(12), text_color=ui.REDUP, anchor="w").pack(
             fill="x", padx=2)

@@ -292,7 +292,7 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
                 else:
                     mg = [(v or None) for v in (b.get("mg") or [])[:N]] + [None] * max(0, N - len(b.get("mg") or []))
             elif j in ("item", "subitem") and b.get("bobot") and b.get("mulai"):
-                bagian = sorted(jd.bagi(b["bobot"], b["mulai"], b.get("durasi") or 1, N).items())
+                bagian = sorted(jd.sebaran(b, N).items())
                 for x, (w, v) in enumerate(bagian):
                     if not link:
                         mg[w - 1] = v

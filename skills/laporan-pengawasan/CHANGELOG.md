@@ -21,6 +21,16 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Tahap 4: Perbarui laporan fisik lama
+- Menu baru **Perbarui Laporan Fisik Lama** (tab *Laporan Lengkap*, juga pilihan di form Buat MC-0;
+  `scripts/perbarui_lama.py`): file laporan fisik format lama → **file baru** format template baru (file lama tidak
+  diubah). Dibuat: Database (data kontrak + jabatan OPD; *PPK Baru* bila ada), COVER, RAB, MC-0, TS, Mingguan,
+  Realisasi Pelaksanaan, Bulanan, Harian (aturan baru), MC-100 — semua saling link.
+- TS: sebaran rencana tiap item tiap minggu **persis dari sheet SC/TS lama** (kolom dikenali dari kepala tabel;
+  diskalakan ke bobot MC-0 bila bobotnya beda pembulatan). Uji Pasar Rakyat Menanga: kumulatif 14 minggu sama.
+- Mingguan: pilihan *dibagi sesuai TS* (draf) atau *kosong* (Harian & MC-100 dibuat belakangan).
+- Addendum (CCO, SC add, Mingguan Add) belum ikut — buat lewat menu CCO.
+
 ### Real Pel & TS mengikuti contoh pengguna; link tidak putus saat sheet dibuat ulang
 - Bar kanan TS & Real Pel kembali **batang hitam skala 0–100 %** seperti contoh (label 100 % di baris item pertama,
   0 % di bawah item terakhir, tinggi batang menyesuaikan jumlah baris). Indikator REN/REAL/DEV dihapus.

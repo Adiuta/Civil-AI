@@ -13,7 +13,7 @@ ke file yang sama (link antar-sheet & ke Database tetap hidup). Bila satu langka
 
 rencana.json:
     {"output": "...xlsx", "rab": "...", "sheet": "RAB", "kelompok": 0, "analisa": "", "data": "data.json",
-     "kop": ["--kop-dinas", "...", ...], "tanpa_kuning": false,
+     "kop": ["--kop-dinas", "...", ...], "tanpa_kuning": false, "jadwal": "(opsional) JSON jadwal Kurva S",
      "langkah": ["mc0", "kurva", "mingguan", "cco", "bulanan", "harian", "mc100"],
      "pemeliharaan": 180, "isi_mingguan": "draf",
      "cco": {"addendum": "...", "sheet_add": "", "mulai": "2026-12-01", "ke": "I"},
@@ -70,9 +70,9 @@ def rencana_langkah(r):
                 a.append("--tanpa-kuning")
             hasil.append((x, "laporan_lengkap", a))
         elif x == "kurva":
-            hasil.append((x, "kurva_s", ["--mc0", out, "--sheet", r.get("sheet_mc0", "MC O"),
-                                         "--pemeliharaan", r.get("pemeliharaan", 180),
-                                         "--output", _sementara(out, "ts"), "--gabung-ke", out] + kop))
+            sumber = ["--jadwal", r["jadwal"]] if r.get("jadwal") else ["--mc0", out, "--sheet", r.get("sheet_mc0", "MC O")]
+            hasil.append((x, "kurva_s", sumber + ["--pemeliharaan", r.get("pemeliharaan", 180),
+                                                  "--output", _sementara(out, "ts"), "--gabung-ke", out] + kop))
         elif x == "mingguan":
             hasil.append((x, "mingguan", [out, "--isi", r.get("isi_mingguan", "draf"),
                                           "--minggu", r.get("minggu_mingguan") or "semua",
@@ -115,13 +115,8 @@ def rencana_langkah(r):
     return hasil
 
 
-def main():
-    import argparse
-    ap = argparse.ArgumentParser(description="Laporan fisik lengkap sekali jalan (MC-0 s/d MC-100)")
-    ap.add_argument("--rencana", required=True, help="JSON rencana (lihat docstring)")
-    a = ap.parse_args()
-    with open(a.rencana, encoding="utf-8") as f:
-        r = json.load(f)
+def jalankan(r):
+    """Jalankan langkah rencana `r` berurutan; galat -> SystemExit dengan langkah yang gagal."""
     langkah = rencana_langkah(r)
     if not langkah:
         raise SystemExit("Tidak ada laporan yang dipilih.")
@@ -140,6 +135,15 @@ def main():
                              f"{r['output']}; perbaiki lalu lanjutkan dari menu {NAMA[kunci]}.")
         print(f"[{i}/{len(langkah)}] {NAMA[kunci]} selesai ({time.time() - t1:.0f} dtk)")
     print(f"\nSelesai semua ({time.time() - t0:.0f} dtk): {r['output']}")
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description="Laporan fisik lengkap sekali jalan (MC-0 s/d MC-100)")
+    ap.add_argument("--rencana", required=True, help="JSON rencana (lihat docstring)")
+    a = ap.parse_args()
+    with open(a.rencana, encoding="utf-8") as f:
+        jalankan(json.load(f))
 
 
 if __name__ == "__main__":
