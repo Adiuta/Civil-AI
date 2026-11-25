@@ -112,6 +112,30 @@ def minggu_kalender(mulai, hari):
 
 
 # ----------------------------------------------------------------- baris jadwal dari MC-0 / RAB
+POLA_GRUP = re.compile(r"(?:[IVXLC]+|[A-Z])\.?")                 # I, II., A, B.  (nomor grup dari RAB)
+POLA_SUBGRUP = re.compile(r"(?:[IVXLC]+|[A-Z])\.\d+\.?")          # I.1, A.2.
+
+
+def jenis_nomor(no):
+    """'grup' / 'subgrup' dari teks nomor (format RAB asal: Romawi atau huruf), selain itu None."""
+    no = (no or "").strip()
+    if POLA_SUBGRUP.fullmatch(no):
+        return "subgrup"
+    if POLA_GRUP.fullmatch(no):
+        return "grup"
+    return None
+
+
+def dengan_pemisah(baris):
+    """Sisipkan 1 baris kosong sebelum tiap kepala grup (kecuali yang pertama): pemisah antar pekerjaan."""
+    hasil = []
+    for b in baris:
+        if b.get("jenis") == "grup" and hasil:
+            hasil.append({"jenis": "kosong"})
+        hasil.append(b)
+    return hasil
+
+
 def bobot_mc0(path, sheet):
     """Kolom bobot di sheet MC-0 (template: V = ROUND(U,3), boleh diisi manual): kolom di kanan tabel yang
     totalnya (baris REAL COST) = 100; bila ada beberapa (U & V), yang paling kanan. -> (kolom, {baris: bobot})."""
@@ -149,6 +173,12 @@ def sumber_rab(rab):
     return hasil
 
 
+def _no(b, cadangan):
+    """Nomor dari RAB / MC-0 masukan apa adanya; nomor buatan hanya bila sel nomor kosong."""
+    no = " ".join(str(b.get("no") or "").split())
+    return no or cadangan
+
+
 def baris_dari_rab(rab):
     """Baris time schedule dari hasil baca_rab.baca() sheet MC-0/RAB:
     [{jenis, no, uraian, sat, vol, jumlah, bobot, grup, tahap}] (grup = indeks bangunan, 0 = persiapan/umum)."""
@@ -160,24 +190,26 @@ def baris_dari_rab(rab):
             g += 1
             sg, n_item, konteks = 0, 0, tahap(b["uraian"])
             grup_nama = b["uraian"]
-            hasil.append({"jenis": "grup", "no": ROMAWI[g] if g < len(ROMAWI) else str(g), "uraian": b["uraian"],
+            hasil.append({"jenis": "grup", "no": _no(b, ROMAWI[g] if g < len(ROMAWI) else str(g)),
+                          "uraian": b["uraian"],
                           "grup": g, "r": b.get("r")})
         elif j == "subgrup":
             sg += 1
             n_item = 0
             konteks = tahap(b["uraian"], tahap(grup_nama))
-            hasil.append({"jenis": "subgrup", "no": f"{ROMAWI[g] if g else ''}.{sg}", "uraian": b["uraian"],
+            hasil.append({"jenis": "subgrup", "no": _no(b, f"{ROMAWI[g] if g else ''}.{sg}"),
+                          "uraian": b["uraian"],
                           "grup": g, "r": b.get("r")})
         elif j == "induk":
             n_item += 1
             konteks = tahap(b["uraian"], konteks)
-            hasil.append({"jenis": "induk", "no": str(n_item), "uraian": b["uraian"], "grup": g,
+            hasil.append({"jenis": "induk", "no": _no(b, str(n_item)), "uraian": b["uraian"], "grup": g,
                           "tahap": konteks, "r": b.get("r")})
         elif j in ("item", "subitem"):
             if j == "item":
                 n_item += 1
             t = tahap(b["uraian"], konteks)
-            hasil.append({"jenis": j, "no": str(n_item) if j == "item" else "-", "uraian": b["uraian"],
+            hasil.append({"jenis": j, "no": _no(b, str(n_item)) if j == "item" else "-", "uraian": b["uraian"],
                           "sat": b.get("sat"), "vol": b.get("vol"), "harga": b.get("harga"),
                           "jumlah": b.get("jumlah") if b.get("jumlah") is not None else
                           (b.get("vol") or 0) * (b.get("harga") or 0), "grup": g, "tahap": t, "r": b.get("r")})
@@ -361,9 +393,9 @@ def baca_ts(path, sheet=None, add=False):
             continue
         vol = vol if isinstance(vol, (int, float)) else None
         bobot = ws.cell(r, 10).value if isinstance(ws.cell(r, 10).value, (int, float)) else 0
-        if re.fullmatch(r"[IVXL]+", no):
+        if jenis_nomor(no) == "grup":
             jenis = "grup"
-        elif re.fullmatch(r"[IVXL]+\.\d+", no):
+        elif jenis_nomor(no) == "subgrup":
             jenis = "subgrup"
         elif ur == "-" and d_:
             jenis, ur = "subitem", d_
@@ -417,9 +449,9 @@ def baca_mingguan(path, sheet=None):
             continue
         vol = ws.cell(r, 8).value if isinstance(ws.cell(r, 8).value, (int, float)) else None
         bobot = ws.cell(r, 10).value if isinstance(ws.cell(r, 10).value, (int, float)) else 0
-        if re.fullmatch(r"[IVXL]+", no):
+        if jenis_nomor(no) == "grup":
             jenis = "grup"
-        elif re.fullmatch(r"[IVXL]+\.\d+", no):
+        elif jenis_nomor(no) == "subgrup":
             jenis = "subgrup"
         elif ur == "-" and d_:
             jenis, ur = "subitem", d_

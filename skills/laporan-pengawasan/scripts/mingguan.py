@@ -67,7 +67,8 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
     N = len(minggu)
     if not N:
         raise SystemExit("Sheet TS tidak punya kolom minggu.")
-    baris = [b for b in ts["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item", "subitem")]
+    baris = jd.dengan_pemisah([b for b in ts["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item",
+                                                                      "subitem")])
     data = dict(ll.DATA_KOSONG, **{k: v for k, v in (data or {}).items() if v not in (None, "")})
     P = ll.pola_template(template)
     pola = _pola_mingguan(P)
@@ -92,7 +93,7 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         log(f"  - {nm} ({time.time() - t0:.0f} dtk)")
     try:
         ll.isi_database(k, P, data)
-        if link and not all(b.get("r") for b in baris):
+        if link and not all(b.get("r") for b in baris if b["jenis"] != "kosong"):
             link = False
         if link and ts["sheet"] not in k.sheets():  # mis. 'TS Add': tempat rujukan di file sementara
             k.tambah_sheet(ts["sheet"])
@@ -122,9 +123,11 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         for i, b in enumerate(baris):
             r = i_awal + i
             j = b["jenis"]
-            k.salin_baris("_pola", urut.index(j) + 1, SHEET, r)
+            k.salin_baris("_pola", urut.index("induk" if j == "kosong" else j) + 1, SHEET, r)
             kiri = [None] * 9  # B..J
-            if link:
+            if j == "kosong":  # pemisah antar pekerjaan
+                pass
+            elif link:
                 T = lambda c: ll.sel(ts["sheet"], c, b["r"])  # noqa: E731
                 kiri[0], kiri[1] = ll.link(T("B")), ll.link(T("C"))
                 kiri[2] = ll.link(T("D")) if j == "subitem" else None  # D kosong: uraian di C meluber

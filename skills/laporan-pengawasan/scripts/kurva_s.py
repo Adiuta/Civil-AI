@@ -128,7 +128,8 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
     N = len(minggu)
     if N < 1:
         raise SystemExit("Jumlah minggu 0: periksa tanggal SPMK & waktu pelaksanaan.")
-    baris = [b for b in jdw["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item", "subitem")]
+    baris = jd.dengan_pemisah([b for b in jdw["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item",
+                                                                      "subitem")])
     data = dict(ll.DATA_KOSONG, **{k: v for k, v in (jdw.get("data") or {}).items() if v not in (None, "")})
     pemeliharaan = jdw.get("pemeliharaan") or 180
     tot_bobot = sum(b.get("bobot") or 0 for b in baris if b["jenis"] in ("item", "subitem"))
@@ -195,7 +196,7 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         src = jdw.get("sumber") or {}
         kol = src.get("kol") or {}
         if link and not (src.get("sheet") and all(x in kol for x in ("no", "uraian", "vol", "harga")) and
-                         all(b.get("r") for b in baris)):
+                         all(b.get("r") for b in baris if b["jenis"] != "kosong")):
             link = False
             log("  * sumber MC-0 tidak lengkap: baris TS ditulis sebagai nilai (bukan link)")
         if link:
@@ -205,9 +206,11 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         for i, b in enumerate(baris):
             r = i_awal + i
             j = b["jenis"]
-            k.salin_baris("_pola", urut.index(j) + 1, SHEET, r)
+            k.salin_baris("_pola", urut.index("induk" if j == "kosong" else j) + 1, SHEET, r)
             isi = [None] * 9  # B..J
-            if link:
+            if j == "kosong":  # pemisah antar pekerjaan
+                pass
+            elif link:
                 S_ = lambda c: ll.sel(src["sheet"], c, b["r"])  # noqa: E731
                 isi[0], isi[1] = ll.link(S_(kol["no"])), ll.link(S_(kol["uraian"]))
                 if j == "subitem":  # kolom D hanya untuk subitem; selain itu kosong supaya uraian di C meluber

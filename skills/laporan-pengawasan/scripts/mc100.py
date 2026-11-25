@@ -56,9 +56,9 @@ def baca_mc0(path, sheet=None):
         vol, harga = _n(ws.cell(r, 8).value), _n(ws.cell(r, 9).value)
         if not (b or c or d) or t(ws.cell(r, 6).value).upper().startswith("JUMLAH"):
             jenis = "kosong"
-        elif re.fullmatch(r"[IVXL]+", b):
+        elif jd.jenis_nomor(b) == "grup":
             jenis = "grup"
-        elif re.fullmatch(r"[IVXL]+\.\d+", b):
+        elif jd.jenis_nomor(b) == "subgrup":
             jenis = "subgrup"
         elif c == "-" and d:
             jenis = "subitem"

@@ -21,6 +21,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Penomoran dari RAB & pemisah antar pekerjaan
+- **Tidak ada penomoran baru**: nomor dari RAB masukan dipakai apa adanya di RAB, MC-0, TS, Mingguan, Bulanan &
+  MC-100 (mis. "A." tetap "A.", "I" tetap "I", "1." tetap "1."). Nomor buatan hanya bila sel nomor di RAB kosong.
+- Grup bernomor huruf (A., B.) dikenali sama seperti Romawi (I, II) di semua pembaca sheet.
+- TS, Mingguan & Bulanan: **1 baris kosong sebelum tiap kepala pekerjaan** (A., B., ...), seperti RAB/MC-0.
+
 ### Form Buat MC-0 / Laporan Lengkap
 - Isian **File data kontrak (opsional)** dipindah dari tab 1 ke tab **2. Data kontrak** (di atas isian yang diisinya).
 

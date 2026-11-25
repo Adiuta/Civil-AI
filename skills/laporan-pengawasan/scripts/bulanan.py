@@ -147,7 +147,7 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
     try:
         ll.isi_database(k, P, data)
         tata = ll.tata_db(k)
-        if link and not all(b.get("r") for kel in kelompok for b in kel["baris"]):
+        if link and not all(b.get("r") for kel in kelompok for b in kel["baris"] if b["jenis"] != "kosong"):
             link = False
         sumber = {kel["sheet"] for kel in kelompok if kel.get("sheet")} | \
             {x.split("'!")[0].strip("'").replace("''", "'") for kel in kelompok for b in kel["baris"]
@@ -162,7 +162,7 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
         for ki, kel in enumerate(kelompok):
             sh = f"_tpl{ki}"
             k.salin_sheet(SHEET_TPL, sh)
-            baris = [b for b in kel["baris"] if b["jenis"] in urut]
+            baris = jd.dengan_pemisah([b for b in kel["baris"] if b["jenis"] in urut])
             d = len(baris) - (i_akhir - i_awal + 1)
             # 1. kerangka baris (sama untuk semua bulan kelompok ini)
             if d > 0:
@@ -173,9 +173,11 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
             for i, b in enumerate(baris):
                 r = i_awal + i
                 j = b["jenis"]
-                k.salin_baris("_pola", urut.index(j) + 1, sh, r)
+                k.salin_baris("_pola", urut.index("induk" if j == "kosong" else j) + 1, sh, r)
                 kiri = [None] * 9
-                if link:  # no, uraian, volume, satuan, bobot = link ke sheet Mingguan
+                if j == "kosong":  # pemisah antar pekerjaan
+                    pass
+                elif link:  # no, uraian, volume, satuan, bobot = link ke sheet Mingguan
                     M_ = lambda c: ll.sel(kel["sheet"], c, b["r"])  # noqa: E731
                     kiri[0], kiri[1] = ll.link(M_("B")), ll.link(M_("C"))
                     kiri[2] = ll.link(M_("D")) if j == "subitem" else None  # D kosong: uraian di C meluber

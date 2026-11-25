@@ -123,6 +123,12 @@ def pola_template(path=TEMPLATE):
 
 
 # ----------------------------------------------------------------- susun baris RAB baru
+def _no(b, cadangan):
+    """Nomor dari RAB masukan apa adanya (A., I, 1., ...); nomor buatan hanya bila sel nomor di RAB kosong."""
+    no = " ".join(str(b.get("no") or "").split())
+    return no or cadangan
+
+
 def susun_baris(rab):
     """Baris blok RAB baru: [{jenis, no, uraian, sat, vol, harga, status, vol_ref, kuning}] termasuk baris
     kosong & 'Jumlah' per grup (struktur template)."""
@@ -143,7 +149,8 @@ def susun_baris(rab):
             tutup_grup()
             g += 1
             sg, n_item = 0, 0
-            hasil.append({"jenis": "grup", "no": ROMAWI[g] if g < len(ROMAWI) else str(g), "uraian": b["uraian"]})
+            hasil.append({"jenis": "grup", "no": _no(b, ROMAWI[g] if g < len(ROMAWI) else str(g)),
+                          "uraian": b["uraian"]})
             grup_terbuka = True
             continue
         if not grup_terbuka:
@@ -153,13 +160,13 @@ def susun_baris(rab):
         if j == "subgrup":
             sg += 1
             n_item = 0
-            hasil.append({"jenis": "subgrup", "no": f"{ROMAWI[g]}.{sg}", "uraian": b["uraian"]})
+            hasil.append({"jenis": "subgrup", "no": _no(b, f"{ROMAWI[g]}.{sg}"), "uraian": b["uraian"]})
         elif j == "induk":
             n_item += 1
-            hasil.append({"jenis": "induk", "no": str(n_item), "uraian": b["uraian"]})
+            hasil.append({"jenis": "induk", "no": _no(b, str(n_item)), "uraian": b["uraian"]})
         elif j == "item":
             n_item += 1
-            hasil.append(dict(b, jenis="item", no=str(n_item), kuning=br.perlu_peringatan(b)))
+            hasil.append(dict(b, jenis="item", no=_no(b, str(n_item)), kuning=br.perlu_peringatan(b)))
         elif j == "subitem":
             hasil.append(dict(b, jenis="subitem", no="-", kuning=br.perlu_peringatan(b)))
     tutup_grup()
@@ -255,7 +262,7 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
                 isi[0], isi[1] = b["no"], b["uraian"]
             elif j in ("item", "subitem"):
                 if j == "item":
-                    isi[0], isi[1] = int(b["no"]), b["uraian"]
+                    isi[0], isi[1] = int(b["no"]) if str(b["no"]).isdigit() else b["no"], b["uraian"]
                 else:
                     isi[1], isi[2] = "-", b["uraian"]
                 isi[5] = b["sat"]
