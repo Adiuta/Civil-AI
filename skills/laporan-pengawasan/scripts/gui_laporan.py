@@ -2371,7 +2371,7 @@ class App(ctk.CTk):
         ("cco", "CCO / Addendum", "MC-0 (+ RAB addendum)", "Sheet CCO: MC0 | CCO | tambah/kurang, dari RAB addendum "
          "dan/atau isian tabel; sesudahnya Kurva S dari sheet CCO = TS Add, Mingguan Add, Bulanan Add", True),
         ("realpel", "Realisasi Pelaksanaan", "Kurva S + Laporan Mingguan", "Kurva S rencana vs realisasi (link ke TS & "
-         "Mingguan), realisasi per minggu / kumulatif / deviasi, indikator dinamis + sampul", True),
+         "Mingguan), realisasi per minggu / kumulatif / deviasi, grafik kurva S + sampul", True),
     )
 
     IKON_FISIK = {"mc0": "Σ", "kurva": "∿", "mingguan": "▥", "bulanan": "▤", "harian": "☰", "mc100": "✓", "cco": "⇄",

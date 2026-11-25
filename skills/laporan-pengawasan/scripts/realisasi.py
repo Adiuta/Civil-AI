@@ -7,7 +7,7 @@ Realisasi Pelaksanaan (sheet 'Real Pel' template laporan fisik): kurva S rencana
     REALISASI kumulatif tiap minggu               = link ke Laporan Mingguan (jumlah progres s/d minggu itu);
                                                     minggu yang belum ada isian 'dalam minggu ini' = kosong
     REALISASI per minggu & DEVIASI                = rumus;  grafik: garis realisasi berhenti di minggu terakhir
-    indikator rencana (minggu berjalan) / realisasi / deviasi di samping kurva (rumus, dinamis) + sampul.
+    batang skala hitam 0-100 % di samping kurva (seperti template) + sampul.
 
     python realisasi.py "LAPORAN FISIK.xlsx" --output hasil.xlsx [--gabung-ke "LAPORAN FISIK.xlsx"]
 """
