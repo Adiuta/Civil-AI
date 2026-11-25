@@ -21,6 +21,15 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Pilih minggu / bulan yang dibuat
+- **Laporan Mingguan**: isian *Minggu ke-* (5 · 3-5 · 1,3,5 · terakhir · semua). Disimpan ke file yang sama: hanya
+  **blok minggu terpilih** (+ sampulnya) yang dibuat / ditimpa di sheet Mingguan; blok minggu lain & isian
+  realisasinya tidak disentuh (rumus "s/d minggu lalu" tetap bersambung). Area cetak = minggu terpilih. Bila
+  susunan baris sheet lama berbeda (TS/RAB berubah), proses dibatalkan & file tidak diubah.
+- **Laporan Bulanan**: isian *Bulan ke-*; hanya sheet bulan terpilih (+ sampulnya) yang dibuat / diganti.
+- **Laporan Harian**: pilihan *Minggu ke-* (sudah ada di dialog Generate).
+- Pilihan yang sama ada di **Buat Laporan Lengkap**.
+
 ### Penomoran dari RAB & pemisah antar pekerjaan
 - **Tidak ada penomoran baru**: nomor dari RAB masukan dipakai apa adanya di RAB, MC-0, TS, Mingguan, Bulanan &
   MC-100 (mis. "A." tetap "A.", "I" tetap "I", "1." tetap "1."). Nomor buatan hanya bila sel nomor di RAB kosong.

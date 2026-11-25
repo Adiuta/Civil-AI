@@ -261,6 +261,7 @@ def main():
     ap.add_argument("--sheet", default="")
     ap.add_argument("--output", required=True)
     ap.add_argument("--data", default="")
+    ap.add_argument("--bulan", default="semua", help="bulan yang dibuat: 2, 1-3, 1,3, terakhir, semua")
     ap.add_argument("--gabung-ke", default="")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
     ap.add_argument("--kop-dinas", "--logo-opd", dest="logo_opd", default="", help="gambar kop dinas (cover)")
@@ -280,6 +281,15 @@ def main():
         with open(a.data, encoding="utf-8") as f:
             data.update({k: v for k, v in json.load(f).items() if v not in (None, "")})
     data.update({k: v for k, v in jd.data_database(a.file).items() if v not in (None, "")})
+    # bulan terpilih saja (sheet bulan lain di file tujuan tidak disentuh)
+    import buat_laporan as bl
+    tersedia = sorted({n for kel in kelompok for n, _ in kel["bulan"]})
+    pilih = set(bl.pilih_periode(a.bulan or "semua", tersedia))
+    if not pilih:
+        raise SystemExit(f"Bulan '{a.bulan}' tidak ada (bulan tersedia: " + ", ".join(ROMAWI[n] for n in tersedia) + ").")
+    for kel in kelompok:
+        kel["bulan"] = [(n, m) for n, m in kel["bulan"] if n in pilih]
+    kelompok = [kel for kel in kelompok if kel["bulan"]]
     for kel in kelompok:
         print(f"{kel['awalan']}: " + ", ".join(f"bulan {ROMAWI[n]} = minggu {m[0]}-{m[-1]}" for n, m in kel["bulan"]))
     sheets = buat(kelompok, data, a.output, mesin=a.mesin or None, logo_opd=a.logo_opd or None,

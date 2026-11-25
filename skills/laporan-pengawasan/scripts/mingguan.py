@@ -22,6 +22,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jadwal as jd  # noqa: E402
+import buat_laporan as bl  # noqa: E402
 import laporan_lengkap as ll  # noqa: E402
 
 SHEET = "Mingguan"
@@ -56,10 +57,16 @@ def _pola_mingguan(P):
     return {j: r + P["mc_off"] - 2 for j, r in P["pola"].items()}
 
 
+BLOK_TERAKHIR = None  # {"sheet", "kolom": [(c1, c2)], "area": [...], "semua"} dari buat() terakhir
+
+
 def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=print, logo_opd=None,
-         logo_konsultan=None, kop_kontraktor=None, simpan_db=False, nama_sheet=SHEET, link=False):
+         logo_konsultan=None, kop_kontraktor=None, simpan_db=False, nama_sheet=SHEET, link=False, pilih=None):
     """link=True (disimpan ke file yang sama dengan sheet TS): no, uraian, volume, satuan, bobot & rencana kumulatif
-    = rumus link ke sheet TS."""
+    = rumus link ke sheet TS. pilih = nomor minggu yang dibuat (None = semua): blok semua minggu tetap disusun (rumus
+    's/d minggu lalu' bersambung) tetapi sampul & area cetak hanya minggu terpilih; BLOK_TERAKHIR mencatat kolom blok
+    terpilih supaya kantor.gabung_ke hanya memperbarui blok itu di sheet Mingguan yang sudah ada."""
+    global BLOK_TERAKHIR
     import kantor
     import sampul
     from openpyxl.utils import get_column_letter as L
@@ -202,10 +209,21 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         tinggi = k.posisi_baris(SHEET, r_ttd2 + 8) - k.posisi_baris(SHEET, 1) if len(baris) <= 80 else 0
         pct = k.skala_muat(SHEET, lebar, tinggi)
         tahap(f"cetak: 1 minggu per halaman, skala {pct}%")
-        k.area_cetak(SHEET, 1, 1, r_ttd2 + 7, kol_akhir)
-        # 7. sampul tiap minggu, lalu hanya COVER + Mingguan
+        dipilih = [w for w, (n, _, _) in enumerate(minggu) if pilih is None or n in pilih]
+        kolom = [(K0 + w * LEBAR, K0 + w * LEBAR + LEBAR - 1) for w in dipilih]
+        if len(dipilih) == N:
+            k.area_cetak(SHEET, 1, 1, r_ttd2 + 7, kol_akhir)
+            area = [(1, 1, r_ttd2 + 7, kol_akhir)]
+        else:  # hanya blok minggu terpilih (kolom A:J ikut tercetak sebagai judul kolom berulang)
+            area = [(1, c1, r_ttd2 + 7, c2) for c1, c2 in kolom]
+            k.area_cetak_banyak(SHEET, area)
+            tahap("minggu dibuat: " + ", ".join(ROMAWI[minggu[w][0]] if minggu[w][0] < len(ROMAWI) else
+                                                 str(minggu[w][0]) for w in dipilih))
+        BLOK_TERAKHIR = {"sheet": nama_sheet, "kolom": kolom, "area": area, "semua": len(dipilih) == N}
+        # 7. sampul tiap minggu terpilih, lalu hanya COVER + Mingguan
         sampul.bangun(k, [{"jenis": "mingguan", "no": ROMAWI[n] if n < len(ROMAWI) else str(n),
-                           "mulai": a.isoformat(), "akhir": b_.isoformat()} for n, a, b_ in minggu],
+                           "mulai": a.isoformat(), "akhir": b_.isoformat()} for w, (n, a, b_) in enumerate(minggu)
+                          if w in dipilih],
                       data, logo_opd, logo_konsultan, kop_kontraktor, log)
         if nama_sheet != SHEET:
             k.ganti_nama_sheet(SHEET, nama_sheet)
@@ -277,6 +295,7 @@ def main():
     ap.add_argument("--data", default="", help="JSON data kontrak tambahan (form app)")
     ap.add_argument("--add", action="store_true",
                     help="Mingguan Add: dari TS Add (CCO), mulai minggu addendum; s/d lalu dari sheet Mingguan")
+    ap.add_argument("--minggu", default="semua", help="minggu yang dibuat: 5, 3-5, 1,3,5, terakhir, semua")
     ap.add_argument("--gabung-ke", default="")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
     ap.add_argument("--kop-dinas", "--logo-opd", dest="logo_opd", default="", help="gambar kop dinas (cover)")
@@ -297,12 +316,18 @@ def main():
                  for k, v in jd.data_database(a.file).items() if v not in (None, "")})
     n_item = sum(1 for b in ts["baris"] if b["jenis"] in ("item", "subitem"))
     print(f"TS '{ts['sheet']}': {len(ts['minggu'])} minggu, {n_item} item; isi 'dalam minggu ini': {a.isi}")
+    pilih = set(bl.pilih_periode(a.minggu or "semua", [n for n, _, _ in ts["minggu"]]))
+    if not pilih:
+        raise SystemExit(f"Minggu '{a.minggu}' tidak ada di TS (minggu "
+                         f"{ts['minggu'][0][0]}-{ts['minggu'][-1][0]}).")
     buat(ts, data, a.output, a.isi, mesin=a.mesin or None, logo_opd=a.logo_opd or None,
          logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke,
-         nama_sheet=nama_sheet, link=bool(a.gabung_ke))
+         nama_sheet=nama_sheet, link=bool(a.gabung_ke), pilih=pilih)
     if a.gabung_ke:
         import kantor
-        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", nama_sheet], a.mesin or None, sampul=__import__("sampul").TERAKHIR)
+        blok = None if BLOK_TERAKHIR["semua"] else {nama_sheet: BLOK_TERAKHIR}
+        kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", nama_sheet], a.mesin or None,
+                         sampul=__import__("sampul").TERAKHIR, blok=blok)
         os.remove(a.output)
         print(f"Selesai: {a.gabung_ke}")
     else:

@@ -1237,7 +1237,7 @@ def _url(path):
     return uno.systemPathToFileUrl(path)
 
 
-def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=print, sampul=None):
+def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=print, sampul=None, blok=None):
     """Salin sheet hasil (file_sumber) ke workbook tujuan. Sheet bernama sama di tujuan diganti. Rujukan ke workbook
     sumber diarahkan ke sheet bernama sama di tujuan (atau dijadikan nilai). File tujuan dicadangkan dulu ke folder
     _cadangan. sampul = argumen sampul.bangun (sampul.TERAKHIR): sheet COVER tidak disalin, sampul dibangun langsung
@@ -1258,6 +1258,10 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
         awal = k.sheets()
         log(f"  sheet di file tujuan: {awal}")
         salin = [s for s in sheets if not (s == "COVER" and sampul)]
+        # blok: sheet yang sudah ada di tujuan hanya diperbarui kolom bloknya (mis. minggu terpilih di Mingguan)
+        perbarui = {s: b for s, b in (blok or {}).items() if s in salin and s in k.sheets()}
+        for s in perbarui:
+            k.ganti_nama_sheet(s, f"_LAMA_{s}"[:31])
         for s in salin:
             if s in k.sheets() and s != "COVER":
                 k.hapus_sheet(s)
@@ -1287,6 +1291,8 @@ def gabung_ke(file_tujuan, file_sumber, sheets, mesin=None, cadangan=True, log=p
                 log(f"  + sheet '{s}' ditambahkan")
         if cover_lama:
             _tumpuk_cover(k, cover_lama, "COVER", log)
+        for s, b in perbarui.items():
+            _perbarui_blok(k, s, f"_LAMA_{s}"[:31], b, log)
         if sampul and "COVER" in sheets:  # sampul dibangun langsung di file tujuan (tanpa salin sheet COVER)
             import sampul as sp
             arg = dict(sampul)
@@ -1329,6 +1335,29 @@ def _lepas_nama(file_sumber, sheets, mesin=None, log=print):
         k.hapus_semua_nama()
         k.simpan(os.path.abspath(file_sumber))
     log(f"  {n_ganti} rumus nama range -> rujukan sel langsung (file sementara)")
+
+
+def _perbarui_blok(k, baru, lama, blok, log=print):
+    """Salin kolom blok terpilih dari sheet `baru` ke sheet `lama` (blok lain di `lama` tidak disentuh), lalu `lama`
+    kembali bernama `baru`. Susunan baris (kolom B:J) harus sama; bila beda -> galat (file tidak disimpan)."""
+    k.hitung()  # rumus link sheet baru (sudah diarahkan ke file ini) dihitung dulu sebelum dibandingkan
+    r_akhir = max(k.baris_terakhir(baru), k.baris_terakhir(lama))
+    kiri_b = k.baca_blok(baru, 1, 2, r_akhir, 10)
+    kiri_l = k.baca_blok(lama, 1, 2, r_akhir, 10)
+    norm = lambda v: "" if v in (None, "", " ") else " ".join(str(v).split())  # noqa: E731
+    beda = [r + 1 for r, (a, b) in enumerate(zip(kiri_b, kiri_l))
+            if [norm(x) for x in a[:2]] != [norm(x) for x in b[:2]]]
+    if beda:
+        k.ganti_nama_sheet(lama, baru + " (lama)")
+        raise GagalKantor(f"Susunan baris sheet '{baru}' di file berbeda dengan yang baru dibuat (mis. TS / RAB berubah, "
+                          f"baris {beda[:5]}): pilih 'semua' minggu untuk membuat ulang sheet ini. File tidak diubah.")
+    for c1, c2 in blok["kolom"]:
+        k.salin_blok(baru, 1, c1, r_akhir, c2, lama, 1, c1)
+    if blok.get("area"):
+        k.area_cetak_banyak(lama, blok["area"])
+    k.hapus_sheet(baru)
+    k.ganti_nama_sheet(lama, baru)
+    log(f"  + sheet '{baru}': {len(blok['kolom'])} blok diperbarui, blok lain tetap")
 
 
 def _penanda_cover(k, sh):

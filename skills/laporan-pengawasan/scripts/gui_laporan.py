@@ -1521,6 +1521,8 @@ class JendelaLengkap(ui.Jendela):
         self.v_pel = tk.StringVar(value=str(cs.get("pemeliharaan", 180)))
         self.v_isi_mg = tk.StringVar(value=cs.get("isi_mingguan", "draf"))
         self.v_mg_harian = tk.StringVar(value=cs.get("minggu_harian", "terakhir"))
+        self.v_mg_mingguan = tk.StringVar(value=cs.get("minggu_mingguan", "semua"))
+        self.v_bl_bulanan = tk.StringVar(value=cs.get("bulan_bulanan", "semua"))
         self.v_add = tk.StringVar(value=cs.get("addendum", ""))
         self.v_sheet_add = tk.StringVar(value=cs.get("sheet_add", ""))
         self.v_mulai_add = tk.StringVar(value=cs.get("mulai_add", ""))
@@ -1537,6 +1539,14 @@ class JendelaLengkap(ui.Jendela):
         ttk.Radiobutton(fr, text="kosong (diisi manual)", value="kosong", variable=self.v_isi_mg).pack(
             side="left", padx=10)
         r += 1
+        for lb, var in (("Mingguan: minggu ke-", self.v_mg_mingguan), ("Bulanan: bulan ke-", self.v_bl_bulanan)):
+            ttk.Label(fp, text=lb).grid(row=r, column=0, sticky="w", pady=2)
+            ttk.Combobox(fp, textvariable=var, values=["semua", "terakhir"], width=12).grid(
+                row=r, column=1, sticky="w", padx=6)
+            ttk.Label(fp, text="sampul & area cetak hanya periode ini (struktur semua minggu tetap dibuat)"
+                      if "minggu" in lb else "sheet & sampul hanya bulan ini", style="Kecil.TLabel").grid(
+                row=r, column=2, sticky="w")
+            r += 1
         ttk.Label(fp, text="Harian: minggu ke-").grid(row=r, column=0, sticky="w", pady=2)
         ttk.Combobox(fp, textvariable=self.v_mg_harian, values=["terakhir", "semua"], width=12).grid(
             row=r, column=1, sticky="w", padx=6)
@@ -1596,6 +1606,12 @@ class JendelaLengkap(ui.Jendela):
             messagebox.showerror(self.title(), "Scan RAB dulu (tab 1).", parent=self)
             return
         langkah = [k_ for k_, _, _ in self.LANGKAH if self.v_langkah[k_].get()]
+        for var in (self.v_mg_mingguan, self.v_bl_bulanan, self.v_mg_harian):
+            try:
+                bl.pilih_periode(var.get().strip() or "semua", range(1, 60))
+            except SystemExit as e:
+                messagebox.showerror(self.title(), str(e), parent=self)
+                return
         cco = {}
         if "cco" in langkah:
             mulai = jd.ke_tanggal(self.v_mulai_add.get().strip())
@@ -1623,6 +1639,8 @@ class JendelaLengkap(ui.Jendela):
                    "analisa": self.v_ana.get().strip(), "data": pj, "kop": arg_logo(self.app, kop),
                    "tanpa_kuning": not self.v_kuning.get(), "langkah": langkah,
                    "pemeliharaan": self._angka(self.v_pel.get(), 180), "isi_mingguan": self.v_isi_mg.get(),
+                   "minggu_mingguan": self.v_mg_mingguan.get().strip() or "semua",
+                   "bulan_bulanan": self.v_bl_bulanan.get().strip() or "semua",
                    "cco": cco, "harian": {"minggu": self.v_mg_harian.get().strip() or "terakhir",
                                           "libur": "; ".join(f"{iso}={ket}" if ket else iso for iso, ket in libur),
                                           "ahsp": self.app.cfg.get("generate", {}).get("ahsp", ""), "pdf": False}}
@@ -1635,6 +1653,8 @@ class JendelaLengkap(ui.Jendela):
         self.app.cfg["laporan_lengkap"] = {"langkah": langkah, "pemeliharaan": self.v_pel.get(),
                                            "isi_mingguan": self.v_isi_mg.get(),
                                            "minggu_harian": self.v_mg_harian.get(), "addendum": self.v_add.get(),
+                                           "minggu_mingguan": self.v_mg_mingguan.get(),
+                                           "bulan_bulanan": self.v_bl_bulanan.get(),
                                            "sheet_add": self.v_sheet_add.get(), "mulai_add": self.v_mulai_add.get(),
                                            "ke_add": self.v_ke_add.get(), "output": out}
         self.app._simpan()
@@ -1877,8 +1897,21 @@ class JendelaMasukan(ui.Jendela):
                             variable=self.v_isi).pack(anchor="w")
             ttk.Radiobutton(fo, text="Kosong (diisi sendiri tiap minggu di Excel)", value="kosong",
                             variable=self.v_isi).pack(anchor="w")
+        self.v_periode = tk.StringVar(value=c.get("periode", "semua"))
+        if jenis in ("mingguan", "bulanan"):
+            fpr = ttk.Frame(f)
+            fpr.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+            ttk.Label(fpr, text="Minggu ke-" if jenis == "mingguan" else "Bulan ke-",
+                      font=("Segoe UI", 10, "bold")).pack(side="left")
+            ttk.Combobox(fpr, textvariable=self.v_periode, values=["semua", "terakhir"], width=12).pack(
+                side="left", padx=8)
+            ttk.Label(fpr, text=("mis. 5 · 3-5 · 1,3,5 · terakhir · semua — " +
+                                 ("ke file yang sama: hanya blok minggu itu (+ sampulnya) yang diperbarui, blok minggu "
+                                  "lain & isian realisasinya tetap" if jenis == "mingguan" else
+                                  "ke file yang sama: hanya sheet bulan itu (+ sampulnya) yang dibuat / diganti")),
+                      style="Kecil.TLabel", wraplength=520, justify="left").pack(side="left")
         ttk.Button(f, text="Generate  ▶" if jenis in self.SKRIP else "Lanjut  ▶", style="Aksi.TButton",
-                   command=self.lanjut).grid(row=9, column=2, sticky="e", pady=(14, 0))
+                   command=self.lanjut).grid(row=11, column=2, sticky="e", pady=(14, 0))
         f.columnconfigure(1, weight=1)
         self.v_file.trace_add("write", lambda *_: self.after_idle(self._cek))
         self._cek()
@@ -1920,8 +1953,15 @@ class JendelaMasukan(ui.Jendela):
             return
         p = self.v_file.get().strip()
         out = self.v_out.get().strip() or os.path.join(os.path.dirname(p), "LAPORAN FISIK")
+        periode = self.v_periode.get().strip() or "semua"
+        if self.jenis in ("mingguan", "bulanan"):
+            try:
+                bl.pilih_periode(periode, range(1, 60))
+            except SystemExit as e:
+                messagebox.showerror(self.title(), str(e), parent=self)
+                return
         self.app.cfg["masukan_" + self.jenis] = {"file": p, "simpan": self.v_simpan.get(), "output": self.v_out.get(),
-                                                 "isi": self.v_isi.get()}
+                                                 "isi": self.v_isi.get(), "periode": periode}
         self.app._simpan()
         if self.jenis in self.SKRIP:
             skrip, awalan = self.SKRIP[self.jenis]
@@ -1934,6 +1974,8 @@ class JendelaMasukan(ui.Jendela):
             with open(pj, "w", encoding="utf-8") as f_:
                 json.dump(self.app.cfg.get("lengkap", {}).get("data", {}), f_, ensure_ascii=False)
             a = [os.path.join(HERE, skrip), p, "--output", hasil, "--data", pj] + arg_logo(self.app)
+            if self.jenis in ("mingguan", "bulanan"):
+                a += ["--minggu" if self.jenis == "mingguan" else "--bulan", periode]
             if self.jenis == "mingguan":
                 a += ["--isi", self.v_isi.get()]
                 if self.v_add.get():

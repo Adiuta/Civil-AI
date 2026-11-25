@@ -73,6 +73,7 @@ def rencana_langkah(r):
                                          "--output", _sementara(out, "ts"), "--gabung-ke", out] + kop))
         elif x == "mingguan":
             hasil.append((x, "mingguan", [out, "--isi", r.get("isi_mingguan", "draf"),
+                                          "--minggu", r.get("minggu_mingguan") or "semua",
                                           "--output", _sementara(out, "mingguan"), "--gabung-ke", out] + kop))
         elif x == "cco":
             c = r.get("cco") or {}
@@ -91,7 +92,8 @@ def rencana_langkah(r):
                                   [out, "--add", "--isi", r.get("isi_mingguan", "draf"),
                                    "--output", _sementara(out, "mingguan_add"), "--gabung-ke", out] + kop))
         elif x == "bulanan":
-            hasil.append((x, "bulanan", [out, "--output", _sementara(out, "bulanan"), "--gabung-ke", out] + kop))
+            hasil.append((x, "bulanan", [out, "--bulan", r.get("bulan_bulanan") or "semua",
+                                         "--output", _sementara(out, "bulanan"), "--gabung-ke", out] + kop))
         elif x == "harian":
             h = r.get("harian") or {}
             a = [out, "--generate", "harian", "--minggu", h.get("minggu") or "terakhir",
