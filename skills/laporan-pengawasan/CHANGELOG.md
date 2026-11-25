@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Time Schedule: 4 tanda tangan
+- TS selalu punya 4 tanda tangan: **PPK, PPTK, konsultan pengawas, kontraktor** — tersebar rata selebar area cetak
+  (dulu blok kontraktor ikut terhapus bersama kolom minggu yang tidak terpakai bila proyek < 14 minggu). Nama,
+  NIP, jabatan PPK, konsultan & kontraktor link ke Database (jabatan PPK kosong -> "Pejabat Pembuat Komitmen (PPK)").
+
 ### Susunan COVER: 1 kolom per jenis laporan
 - Sampul jenis baru dibuat **di samping** sampul yang sudah ada (blok kolom A–K berderet ke kanan: MC-0 | TS |
   Mingguan | Bulanan | MC-100 | CCO); Mingguan & Bulanan bertumpuk **ke bawah** di kolomnya. Laporan Harian

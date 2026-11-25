@@ -37,6 +37,47 @@ def tgl_id(d):
     return f"{d.day} {BULAN[d.month]} {d.year}"
 
 
+def _tanda_tangan(k, r_dari, kol_akhir_cetak):
+    """Blok tanda tangan TS: 4 pihak (PPK, PPTK, konsultan pengawas, kontraktor) tersebar selebar area cetak.
+    Template menaruh blok kontraktor di kolom X/AB (di dalam kolom minggu) sehingga ikut terhapus bila minggu < 14;
+    blok ditulis ulang di sini, format disalin dari blok PPK (kolom E), isi = link ke Database."""
+    kol_e = [(ll._t(v) if v is not None else "").upper() for (v,) in k.baca_blok(SHEET, r_dari, 5, r_dari + 25, 5)]
+    try:
+        r0 = r_dari + next(i for i, t in enumerate(kol_e) if t.startswith("MENGETAHUI"))
+    except StopIteration:
+        return
+    # teks rata tengah: tiap blok di kolom yang titik tengahnya paling dekat 1/8, 3/8, 5/8, 7/8 lebar area cetak
+    x = [k.posisi_kolom(SHEET, c) for c in range(1, kol_akhir_cetak + 2)]
+    tengah = [(x[c - 1] + x[c]) / 2 for c in range(1, kol_akhir_cetak + 1)]
+    anchor = []
+    for i in range(4):
+        t = x[0] + (2 * i + 1) / 8 * (x[-1] - x[0])
+        c = min(range(2, kol_akhir_cetak + 1), key=lambda c_: abs(tengah[c_ - 1] - t))
+        anchor.append(max(c, anchor[-1] + 1) if anchor else c)
+    db = ll.db_ref
+    jab = [f"Database!$B${29 + i}" for i in range(3)]  # jabatan PPK (baris OPD di Database)
+    isi = [
+        {0: "Mengetahui/menyetujui",
+         1: f'=IF({jab[0]}="","Pejabat Pembuat Komitmen",{jab[0]})',
+         2: f'=IF({jab[0]}="","(PPK)",IF({jab[1]}="","",{jab[1]}))',
+         3: f'=IF({jab[0]}="","",IF({jab[2]}="","",{jab[2]}))',
+         8: f"={db('ppk')}", 9: ll.link(db("nipppk"))},
+        {0: "Mengetahui", 1: "Pejabat Pelaksana Teknis Kegiatan", 2: "(PPTK)",
+         8: f"={db('pptk')}", 9: ll.link(db("nippptk"))},
+        {0: "Memeriksa/ Menyetujui", 1: "Konsultan Pengawas", 2: f"={db('konsultan')}",
+         8: f"={db('dirkonsultan')}", 9: "Direktur"},
+        {0: "Dibuat Oleh", 1: "Kontraktor Penyedia", 2: f"={db('kontraktor')}",
+         8: f"={db('dirkontraktor')}", 9: "Direktur"},
+    ]
+    k.kosongkan(SHEET, r0, 2, r0 + 9, kol_akhir_cetak)  # blok template (E, K, Q, X, AB)
+    for a in anchor:
+        if a != 5:
+            k.salin_blok(SHEET, r0, 5, r0 + 9, 5, SHEET, r0, a)  # format blok PPK (tebal / garis bawah nama)
+    for a, blok in zip(anchor, isi):
+        for dr in range(10):
+            k.tulis(SHEET, r0 + dr, a, blok.get(dr))
+
+
 def _pola_ts(P):
     """Baris pola sheet TS per jenis (TS mencerminkan MC O: baris MC O + 25)."""
     return {j: r + P["mc_off"] + 25 for j, r in P["pola"].items()}
@@ -207,6 +248,8 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         tetap = set(range(b_jumlah2, b_jumlah2 + 6)) | set(range(i_awal, i_akhir2 + 1))  # item, jumlah, rencana
         n_beku = sp.bekukan(k, SHEET, 1, 1, b_jumlah2 + 30, kol_akhir + 6, lewati=tetap)
         tahap(f"{n_beku} rujukan dibekukan")
+        _tanda_tangan(k, b_jumlah2, kol_akhir + 4)
+        tahap("tanda tangan: PPK, PPTK, konsultan pengawas, kontraktor")
         # 8. hanya TS
         # 8. sampul Time Schedule (sheet COVER), lalu hanya COVER + TS
         import sampul
