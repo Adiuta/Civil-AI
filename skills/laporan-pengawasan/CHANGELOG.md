@@ -21,6 +21,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Time Schedule: indikator persentase 0-100 %
+- Batang hitam skala di samping kurva S diganti **baji bertingkat per 25 %**: makin ke atas makin lebar & makin
+  pekat (biru muda -> navy), label 0 %, 25 %, 50 %, 75 %, 100 % di tiap batas segmen.
+
 ### Scan RAB: baris & kolom yang di-hide diabaikan
 - Baris yang di-hide (termasuk grup/outline yang dilipat) tidak ikut diimpor; jumlahnya ditampilkan di hasil Scan.
 - Kolom yang di-hide tidak dipakai saat mengenali kepala tabel (mis. kelompok harga HPS / negosiasi yang di-hide

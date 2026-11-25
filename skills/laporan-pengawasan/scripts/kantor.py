@@ -264,6 +264,40 @@ class KantorExcel:
     def atur_lebar_bentuk(self, sh, nama, lebar):
         self._sh(sh).Shapes.Item(nama).Width = max(10, lebar)
 
+    def poligon(self, sh, titik, warna_hex, nama=None):
+        """Bentuk poligon terisi warna (tanpa garis tepi); titik [(x, y)] dalam satuan posisi_kolom/baris (point)."""
+        ff = self._sh(sh).Shapes.BuildFreeform(0, float(titik[0][0]), float(titik[0][1]))
+        for x, y in titik[1:] + [titik[0]]:
+            ff.AddNodes(0, 0, float(x), float(y))
+        s_ = ff.ConvertToShape()
+        rgb = int(warna_hex[4:6] + warna_hex[2:4] + warna_hex[0:2], 16)  # BGR
+        s_.Fill.Visible = -1
+        s_.Fill.Solid()
+        s_.Fill.ForeColor.RGB = rgb
+        s_.Line.Visible = 0
+        try:
+            s_.Placement = 1  # pindah & ubah ukuran bersama sel
+        except Exception:  # noqa: BLE001
+            pass
+        if nama:
+            s_.Name = nama
+        return s_.Name
+
+    def hapus_bentuk(self, sh, nama):
+        self._sh(sh).Shapes.Item(nama).Delete()
+
+    def gaya_teks(self, sh, r, c, rata=None, ukuran=None, tebal=None, warna_hex=None):
+        """rata: 'kiri' | 'tengah' | 'kanan'."""
+        cell = self._sh(sh).Cells(r, c)
+        if rata:
+            cell.HorizontalAlignment = {"kiri": -4131, "tengah": -4108, "kanan": -4152}[rata]
+        if ukuran:
+            cell.Font.Size = ukuran
+        if tebal is not None:
+            cell.Font.Bold = bool(tebal)
+        if warna_hex:
+            cell.Font.Color = int(warna_hex[4:6] + warna_hex[2:4] + warna_hex[0:2], 16)
+
     def baca_rumus_blok(self, sh, r1, c1, r2, c2):
         ws = self._sh(sh)
         v = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2)).Formula
@@ -804,6 +838,40 @@ class KantorLibre:
                 self.doc.lockControllers()
             for _ in range(n_aksi):
                 self.doc.addActionLock()
+
+    def poligon(self, sh, titik, warna_hex, nama=None):
+        """Poligon terisi warna tanpa garis tepi; titik [(x, y)] dalam 1/100 mm (satuan posisi_kolom/baris)."""
+        import uno
+        ws = self._sh(sh)
+
+        def buat():
+            g = self.doc.createInstance("com.sun.star.drawing.PolyPolygonShape")
+            ws.DrawPage.add(g)
+            pt = tuple(uno.createUnoStruct("com.sun.star.awt.Point", int(x), int(y)) for x, y in titik)
+            g.PolyPolygon = (pt,)
+            g.FillStyle = uno.Enum("com.sun.star.drawing.FillStyle", "SOLID")
+            g.FillColor = int(warna_hex, 16)
+            g.LineStyle = uno.Enum("com.sun.star.drawing.LineStyle", "NONE")
+            if nama:
+                g.Name = nama
+            return g.Name
+        return self._tanpa_kunci(buat)
+
+    def hapus_bentuk(self, sh, nama):
+        self._sh(sh).DrawPage.remove(self._bentuk(sh, nama))
+
+    def gaya_teks(self, sh, r, c, rata=None, ukuran=None, tebal=None, warna_hex=None):
+        import uno
+        cell = self._sh(sh).getCellByPosition(c - 1, r - 1)
+        if rata:
+            cell.HoriJustify = uno.Enum("com.sun.star.table.CellHoriJustify",
+                                        {"kiri": "LEFT", "tengah": "CENTER", "kanan": "RIGHT"}[rata])
+        if ukuran:
+            cell.CharHeight = ukuran
+        if tebal is not None:
+            cell.CharWeight = 150.0 if tebal else 100.0
+        if warna_hex:
+            cell.CharColor = int(warna_hex, 16)
 
     def bentuk(self, sh, nama):
         def baca():

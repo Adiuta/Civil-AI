@@ -37,6 +37,42 @@ def tgl_id(d):
     return f"{d.day} {BULAN[d.month]} {d.year}"
 
 
+SKALA_WARNA = ("BDD7EE", "6FA8DC", "2E75B6", "1F3864")  # 0-25 %, 25-50 %, 50-75 %, 75-100 % (makin pekat)
+
+
+def _skala_persen(k, kol, calon, r1, r2):
+    """Ganti batang hitam skala 0-100 % (di samping grafik kurva S) dengan baji bertingkat per 25 %: makin ke atas
+    makin lebar & makin pekat, dengan label 0 %, 25 %, 50 %, 75 %, 100 % di batas segmennya."""
+    batang = None
+    for nm in calon:
+        x, y, w, h = k.bentuk(SHEET, nm)
+        if h > 5 * w:  # batang tegak sempit (template: 'Rectangle ...')
+            batang = (nm, x, y, w, h)
+            break
+    if not batang:
+        return
+    nm, x, y, w, h = batang
+    k.hapus_bentuk(SHEET, nm)
+    x0, x1 = k.posisi_kolom(SHEET, kol), k.posisi_kolom(SHEET, kol + 1)
+    lebar = (x1 - x0) * 0.55                       # sisi kanan kolom untuk label
+    w_min, kiri = lebar * 0.15, x0 + (x1 - x0) * 0.06
+    celah = h * 0.006
+    for i, warna in enumerate(SKALA_WARNA):
+        f0, f1 = i / 4, (i + 1) / 4
+        yb, yt = y + h * (1 - f0) - (celah if i else 0), y + h * (1 - f1) + (celah if i < 3 else 0)
+        wb, wt = w_min + (lebar - w_min) * f0, w_min + (lebar - w_min) * f1
+        k.poligon(SHEET, [(kiri, yb), (kiri + wb, yb), (kiri + wt, yt), (kiri, yt)], warna,
+                  nama=f"Skala {int(f0 * 100)}-{int(f1 * 100)}%")
+    # label di baris yang memuat tiap batas 25 %
+    pos = [(r, k.posisi_baris(SHEET, r)) for r in range(r1, r2 + 2)]
+    k.kosongkan(SHEET, r1, kol, r2, kol)
+    for f in (0, 0.25, 0.5, 0.75, 1):
+        ty = y + h * (1 - f)
+        r = next((ra for (ra, ya), (_, yb_) in zip(pos, pos[1:]) if ya <= ty < yb_), pos[-2][0] if f == 0 else r1)
+        k.tulis(SHEET, r, kol, f"{int(f * 100)}%")
+        k.gaya_teks(SHEET, r, kol, rata="kanan", ukuran=8, tebal=True, warna_hex=SKALA_WARNA[3])
+
+
 def _tanda_tangan(k, r_dari, kol_akhir_cetak):
     """Blok tanda tangan TS: 4 pihak (PPK, PPTK, konsultan pengawas, kontraktor) tersebar selebar area cetak.
     Template menaruh blok kontraktor di kolom X/AB (di dalam kolom minggu) sehingga ikut terhapus bila minggu < 14;
@@ -224,6 +260,7 @@ def buat(jdw, path_out, template=ll.TEMPLATE, mesin=None, log=print, logo_opd=No
         for nm in grafik:
             x0 = k.bentuk(SHEET, nm)[0]
             k.atur_lebar_bentuk(SHEET, nm, akhir_mg + sisa[nm] - x0)
+        _skala_persen(k, kol_skala, [nm for nm in bentuk_asli if nm not in grafik], b_awal, i_akhir2 + 2)
         tahap(f"{len(baris)} baris item")
         # 6. pita minggu, teks SPK, jumlah, rencana & kumulatif
         k.tulis_baris(SHEET, b_judul + 1, KOL_MINGGU, [n for n, _, _ in minggu])
