@@ -1372,8 +1372,6 @@ class JendelaLengkap(ui.Jendela):
         self.v_rab = tk.StringVar(value=c.get("rab", ""))
         self.v_ana = tk.StringVar(value=c.get("analisa", ""))
         self.v_dk = tk.StringVar(value=c.get("file_kontrak", ""))
-        self.v_add = tk.BooleanVar(value=False)
-        self.v_rab_add = tk.StringVar()
         ff = ttk.Frame(t1)
         ff.pack(fill="x", pady=(8, 4))
         baris = (("File RAB", self.v_rab, "RAB kontraktor (boleh berisi sheet REKAP ANALISA & analisa)", True),
@@ -1386,8 +1384,6 @@ class JendelaLengkap(ui.Jendela):
             ttk.Button(ff, text="Pilih…", state="normal" if aktif else "disabled",
                        command=lambda v=var: self._pilih(v)).grid(row=i * 2, column=2)
             ttk.Label(ff, text=ket, style="Kecil.TLabel").grid(row=i * 2 + 1, column=1, sticky="w", padx=6)
-        ttk.Checkbutton(ff, text="Ada addendum (minta RAB addendum / CCO) — tahap 3", variable=self.v_add,
-                        state="disabled").grid(row=6, column=1, sticky="w", padx=6, pady=(4, 0))
         ff.columnconfigure(1, weight=1)
         bb = ttk.Frame(t1)
         bb.pack(fill="x", pady=(6, 4))
@@ -1395,6 +1391,9 @@ class JendelaLengkap(ui.Jendela):
         self.b_scan.pack(side="left")
         self.l_scan = ttk.Label(bb, text="Pilih file RAB lalu Scan: pilih sheet RAB, item tanpa analisa ditandai KUNING.")
         self.l_scan.pack(side="left", padx=10)
+        ttk.Label(t1, text="Hasil scan bisa diubah sebelum dipakai ke template: klik 2x baris (no, uraian, satuan, "
+                           "volume, harga satuan). Baris yang diubah ditandai biru; file RAB asli tidak diubah.",
+                  style="Kecil.TLabel").pack(anchor="w", pady=(0, 4))
         kol = ("no", "uraian", "sat", "vol", "harga", "status", "ket")
         self.tv = ttk.Treeview(t1, columns=kol, show="headings", height=18)
         for k_, lb, w in (("no", "No", 60), ("uraian", "Uraian pekerjaan", 330), ("sat", "Sat", 45),
@@ -1404,6 +1403,10 @@ class JendelaLengkap(ui.Jendela):
             self.tv.column(k_, width=w, anchor="e" if k_ in ("vol", "harga") else "w")
         self.tv.tag_configure("kuning", background="#FFF2CC")
         self.tv.tag_configure("judul", font=("Segoe UI", 9, "bold"))
+        self.tv.tag_configure("diubah", background="#DDEBF7")
+        self.tv.bind("<Double-1>", self._ubah_baris)
+        self.tv.bind("<Return>", self._ubah_baris)
+        self.ubah = {}  # {baris RAB: {no, uraian, sat, vol, harga}} isian yang diubah di tabel scan
         sb = ttk.Scrollbar(t1, orient="vertical", command=self.tv.yview)
         self.tv.configure(yscrollcommand=sb.set)
         self.tv.pack(side="left", fill="both", expand=True)
@@ -1643,6 +1646,7 @@ class JendelaLengkap(ui.Jendela):
         rencana = {"output": hasil, "rab": self.v_rab.get().strip(), "sheet": self.rab["sheet"],
                    "kelompok": self.kelompok + 1 if self.kelompok is not None else 0,
                    "analisa": self.v_ana.get().strip(), "data": pj, "kop": arg_logo(self.app, kop),
+                   "ubah": self._file_ubah(),
                    "tanpa_kuning": not self.v_kuning.get(), "langkah": langkah,
                    "pemeliharaan": self._angka(self.v_pel.get(), 180), "isi_mingguan": self.v_isi_mg.get(),
                    "minggu_mingguan": self.v_mg_mingguan.get().strip() or "semua",
@@ -1786,17 +1790,27 @@ class JendelaLengkap(ui.Jendela):
             self._tampil(hasil["rab"])
         tunggu()
 
+    LABEL_STATUS = {"analisa": "ada", "ahsp": "AHSP bawaan", "tanpa": "BELUM ADA", "rusak": "RUSAK"}
+
+    def _nilai_baris(self, b):
+        return (b["no"], ("    - " if b["jenis"] == "subitem" else "") + b["uraian"], b["sat"],
+                "" if b["vol"] is None else f"{b['vol']:,.2f}", "" if b["harga"] is None else f"{b['harga']:,.2f}",
+                self.LABEL_STATUS.get(b["status"], ""), b["ket"])
+
+    def _tag_baris(self, b):
+        import baca_rab as br
+        if b.get("r") in self.ubah:
+            return ("diubah",)
+        return ("kuning",) if br.perlu_peringatan(b) else (("judul",) if b["jenis"] in ("grup", "subgrup") else ())
+
     def _tampil(self, rab):
         import baca_rab as br
         self.rab = rab
+        self.ubah = {}
         self.tv.delete(*self.tv.get_children())
-        label = {"analisa": "ada", "ahsp": "AHSP bawaan", "tanpa": "BELUM ADA", "rusak": "RUSAK"}
-        for b in rab["baris"]:
-            tag = ("kuning",) if br.perlu_peringatan(b) else (("judul",) if b["jenis"] in ("grup", "subgrup") else ())
-            self.tv.insert("", "end", tags=tag, values=(
-                b["no"], ("    - " if b["jenis"] == "subitem" else "") + b["uraian"], b["sat"],
-                "" if b["vol"] is None else f"{b['vol']:,.2f}", "" if b["harga"] is None else f"{b['harga']:,.0f}",
-                label.get(b["status"], ""), b["ket"]))
+        label = self.LABEL_STATUS
+        for i, b in enumerate(rab["baris"]):
+            self.tv.insert("", "end", iid=str(i), tags=self._tag_baris(b), values=self._nilai_baris(b))
         n, hit, kuning = br.ringkas(rab)
         self.l_scan.configure(text=f"Sheet '{rab['sheet']}': {n} item — " + ", ".join(
             f"{label.get(k, k)} {v}" for k, v in sorted(hit.items())) + f"; KUNING {len(kuning)} item"
@@ -1808,6 +1822,77 @@ class JendelaLengkap(ui.Jendela):
             messagebox.showwarning("Scan RAB", f"{len(kuning)} item belum punya analisa / rujukan analisa rusak / "
                                    "jumlah harga tidak sesuai (baris KUNING). Generate tetap bisa dilanjutkan.",
                                    parent=self)
+
+    def _ubah_baris(self, *_):
+        """Ubah no / uraian / satuan / volume / harga satuan satu baris hasil scan (dipakai saat generate)."""
+        sel = self.tv.selection()
+        if not (sel and self.rab):
+            return
+        i = int(sel[0])
+        b = self.rab["baris"][i]
+        if not b.get("r"):
+            return
+        item = b["jenis"] in ("item", "subitem")
+        d = ui.Jendela(self)
+        d.title("Ubah baris RAB")
+        d.transient(self)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=f"Baris {b['r']} di sheet '{self.rab['sheet']}' ({b['jenis']})",
+                  style="Kecil.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        isian = [("no", "No", b["no"]), ("uraian", "Uraian pekerjaan", b["uraian"])]
+        if item:
+            isian += [("sat", "Satuan", b["sat"]), ("vol", "Volume", "" if b["vol"] is None else f"{b['vol']:.10g}"),
+                      ("harga", "Harga satuan", "" if b["harga"] is None else f"{b['harga']:.10g}")]
+        v = {}
+        for j, (k_, lb, nilai) in enumerate(isian, 1):
+            ttk.Label(f, text=lb, width=16).grid(row=j, column=0, sticky="w", pady=2)
+            v[k_] = tk.StringVar(value=str(nilai or ""))
+            ttk.Entry(f, textvariable=v[k_], width=70 if k_ == "uraian" else 24).grid(row=j, column=1, sticky="w",
+                                                                                       pady=2)
+
+        def angka(t):
+            t = t.strip().replace(" ", "")
+            if not t:
+                return None
+            if "," in t and "." in t:  # 1.234,56 atau 1,234.56
+                t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+            elif "," in t:
+                t = t.replace(",", ".")
+            return float(t)
+
+        def simpan():
+            baru = {"no": v["no"].get().strip(), "uraian": " ".join(v["uraian"].get().split())}
+            if item:
+                try:
+                    baru.update(sat=v["sat"].get().strip(), vol=angka(v["vol"].get()), harga=angka(v["harga"].get()))
+                except ValueError:
+                    messagebox.showerror("Ubah baris RAB", "Volume / harga satuan harus angka.", parent=d)
+                    return
+            if not baru["uraian"]:
+                messagebox.showerror("Ubah baris RAB", "Uraian tidak boleh kosong.", parent=d)
+                return
+            b.update(baru)
+            if item and b.get("vol") is not None and b.get("harga") is not None:
+                b["jumlah"] = b["vol"] * b["harga"]
+            self.ubah[b["r"]] = dict(self.ubah.get(b["r"], {}), **baru)
+            self.tv.item(sel[0], values=self._nilai_baris(b), tags=self._tag_baris(b))
+            d.destroy()
+        bb = ttk.Frame(f)
+        bb.grid(row=len(isian) + 1, column=0, columnspan=2, sticky="e", pady=(10, 0))
+        ttk.Button(bb, text="Batal", command=d.destroy).pack(side="right")
+        ttk.Button(bb, text="Simpan", style="Aksi.TButton", command=simpan).pack(side="right", padx=6)
+        d.bind("<Return>", lambda e: simpan())
+
+    def _file_ubah(self):
+        """JSON isian yang diubah di tabel scan (untuk --ubah laporan_lengkap), atau '' bila tidak ada."""
+        if not self.ubah:
+            return ""
+        os.makedirs(DATA_APP, exist_ok=True)
+        p = os.path.join(DATA_APP, "rab_diubah.json")
+        with open(p, "w", encoding="utf-8") as f_:
+            json.dump({str(r): x for r, x in self.ubah.items()}, f_, ensure_ascii=False, indent=1)
+        return p
 
     def generate(self):
         if not self.rab:
@@ -1836,6 +1921,8 @@ class JendelaLengkap(ui.Jendela):
             a += ["--kelompok", str(self.kelompok + 1)]
         if self.v_ana.get().strip():
             a += ["--analisa", self.v_ana.get().strip()]
+        if self._file_ubah():
+            a += ["--ubah", self._file_ubah()]
         a += arg_logo(self.app, {k_: v.get().strip() for k_, v in self.v_kop.items()})
         if not self.v_kuning.get():
             a.append("--tanpa-kuning")

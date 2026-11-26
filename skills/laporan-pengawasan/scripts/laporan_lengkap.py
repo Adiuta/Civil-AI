@@ -762,6 +762,8 @@ def main():
     ap.add_argument("--gabung-ke", default="", help="tambahkan sheet hasil ke workbook ini (dicadangkan dulu)")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
     ap.add_argument("--cek-saja", action="store_true", help="hanya scan RAB (laporan CEK RAB)")
+    ap.add_argument("--ubah", default="", help="JSON isian RAB yang diubah di app: {baris: {no, uraian, sat, vol, "
+                                               "harga}}")
     a = ap.parse_args()
     data_ahsp = None
     rab = br.baca(a.rab, sheet=a.sheet or None, kelompok=a.kelompok - 1 if a.kelompok else None)
@@ -771,6 +773,18 @@ def main():
             ck.muat(os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
         rab = br.baca(a.rab, data_ahsp, sheet=a.sheet or None,
                       kelompok=a.kelompok - 1 if a.kelompok else None)
+    if a.ubah and os.path.exists(a.ubah):  # isian yang diubah di tabel scan app (file RAB asli tidak diubah)
+        with open(a.ubah, encoding="utf-8") as f:
+            ubah = {int(r): x for r, x in json.load(f).items()}
+        n_u = 0
+        for b in rab["baris"]:
+            if b.get("r") in ubah:
+                b.update({kk: v for kk, v in ubah[b["r"]].items() if kk in ("no", "uraian", "sat", "vol", "harga")})
+                if b.get("vol") is not None and b.get("harga") is not None:
+                    b["jumlah"] = b["vol"] * b["harga"]
+                b["vol_ref"] = None  # volume diketik di app: bukan rujukan BACKUP MC-0
+                n_u += 1
+        print(f"  {n_u} baris RAB memakai isian yang diubah di app")
     n, hit, kuning = br.ringkas(rab)
     print(f"RAB '{rab['sheet']}': {n} item; " + ", ".join(f"{k} {v}" for k, v in sorted(hit.items())))
     for b in kuning:

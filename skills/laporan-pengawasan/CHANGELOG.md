@@ -28,6 +28,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Form MC-0: tanpa centang addendum, hasil scan bisa diubah
+- Centang *Ada addendum* di tab 1 form Buat MC-0 / Laporan Lengkap dihapus (MC-0 tidak butuh file addendum).
+- Tabel hasil **Scan RAB bisa diubah sebelum dipakai ke template**: klik 2x baris → ubah no, uraian, satuan,
+  volume, harga satuan. Baris yang diubah ditandai biru; isiannya dipakai saat generate MC-0 / Laporan Lengkap
+  (`laporan_lengkap.py --ubah`), file RAB asli tidak diubah.
+
 ### Fitur Perbarui Laporan Fisik Lama dihapus
 - Kartu *Perbarui Laporan Fisik Lama* (tab Laporan Lengkap), pilihan *Perbarui laporan fisik lama…* di form Buat
   MC-0 / Laporan Lengkap dan `scripts/perbarui_lama.py` dihapus (tidak dipakai).

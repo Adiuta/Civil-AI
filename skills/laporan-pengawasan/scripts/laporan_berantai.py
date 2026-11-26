@@ -66,6 +66,8 @@ def rencana_langkah(r):
                 a += ["--kelompok", r["kelompok"]]
             if r.get("analisa"):
                 a += ["--analisa", r["analisa"]]
+            if r.get("ubah"):
+                a += ["--ubah", r["ubah"]]
             if r.get("tanpa_kuning"):
                 a.append("--tanpa-kuning")
             hasil.append((x, "laporan_lengkap", a))
