@@ -75,9 +75,10 @@ def format_sumber(path, sheet, baris, kolom):
     return hasil
 
 
-def ikut_format(k, sh_dst, path_src, sh_src, pasangan, kolom, log=print, tinggi=True, celah=()):
+def ikut_format(k, sh_dst, path_src, sh_src, pasangan, kolom, log=print, tinggi=False, celah=()):
     """Format baris tujuan mengikuti baris sumber (RAB -> MC-0 -> TS -> Mingguan): tebal / miring / garis bawah,
-    rata & indent tiap kolom isian, tinggi baris (spasi) dan sembunyi / tampil.
+    rata & indent tiap kolom isian dan sembunyi / tampil. Tinggi baris TIDAK diubah (tinggi template), kecuali
+    tinggi=True.
     pasangan = [(baris tujuan, baris sumber)], kolom = [(kolom sumber | (calon kolom, ...), kolom tujuan)];
     celah = baris tujuan tanpa pasangan (pemisah / jumlah): tingginya = tinggi baris sumber di atasnya."""
     try:

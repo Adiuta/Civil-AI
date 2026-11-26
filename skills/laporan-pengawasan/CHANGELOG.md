@@ -30,13 +30,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ### Format baris berantai RAB → MC-0 → TS → Mingguan
 - Isian nomor, uraian, volume, satuan, bobot (dan harga/jumlah di RAB & MC-0) mengikuti format baris sumbernya:
-  **tebal / miring / garis bawah**, rata & indent (nomor & uraian), **tinggi baris (spasi)** dan **sembunyi /
-  tampil**. RAB & MC-0 mengikuti RAB masukan, TS mengikuti MC-0, Mingguan & Realisasi Pelaksanaan mengikuti TS.
+  **tebal / miring / garis bawah**, rata & indent (nomor & uraian) dan **sembunyi / tampil**. Tinggi baris
+  tidak diubah (tinggi template). RAB & MC-0 mengikuti RAB masukan, TS mengikuti MC-0, Mingguan & Realisasi Pelaksanaan mengikuti TS.
 - Uraian grup yang ditulis di kolom lain dari uraian item (mis. grup di C, item di D) tetap terbaca formatnya.
-- Baris pemisah antar pekerjaan memakai tinggi baris yang sama dengan baris di atasnya.
-- **Spasi (baris kosong) meniru TS persis:** Mingguan, Realisasi Pelaksanaan & Bulanan menyalin susunan baris
-  sumbernya termasuk setiap baris kosong pemisah (sebelumnya pemisah hanya sebelum kepala grup romawi, sehingga
-  pemisah sebelum sub-pekerjaan hilang).
+- **Susunan baris seperti rumus '=' baris demi baris:** TS meniru MC-0, Mingguan & Realisasi Pelaksanaan meniru TS,
+  Bulanan meniru Mingguan — termasuk setiap baris kosong pemisah (baris kosong yang disembunyikan di sumber tidak
+  ikut). Sebelumnya pemisah hanya sebelum kepala grup romawi, sehingga pemisah sebelum sub-pekerjaan hilang.
 
 ### Perbaikan scan RAB 'math domain error'
 - Scan RAB dengan file analisa yang punya harga analisa nol / negatif / rusak (#VALUE!, NaN) tidak gagal lagi

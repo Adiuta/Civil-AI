@@ -126,15 +126,18 @@ def jenis_nomor(no):
     return None
 
 
-def dengan_pemisah(baris, ikut_baris=False):
+def dengan_pemisah(baris, ikut_baris=False, lewati=()):
     """Sisipkan 1 baris kosong sebelum tiap kepala grup (kecuali yang pertama): pemisah antar pekerjaan.
     ikut_baris=True (sumber = sheet laporan lain, tiap baris punya 'r'): susunan baris kosong meniru sumber persis —
-    tiap baris kosong di antara dua baris sumber jadi baris kosong juga (Mingguan / Real Pel meniru TS)."""
+    tiap baris kosong di antara dua baris sumber jadi baris kosong juga (TS meniru MC-0, Mingguan / Real Pel meniru
+    TS), seperti rumus '=' baris demi baris. lewati = baris sumber tersembunyi (tidak dihitung sebagai kosong)."""
     if ikut_baris and baris and all(b.get("r") for b in baris):
+        lewati = set(lewati or ())
         hasil = []
         for i, b in enumerate(baris):
             if i:
-                hasil += [{"jenis": "kosong"} for _ in range(max(0, min(b["r"] - baris[i - 1]["r"] - 1, 5)))]
+                n = sum(1 for r in range(baris[i - 1]["r"] + 1, b["r"]) if r not in lewati)
+                hasil += [{"jenis": "kosong"} for _ in range(min(n, 5))]
             hasil.append(b)
         return hasil
     hasil = []
@@ -175,7 +178,7 @@ def bobot_mc0(path, sheet):
 def sumber_rab(rab):
     """Sheet & kolom sumber (hasil baca_rab) untuk rumus link: {'sheet', 'kol': {no, uraian, sat, vol, harga}}."""
     k = rab.get("kepala") or {}
-    hasil = {"sheet": rab.get("sheet"), "path": rab.get("path"),
+    hasil = {"sheet": rab.get("sheet"), "path": rab.get("path"), "sembunyi": rab.get("r_tersembunyi") or [],
              "kol": {x: k[x] for x in ("no", "uraian", "sat", "vol", "harga") if k.get(x)}}
     kol, _ = bobot_mc0(rab.get("path"), rab.get("sheet")) if rab.get("path") else (None, {})
     if kol:

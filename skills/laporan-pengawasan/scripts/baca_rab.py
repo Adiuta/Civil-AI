@@ -432,9 +432,10 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
     kol_no = k.get("no", 1)
     batas = min(x for x in (k.get("sat"), k["vol"]) if x)
     sembunyi_kol = {c for c in range(1, min(wsv.max_column, 40) + 1) if kolom_tersembunyi(wsv, c)}
-    n_lewat = 0
+    n_lewat, r_lewat = 0, []
     for r in range(k["baris"] + 1, wsv.max_row + 1):
         if baris_tersembunyi(wsv, r):  # baris di-hide di RAB: diabaikan
+            r_lewat.append(r)
             if any(wsv.cell(r, c).value not in (None, "") for c in range(1, min(wsv.max_column, 15) + 1)):
                 n_lewat += 1
             continue
@@ -535,7 +536,8 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
     backup = next((ws.title for ws in wbv.worksheets if ws.title.strip().upper().startswith(("BACKUP", "BACK UP"))),
                   None)
     return {"path": path, "asli": asli, "sheet": wsv.title, "kepala": k, "info": info, "baris": baris,
-            "ada_sheet_analisa": ada_analisa, "ppn": ppn, "backup": backup, "baris_tersembunyi": n_lewat}
+            "ada_sheet_analisa": ada_analisa, "ppn": ppn, "backup": backup, "baris_tersembunyi": n_lewat,
+            "r_tersembunyi": r_lewat}
 
 
 def item_saja(rab):
