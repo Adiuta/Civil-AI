@@ -33,6 +33,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
   Alat** dan sumbernya — (1) analisa di file RAB sendiri (rujukan rumus harga satuan), (2) file analisa yang
   dipilih di form MC-0, (3) AHSP Cipta Karya 2025 bawaan (ditelusuri dari nama + satuan + harga). Analisa yang
   satuannya beda dengan item (mis. ls vs m3) tidak dipakai (ditulis alasannya). Item biaya (SMKK/K3) = non-fisik.
+- **File analisa = RAB PERENCANAAN:** RAB penawaran / menang tender sering berharga ketikan (tidak ber-link ke
+  analisa). Item penawaran kini dipasangkan ke item yang sama di RAB perencanaan (urutan + uraian, satuan harus
+  sama — harga boleh beda), lalu rujukan harga satuan perencanaan diikuti ke sheet analisanya. Berlaku di Scan RAB
+  (kolom Analisa = 'ada', keterangan 'RAB perencanaan baris …') dan sheet Analisa.
 - **Laporan Harian membaca sheet Analisa lebih dulu** untuk memecah volume harian menjadi tenaga & bahan; koreksi
   / tambahan baris di sheet itu (Excel) langsung terpakai. Item yang tidak ada di sheet: penelusuran AHSP seperti
   sebelumnya. Sheet 'noted' mencatat sumber koefisien tiap item.

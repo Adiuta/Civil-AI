@@ -1375,8 +1375,9 @@ class JendelaLengkap(ui.Jendela):
         ff = ttk.Frame(t1)
         ff.pack(fill="x", pady=(8, 4))
         baris = (("File RAB", self.v_rab, "RAB kontraktor (boleh berisi sheet REKAP ANALISA & analisa)", True),
-                 ("File analisa (opsional)", self.v_ana, "bila RAB tanpa sheet analisa: workbook AHSP Cipta Karya "
-                  "lain; kosong = AHSP SE 30/2025 bawaan", True))
+                 ("File analisa (opsional)", self.v_ana, "RAB PERENCANAAN (harga satuan ber-link ke sheet analisa) / "
+                  "workbook AHSP Cipta Karya; item RAB dipasangkan ke analisanya. Kosong = AHSP SE 30/2025 bawaan",
+                  True))
         for i, (lb, var, ket, aktif) in enumerate(baris):
             ttk.Label(ff, text=lb, width=22).grid(row=i * 2, column=0, sticky="w")
             ttk.Entry(ff, textvariable=var, state="normal" if aktif else "disabled").grid(row=i * 2, column=1,
@@ -1771,6 +1772,10 @@ class JendelaLengkap(ui.Jendela):
                     data = ck.muat(ana) if ana and os.path.exists(ana) else ck.muat(
                         os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
                     rab = br.baca(path, data, sheet=sheet, kelompok=self.kelompok)
+                ana = self.v_ana.get().strip()
+                if ana and os.path.exists(ana):  # file analisa = RAB perencanaan: item -> analisa aslinya
+                    import analisa_sheet as an
+                    an.hubungkan_perencanaan(rab, ana, log=lambda *_: None)
                 hasil["rab"] = rab
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = str(e)

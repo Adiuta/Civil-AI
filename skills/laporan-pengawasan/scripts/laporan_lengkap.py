@@ -778,6 +778,9 @@ def main():
             ck.muat(os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
         rab = br.baca(a.rab, data_ahsp, sheet=a.sheet or None,
                       kelompok=a.kelompok - 1 if a.kelompok else None)
+    if a.analisa and os.path.exists(a.analisa):  # file analisa = RAB perencanaan: pasangkan item -> analisanya
+        import analisa_sheet as an
+        an.hubungkan_perencanaan(rab, a.analisa)
     if a.ubah and os.path.exists(a.ubah):  # isian yang diubah di tabel scan app (file RAB asli tidak diubah)
         with open(a.ubah, encoding="utf-8") as f:
             ubah = {int(r): x for r, x in json.load(f).items()}

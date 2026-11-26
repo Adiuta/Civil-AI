@@ -6,7 +6,10 @@ dipakai Laporan Harian (memecah volume harian jadi kebutuhan tukang/pekerja & ba
 
 Sumber koefisien tiap item (urut prioritas):
   1. analisa di file RAB sendiri  — rujukan rumus harga satuan ke sheet analisa / rekap analisa
-  2. file analisa yang dipilih di form MC-0 (format AHSP Cipta Karya) — item yang tertelusur saat Scan RAB
+  2. RAB PERENCANAAN (file analisa di form MC-0): RAB penawaran / menang tender sering berharga ketikan; item
+     dipasangkan ke item yang sama di RAB perencanaan (urutan + uraian + satuan), lalu rujukan harga satuan
+     perencanaan diikuti ke sheet analisanya
+  2b. file analisa berformat AHSP Cipta Karya — item yang tertelusur saat Scan RAB (nama + satuan + harga)
   3. AHSP Cipta Karya 2025 bawaan — ditelusuri dari nama + satuan + harga satuan
   tidak ketemu -> item tanpa koefisien (Laporan Harian: minimum 1 tukang + 1 pekerja).
 
@@ -48,12 +51,59 @@ def _blok_rab(path):
     return data, per_sheet
 
 
+def _analisa_baris(b, data, per_sheet):
+    """Analisa yang dirujuk harga satuan baris RAB `b` (status 'analisa': kode rekap / rujukan 'Sheet!G123')."""
+    if b.get("status") != "analisa" or not data:
+        return None
+    if b.get("kode") and b["kode"] in data:
+        return data[b["kode"]]
+    m = re.match(r"^'?([^'!]+)'?!\$?[A-Z]+\$?(\d+)\b", (b.get("ket") or "").split(";")[0].strip())
+    if m and m.group(1) in per_sheet:
+        rr = int(m.group(2))
+        calon = [x for x in per_sheet[m.group(1)] if x[0] <= rr]
+        return calon[-1][2] if calon else None
+    return None
+
+
+def hubungkan_perencanaan(rab, path, sheet=None, log=print):
+    """RAB penawaran (harga tender, sering diketik) <-> RAB PERENCANAAN (file analisa: harga satuan ber-link ke sheet
+    analisa). Item penawaran dipasangkan ke item perencanaan yang sama (urutan + uraian, satuan harus sama), lalu
+    rujukan harga perencanaan diikuti ke analisanya. Item yang terpasang: status 'analisa', b['_analisa'] = analisa.
+    -> jumlah item terpasang, atau None bila file bukan RAB perencanaan (tanpa tabel RAB / tanpa sheet analisa)."""
+    import ahsp_ck as ck
+    import baca_rab as br
+    import jadwal as jd
+    try:
+        ren = br.baca(path, sheet=sheet or None)
+    except BaseException:  # noqa: BLE001  (bukan workbook RAB, mis. file AHSP Cipta Karya)
+        return None
+    if not ren.get("ada_sheet_analisa"):
+        return None
+    data, per_sheet = _blok_rab(path)
+    pen = [b for b in rab["baris"] if b["jenis"] in ("item", "subitem")]
+    rn = [b for b in ren["baris"] if b["jenis"] in ("item", "subitem")]
+    n = 0
+    for ip, ir in jd.cocokkan(pen, rn):
+        p, q = pen[ip], rn[ir]
+        if ck.norm_sat(p.get("sat") or "") != ck.norm_sat(q.get("sat") or ""):
+            continue
+        a = _analisa_baris(q, data, per_sheet)
+        if not a:
+            continue
+        p.update(status="analisa", kode=a.get("kode") or q.get("kode") or "", analisa=_t(a.get("uraian")),
+                 ket=f"RAB perencanaan '{ren['sheet'].strip()}' baris {q['r']} -> analisa {a.get('kode') or ''}",
+                 _analisa=dict(a, _asal="RAB perencanaan"))
+        n += 1
+    log(f"  RAB perencanaan '{os.path.basename(path)}': {n} dari {len(pen)} item terpasang ke analisanya")
+    return n
+
+
 def susun(rab, data_ahsp=None, log=print):
     """[{r, no, uraian, sat, kunci, sumber, tenaga[(n, sat, k)], bahan[...], alat[...]}] untuk tiap item RAB."""
     import ahsp_ck as ck
     bawaan = None
     data_rab, per_sheet = _blok_rab(rab["path"]) if rab.get("ada_sheet_analisa") else ({}, {})
-    hasil, hit = [], {"RAB": 0, "file analisa": 0, "AHSP bawaan": 0, "tanpa": 0}
+    hasil, hit = [], {"RAB": 0, "RAB perencanaan": 0, "file analisa": 0, "AHSP bawaan": 0, "tanpa": 0}
     for b in rab["baris"]:
         if b["jenis"] not in ("item", "subitem"):
             continue
@@ -64,19 +114,14 @@ def susun(rab, data_ahsp=None, log=print):
             e["sumber"] = "non-fisik (biaya): tanpa tenaga / bahan"
             hasil.append(e)
             continue
-        if b.get("status") == "analisa" and data_rab:
-            m = re.match(r"^'?([^'!]+)'?!\$?[A-Z]+\$?(\d+)$", b.get("ket") or "")
-            if b.get("kode") and b["kode"] in data_rab:
-                a = data_rab[b["kode"]]
-            elif m and m.group(1) in per_sheet:
-                rr = int(m.group(2))
-                calon = [x for x in per_sheet[m.group(1)] if x[0] <= rr]
-                a = calon[-1][2] if calon else None
-            asal = "RAB"
+        if b.get("_analisa"):  # dari RAB perencanaan (hubungkan_perencanaan)
+            a, asal = b["_analisa"], "RAB perencanaan"
+        elif b.get("status") == "analisa" and data_rab:
+            a, asal = _analisa_baris(b, data_rab, per_sheet), "RAB"
         elif b.get("status") == "ahsp" and data_ahsp and b.get("kode") in data_ahsp:
             a, asal = data_ahsp[b["kode"]], "file analisa"
         beda_sat = ""
-        if a is not None and asal != "RAB" and ck.norm_sat(b.get("sat") or "") != ck.norm_sat(a.get("satuan") or ""):
+        if a is not None and asal not in ("RAB", "RAB perencanaan") and ck.norm_sat(b.get("sat") or "") != ck.norm_sat(a.get("satuan") or ""):
             # satuan item beda dengan satuan analisa (mis. ls vs m3): koefisien bisa salah besar -> tidak dipakai
             beda_sat = f"satuan beda dengan {a.get('kode') or ''} {_t(a.get('uraian'))[:40]} ({a.get('satuan')}); "
             a = None
