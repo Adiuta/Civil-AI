@@ -367,6 +367,20 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
             k.tulis_baris(SHEET, r, kol_cek, cek)
             k.tulis(SHEET, r, kol_skala, 1 if i == 0 else None)
         k.tampilkan_baris(SHEET, b_awal, i_akhir2 + 1)
+        # format baris (tebal, rata/indent, tinggi baris, sembunyi) mengikuti sumber: MC-0 (TS) / TS (Real Pel)
+        import kantor
+        pas = [(i_awal + i, b.get("r")) for i, b in enumerate(baris) if b["jenis"] != "kosong" and b.get("r")]
+        celah = [i_awal + i for i, b in enumerate(baris) if b["jenis"] == "kosong"]
+        if cermin and jdw.get("cermin_path"):
+            n_f = kantor.ikut_format(k, SHEET, jdw["cermin_path"], cermin, pas,
+                                     [(c, c) for c in (2, 3, 4, 7, 8, 10)], log, celah=celah)
+            tahap(f"format {n_f} baris mengikuti '{cermin}'")
+        elif not cermin and src.get("path") and kol.get("no") and kol.get("uraian"):
+            ur = (kol["uraian"], kol["uraian"] + 1)
+            ks = [(kol["no"], 2), (ur, 3), ((kol["uraian"] + 1, kol["uraian"]), 4)] + \
+                 [(kol[x], c) for x, c in (("vol", 7), ("sat", 8), ("bobot", 10)) if kol.get(x)]
+            n_f = kantor.ikut_format(k, SHEET, src["path"], src["sheet"], pas, ks, log, celah=celah)
+            tahap(f"format {n_f} baris mengikuti '{src['sheet']}'")
         k.hapus_bentuk_kecuali(SHEET, bentuk_asli)
         # lebar grafik kurva S disetel SETELAH semua sisip/hapus baris & kolom (LibreOffice mengembalikan
         # ukuran objek bila diubah sebelum operasi baris)

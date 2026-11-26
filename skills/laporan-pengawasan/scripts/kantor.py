@@ -46,6 +46,68 @@ def cek_folder_tulis(path_file):
     return folder
 
 
+def format_sumber(path, sheet, baris, kolom):
+    """Format baris sumber (openpyxl): {r: {"tinggi": pt, "sembunyi": bool, "sel": {c: {tebal, miring, garis, rata,
+    indent}}}} untuk baris `baris` & kolom `kolom` (nomor kolom sumber)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path)
+    if sheet not in wb.sheetnames:
+        return {}
+    ws = wb[sheet]
+    bawaan = ws.sheet_format.defaultRowHeight or 15
+    rata = {"left": "kiri", "center": "tengah", "centerContinuous": "tengah", "right": "kanan"}  # umum: biarkan
+    hasil = {}
+    for r in set(x for x in baris if x):
+        rd = ws.row_dimensions[r] if r in ws.row_dimensions else None
+        sel = {}
+        for c in kolom:
+            if isinstance(c, tuple):  # beberapa calon kolom (mis. uraian grup di C, item di D): sel yang berisi
+                c_ = next((x for x in c if ws.cell(r, x).value not in (None, "")), c[0])
+                cell = ws.cell(r, c_)
+            else:
+                cell = ws.cell(r, c)
+            f, al = cell.font, cell.alignment
+            sel[c] = {"tebal": bool(f.b), "miring": bool(f.i), "garis": bool(f.u and f.u != "none"),
+                      "rata": rata.get(al.horizontal, None), "indent": int(al.indent or 0)}
+        hasil[r] = {"tinggi": (rd.height if rd is not None and rd.height else bawaan),
+                    "sembunyi": bool(rd is not None and rd.hidden), "sel": sel}
+    wb.close()
+    return hasil
+
+
+def ikut_format(k, sh_dst, path_src, sh_src, pasangan, kolom, log=print, tinggi=True, celah=()):
+    """Format baris tujuan mengikuti baris sumber (RAB -> MC-0 -> TS -> Mingguan): tebal / miring / garis bawah,
+    rata & indent tiap kolom isian, tinggi baris (spasi) dan sembunyi / tampil.
+    pasangan = [(baris tujuan, baris sumber)], kolom = [(kolom sumber | (calon kolom, ...), kolom tujuan)];
+    celah = baris tujuan tanpa pasangan (pemisah / jumlah): tingginya = tinggi baris sumber di atasnya."""
+    try:
+        fm = format_sumber(path_src, sh_src, [s for _, s in pasangan], [a for a, _ in kolom])
+    except Exception as e:  # noqa: BLE001
+        log(f"  * format baris sumber '{sh_src}' tidak terbaca ({e}): format template dipakai")
+        return 0
+    n = 0
+    for r_dst, r_src in pasangan:
+        f = fm.get(r_src)
+        if not f:
+            continue
+        for c_src, c_dst in kolom:
+            x = f["sel"].get(c_src)
+            if x:
+                k.format_sel(sh_dst, r_dst, c_dst, tebal=x["tebal"], miring=x["miring"], garis=x["garis"],
+                             rata=x["rata"] if c_dst <= 4 else None, indent=x["indent"] if c_dst <= 4 else None)
+        if tinggi and f["tinggi"]:
+            k.tinggi_baris_pt(sh_dst, r_dst, f["tinggi"])
+        k.sembunyi_baris(sh_dst, r_dst, f["sembunyi"])
+        n += 1
+    if tinggi and celah:
+        urut = sorted((r_dst, fm[r_src]["tinggi"]) for r_dst, r_src in pasangan if fm.get(r_src))
+        for r in celah:
+            atas = [h for rr, h in urut if rr < r]
+            if atas and atas[-1]:
+                k.tinggi_baris_pt(sh_dst, r, atas[-1])
+    return n
+
+
 def buka(path, mesin=None):
     """mesin: 'excel', 'libre', atau None (otomatis: Excel di Windows bila tersedia, lalu LibreOffice)."""
     urutan = [mesin] if mesin else (["excel", "libre"] if IS_WIN else ["libre"])
@@ -100,6 +162,29 @@ class KantorExcel:
 
     def tampilkan_baris(self, sh, r1, r2):
         self._sh(sh).Rows(f"{r1}:{r2}").Hidden = False
+
+    def sembunyi_baris(self, sh, r, sembunyi=True):
+        self._sh(sh).Rows(r).Hidden = bool(sembunyi)
+
+    def tinggi_baris_pt(self, sh, r, pt):
+        self._sh(sh).Rows(r).RowHeight = pt
+
+    def format_sel(self, sh, r, c, tebal=None, miring=None, garis=None, rata=None, indent=None):
+        """Font tebal / miring / garis bawah, rata ('kiri' | 'tengah' | 'kanan' | 'umum') & indent (level)."""
+        cell = self._sh(sh).Cells(r, c)
+        if tebal is not None:
+            cell.Font.Bold = bool(tebal)
+        if miring is not None:
+            cell.Font.Italic = bool(miring)
+        if garis is not None:
+            cell.Font.Underline = 2 if garis else -4142
+        if rata:
+            cell.HorizontalAlignment = {"kiri": -4131, "tengah": -4108, "kanan": -4152, "umum": 1}[rata]
+        if indent is not None:
+            try:
+                cell.IndentLevel = int(indent)
+            except Exception:  # noqa: BLE001  (indent hanya untuk rata kiri/kanan)
+                pass
 
     def salin_blok(self, sh_src, r1, c1, r2, c2, sh_dst, r_dst, c_dst):
         """Salin blok sel (isi, format, gambar di dalamnya) ke sheet/posisi lain; tinggi baris ikut."""
@@ -665,6 +750,28 @@ class KantorLibre:
     def tampilkan_baris(self, sh, r1, r2):
         rows = self._sh(sh).getCellRangeByPosition(0, r1 - 1, 0, r2 - 1).Rows
         rows.IsVisible = True
+
+    def sembunyi_baris(self, sh, r, sembunyi=True):
+        self._sh(sh).Rows.getByIndex(r - 1).IsVisible = not sembunyi
+
+    def tinggi_baris_pt(self, sh, r, pt):
+        self._sh(sh).Rows.getByIndex(r - 1).Height = int(round(pt * 35.278))  # 1 pt = 0,35278 mm
+
+    def format_sel(self, sh, r, c, tebal=None, miring=None, garis=None, rata=None, indent=None):
+        import uno
+        cell = self._sh(sh).getCellByPosition(c - 1, r - 1)
+        if tebal is not None:
+            cell.CharWeight = 150.0 if tebal else 100.0
+        if miring is not None:
+            cell.CharPosture = uno.Enum("com.sun.star.awt.FontSlant", "ITALIC" if miring else "NONE")
+        if garis is not None:
+            cell.CharUnderline = 1 if garis else 0
+        if rata:
+            cell.HoriJustify = uno.Enum("com.sun.star.table.CellHoriJustify",
+                                        {"kiri": "LEFT", "tengah": "CENTER", "kanan": "RIGHT",
+                                         "umum": "STANDARD"}[rata])
+        if indent is not None:
+            cell.ParaIndent = int(indent) * 318  # 1 level indent Excel ~ 3,2 mm
 
     def salin_blok(self, sh_src, r1, c1, r2, c2, sh_dst, r_dst, c_dst):
         """Salin blok sel (isi, format, gambar yang menempel di dalamnya) ke sheet/posisi lain; tinggi baris ikut."""

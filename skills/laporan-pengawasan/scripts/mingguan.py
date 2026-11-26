@@ -167,6 +167,16 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
         k.tampilkan_baris(SHEET, i_awal, i_akhir2 + 1)
         k.hapus_sheet("_pola")
         tahap(f"{len(baris)} baris item" + (f", {n_isi} isian volume draf dari kurva S" if isi == "draf" else ""))
+        if ts.get("path"):  # format baris (tebal, rata/indent, tinggi, sembunyi) mengikuti Time Schedule
+            import kantor
+            from openpyxl.utils import column_index_from_string as ci
+            kt = ts.get("kol") or {}
+            ks = [(2, 2), (3, 3), (4, 4), (ci(kt.get("vol", "G")), 8), (ci(kt.get("sat", "H")), 9),
+                  (ci(kt.get("bobot", "J")), 10)]
+            pas = [(i_awal + i, b.get("r")) for i, b in enumerate(baris) if b["jenis"] != "kosong" and b.get("r")]
+            celah = [i_awal + i for i, b in enumerate(baris) if b["jenis"] == "kosong"]
+            n_f = kantor.ikut_format(k, SHEET, ts["path"], ts["sheet"], pas, ks, log, celah=celah)
+            tahap(f"format {n_f} baris mengikuti '{ts['sheet']}'")
         # 4. kepala minggu, jumlah, rencana / realisasi / deviasi
         tata = ll.tata_db(k)
         for w, (n, a, b_) in enumerate(minggu):
@@ -283,7 +293,8 @@ def potong_addendum(path, ts, log=print):
             i += 1
         baris.append(b)
     return {"sheet": ts["sheet"], "minggu": ts["minggu"][w:], "baris": baris, "kumulatif": ts["kumulatif"][w:],
-            "r_kum": ts.get("r_kum"), "kol_mg": (ts.get("kol_mg") or [])[w:], "kol": ts.get("kol") or {}}
+            "r_kum": ts.get("r_kum"), "kol_mg": (ts.get("kol_mg") or [])[w:], "kol": ts.get("kol") or {},
+            "path": ts.get("path")}
 
 
 def main():

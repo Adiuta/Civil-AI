@@ -166,7 +166,8 @@ def bobot_mc0(path, sheet):
 def sumber_rab(rab):
     """Sheet & kolom sumber (hasil baca_rab) untuk rumus link: {'sheet', 'kol': {no, uraian, sat, vol, harga}}."""
     k = rab.get("kepala") or {}
-    hasil = {"sheet": rab.get("sheet"), "kol": {x: k[x] for x in ("no", "uraian", "sat", "vol", "harga") if k.get(x)}}
+    hasil = {"sheet": rab.get("sheet"), "path": rab.get("path"),
+             "kol": {x: k[x] for x in ("no", "uraian", "sat", "vol", "harga") if k.get(x)}}
     kol, _ = bobot_mc0(rab.get("path"), rab.get("sheet")) if rab.get("path") else (None, {})
     if kol:
         hasil["kol"]["bobot"] = kol
@@ -490,7 +491,8 @@ def baca_ts(path, sheet=None, add=False):
     kum = [ws.cell(r_kum, c).value or 0 for c in k_mg] if r_kum else rencana(
         [dict(b, mulai=None) for b in baris], len(minggu))[1]
     L = get_column_letter
-    return {"sheet": sheet, "minggu": minggu, "baris": baris, "kumulatif": kum, "r_kum": r_kum, "kol_mg": k_mg,
+    return {"sheet": sheet, "path": path, "minggu": minggu, "baris": baris, "kumulatif": kum, "r_kum": r_kum,
+            "kol_mg": k_mg,
             "kol": {"vol": L(k_vol), "sat": L(k_sat), "nilai": L(k_nilai), "bobot": L(k_bobot)}, "add": add_vol}
 
 

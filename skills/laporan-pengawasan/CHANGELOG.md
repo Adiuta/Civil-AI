@@ -28,6 +28,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Format baris berantai RAB → MC-0 → TS → Mingguan
+- Isian nomor, uraian, volume, satuan, bobot (dan harga/jumlah di RAB & MC-0) mengikuti format baris sumbernya:
+  **tebal / miring / garis bawah**, rata & indent (nomor & uraian), **tinggi baris (spasi)** dan **sembunyi /
+  tampil**. RAB & MC-0 mengikuti RAB masukan, TS mengikuti MC-0, Mingguan & Realisasi Pelaksanaan mengikuti TS.
+- Uraian grup yang ditulis di kolom lain dari uraian item (mis. grup di C, item di D) tetap terbaca formatnya.
+- Baris pemisah antar pekerjaan memakai tinggi baris yang sama dengan baris di atasnya.
+
 ### Perbaikan scan RAB 'math domain error'
 - Scan RAB dengan file analisa yang punya harga analisa nol / negatif / rusak (#VALUE!, NaN) tidak gagal lagi
   dengan 'math domain error'; analisa seperti itu tidak dipakai untuk pembanding harga.

@@ -150,7 +150,7 @@ def susun_baris(rab):
             g += 1
             sg, n_item = 0, 0
             hasil.append({"jenis": "grup", "no": _no(b, ROMAWI[g] if g < len(ROMAWI) else str(g)),
-                          "uraian": b["uraian"]})
+                          "uraian": b["uraian"], "r": b.get("r")})
             grup_terbuka = True
             continue
         if not grup_terbuka:
@@ -160,10 +160,11 @@ def susun_baris(rab):
         if j == "subgrup":
             sg += 1
             n_item = 0
-            hasil.append({"jenis": "subgrup", "no": _no(b, f"{ROMAWI[g]}.{sg}"), "uraian": b["uraian"]})
+            hasil.append({"jenis": "subgrup", "no": _no(b, f"{ROMAWI[g]}.{sg}"), "uraian": b["uraian"],
+                          "r": b.get("r")})
         elif j == "induk":
             n_item += 1
-            hasil.append({"jenis": "induk", "no": _no(b, str(n_item)), "uraian": b["uraian"]})
+            hasil.append({"jenis": "induk", "no": _no(b, str(n_item)), "uraian": b["uraian"], "r": b.get("r")})
         elif j == "item":
             n_item += 1
             hasil.append(dict(b, jenis="item", no=_no(b, str(n_item)), kuning=br.perlu_peringatan(b)))
@@ -292,6 +293,18 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
                     isi.append(None if j == "jumlah" else f)
                 k.tulis_baris(sh_mc, rm, 2, isi)
         tahap("RAB & MC-0 ditulis")
+        # format baris (tebal, rata/indent, tinggi baris, sembunyi) mengikuti RAB masukan
+        kp = rab.get("kepala") or {}
+        if kp.get("no") and kp.get("uraian"):
+            ur = tuple(dict.fromkeys([kp["uraian"]] + list(range(kp["no"] + 1, (kp.get("sat") or kp["uraian"] + 3)))))
+            kol = [(kp["no"], 2), (ur, 3), (ur, 4)] + \
+                  [(kp[x], c) for x, c in (("sat", 7), ("vol", 8), ("harga", 9), ("jumlah", 10)) if kp.get(x)]
+            pas = [(a0 + i, b.get("r")) for i, b in enumerate(baris) if b.get("r")]
+            celah = [a0 + i for i, b in enumerate(baris) if not b.get("r") and b["jenis"] == "kosong"]
+            n_f = kantor.ikut_format(k, sh_rab, rab["path"], rab["sheet"], pas, kol, log, celah=celah)
+            kantor.ikut_format(k, sh_mc, rab["path"], rab["sheet"], [(r + off, s_) for r, s_ in pas], kol, log,
+                               celah=[r + off for r in celah])
+            tahap(f"format {n_f} baris mengikuti RAB masukan")
         # 4. total RAB: PPN & pagu
         ppn = rab.get("ppn") or 0.11
         k.tulis(sh_rab, tot_rab + 1, 6, f"PPN {round(ppn * 100):g}%")

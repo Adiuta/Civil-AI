@@ -40,7 +40,7 @@ def susun(path, sheet_ts=None, sheet_mg=None, pemeliharaan=180):
     data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in jd.data_database(path).items()}
     return {"minggu": [[n, a.isoformat() if a else None, b.isoformat() if b else None] for n, a, b in ts["minggu"]],
             "baris": ts["baris"], "data": data, "pemeliharaan": pemeliharaan,
-            "tpl": SHEET, "nama_sheet": SHEET, "cermin": ts["sheet"], "kol_mg": ts.get("kol_mg") or [],
+            "tpl": SHEET, "nama_sheet": SHEET, "cermin": ts["sheet"], "cermin_path": path, "kol_mg": ts.get("kol_mg") or [],
             "realisasi": {"sheet": mg["sheet"], "r1": r1, "r2": r2, "blok": blok, "nilai": nilai},
             "jenis_sampul": "realpel", "judul_sampul": "REALISASI PELAKSANAAN"}
 
