@@ -28,6 +28,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Fitur Perbarui Laporan Fisik Lama dihapus
+- Kartu *Perbarui Laporan Fisik Lama* (tab Laporan Lengkap), pilihan *Perbarui laporan fisik lama…* di form Buat
+  MC-0 / Laporan Lengkap dan `scripts/perbarui_lama.py` dihapus (tidak dipakai).
+
 ### Susunan baris berdasar RAB masukan
 - Sheet RAB & MC-0 sekarang menyalin **susunan baris RAB masukan persis**: tiap baris kosong di RAB masukan (juga
   di dalam grup) jadi baris kosong di RAB/MC-0, dan tidak ada lagi baris 'Jumlah' per grup tambahan template
