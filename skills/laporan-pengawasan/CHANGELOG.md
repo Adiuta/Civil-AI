@@ -28,6 +28,15 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Sheet 'Analisa' untuk Laporan Harian
+- Buat MC-0 sekarang membuat sheet **Analisa** di file laporan: tiap item RAB dengan koefisien **Tenaga / Bahan /
+  Alat** dan sumbernya — (1) analisa di file RAB sendiri (rujukan rumus harga satuan), (2) file analisa yang
+  dipilih di form MC-0, (3) AHSP Cipta Karya 2025 bawaan (ditelusuri dari nama + satuan + harga). Analisa yang
+  satuannya beda dengan item (mis. ls vs m3) tidak dipakai (ditulis alasannya). Item biaya (SMKK/K3) = non-fisik.
+- **Laporan Harian membaca sheet Analisa lebih dulu** untuk memecah volume harian menjadi tenaga & bahan; koreksi
+  / tambahan baris di sheet itu (Excel) langsung terpakai. Item yang tidak ada di sheet: penelusuran AHSP seperti
+  sebelumnya. Sheet 'noted' mencatat sumber koefisien tiap item.
+
 ### Laporan Mingguan: item bernomor 'A.1' dkk & centang Mingguan Add
 - Perbaikan: baris pekerjaan yang nomornya berpola kepala sub-pekerjaan (mis. 'A.1', 'D.II.B.1') tapi punya volume
   / bobot dulu terbaca sebagai judul, sehingga volume & bobotnya tidak masuk Mingguan (dan item di bawahnya bisa

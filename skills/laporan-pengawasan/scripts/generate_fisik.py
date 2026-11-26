@@ -700,9 +700,28 @@ def siapkan_ahsp(wbv, d, ahsp_path=None):
         data = _CACHE_AHSP.get(AHSP_BAWAAN) or ck.muat(AHSP_BAWAAN)
         _CACHE_AHSP[AHSP_BAWAAN] = data
     tel = ck.telusur_paket(wbv, items, data, sumber)
+    import analisa_sheet as an
+    lembar = an.baca(wbv)  # sheet 'Analisa' (dibuat saat Buat MC-0, boleh dikoreksi di Excel) didahulukan
+    if lembar:
+        sumber = "sheet 'Analisa' di file ini (dari analisa RAB / file analisa / AHSP bawaan saat Buat MC-0); " \
+                 "item yang tidak ada di sheet itu: " + sumber
     resolver = {}
     for nama, t in tel.items():
         e = ah.cocok(nama, sederhana) if sederhana else None
+        x = (lembar or {}).get(an.normal(nama))
+        if x is not None:
+            tg = {}
+            for n, _, kf in x["tenaga"]:
+                tg[ck.nama_tenaga(n)] = tg.get(ck.nama_tenaga(n), 0.0) + kf
+            if tg or x["bahan"] or x["alat"]:
+                resolver[nama] = {"tenaga": tg, "bahan": list(x["bahan"]), "alat": list(x["alat"]),
+                                  "asal": "sheet Analisa"}
+                t["pakai"] = "Sheet Analisa" + (f" ({x['sumber'][:60]})" if x["sumber"] else "")
+                t["tenaga"], t["bahan"], t["alat"] = tg, list(x["bahan"]), list(x["alat"])
+            else:
+                t["pakai"] = "Sheet Analisa: tanpa koefisien -> minimum (1 tukang + 1 pekerja)"
+            t["catatan"].insert(0, "Koefisien dari sheet 'Analisa' di file ini.")
+            continue
         if e and (e["tenaga"] or e["bahan"] or e["alat"]):
             resolver[nama] = {"tenaga": dict(e["tenaga"]), "bahan": list(e["bahan"]),
                               "alat": [(n, "", k) for n, k in e["alat"]], "asal": "AHSP pengguna"}
