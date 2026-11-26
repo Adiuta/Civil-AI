@@ -628,10 +628,11 @@ def slide_penutup(deck, data, kendala, narasi, sumber):
 
 
 # ----------------------------------------------------------------- utama
-def muat_proyek(folder, template=None, data_app=None):
-    proyek, base_fisik = bl.lokasi_data(folder)
+def muat_proyek(folder, template=None, data_app=None, files=None):
+    proyek, base_fisik = (os.path.dirname(os.path.abspath(files[0])), None) if files else bl.lokasi_data(folder)
     tpl_dir, src_root = bl.folder_template_src(proyek, template, data_app)
-    paket = bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", src_root, base_fisik)
+    paket = (bl.paket_dari_file(files, src_root) if files else
+             bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", src_root, base_fisik))
     for pk in paket:
         if not os.path.exists(pk["data"]):
             sys.exit(f"TIDAK DITEMUKAN: {pk['data']}")
@@ -656,7 +657,9 @@ def bulan_tersedia(d):
 
 def main():
     ap = argparse.ArgumentParser(description="Presentasi laporan pengawasan mingguan/bulanan (PowerPoint)")
-    ap.add_argument("proyek", help="Folder laporan fisik (DATA FISIK) atau folder proyek yang berisinya")
+    ap.add_argument("proyek", nargs="?", default="",
+                    help="Folder laporan fisik (DATA FISIK) atau folder proyek yang berisinya (atau pakai --file)")
+    ap.add_argument("--file", action="append", default=[], help="file laporan fisik .xlsx (boleh diulang)")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--mingguan", metavar="N", help="minggu: 7, 5-7, 1,3,5, terakhir, semua (1 file PPT per minggu)")
     g.add_argument("--bulanan", metavar="N", help="bulan: 2, 1-3, terakhir, semua (1 file PPT per bulan)")
@@ -674,7 +677,7 @@ def main():
 
     proyek, tpl_dir, src_root, paket, cfg = muat_proyek(
         a.proyek, os.path.abspath(a.template) if a.template else None,
-        os.path.abspath(a.data_app) if a.data_app else None)
+        os.path.abspath(a.data_app) if a.data_app else None, a.file)
     paket = bl.saring_paket(paket, a.paket)
 
     if a.daftar or not (a.mingguan or a.bulanan):

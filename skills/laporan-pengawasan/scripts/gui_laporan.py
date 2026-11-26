@@ -2342,15 +2342,14 @@ class App(ctk.CTk):
         self.nb = ttk.Notebook(hp)
         self.nb.pack(fill="x", padx=24, pady=(4, 0))
         t1, t2, t3 = (ttk.Frame(self.nb) for _ in range(3))
-        self.nb.add(t1, text="  Data kontrak & logo  ")
-        self.nb.add(t2, text="  Laporan fisik  ")
-        self.nb.add(t3, text="  AI & periode  ")
-        self._tab_kontrak(t1)
-        self._tab_fisik(t2)
-        self._tab_ai(t3)
-        self._aksi(hp)
+        self.nb.add(t1, text="  1. Sumber laporan fisik  ")
+        self.nb.add(t2, text="  2. Data kontrak & logo  ")
+        self.nb.add(t3, text="  3. Buat laporan  ")
+        self._tab_sumber(t1)
+        self._tab_kontrak(t2)
+        self._tab_buat(t3)
         self._muat_awal()
-        self.nb.select(1 if self.v_fisik.get() and self._kontrak_terisi() else 0)
+        self.nb.select(2 if self.paket and self._kontrak_terisi() else (0 if not self.paket else 1))
         self.tampil(self.cfg.get("halaman_terakhir") if self.cfg.get("buka_terakhir") else "dash")
 
     # ------------------------------------------------------------ halaman
@@ -2732,104 +2731,134 @@ class App(ctk.CTk):
                                         fg_color=ui.KARTU, text_color=ui.TEKS, corner_radius=8)
         self.t_kendala.pack(fill="both", expand=True)
 
-    def _tab_fisik(self, f):
-        ff = ttk.Frame(f)
-        ff.pack(fill="x")
-        self.v_fisik = tk.StringVar()
-        self.v_output = tk.StringVar()
-        for i, (lbl, var, ket) in enumerate((
-                ("Folder laporan fisik", self.v_fisik,
-                 "DATA FISIK\\<nama paket>\\ berisi: laporan fisik .xlsx, 1_denah / 2_tampak / 3_potongan / "
-                 "peta_lokasi (.png/.jpg), dokumentasi\\minggu_1 … minggu_N (maks. 4 foto)"),
-                ("Folder output", self.v_output, "kosong = folder LAPORAN PENGAWASAN di sebelah folder laporan fisik"))):
-            ttk.Label(ff, text=lbl, width=18).grid(row=i * 2, column=0, sticky="w")
-            ttk.Entry(ff, textvariable=var).grid(row=i * 2, column=1, sticky="ew", padx=6)
-            ttk.Button(ff, text="Pilih…", command=lambda v=var, l=lbl: self.pilih_folder(v, l)).grid(row=i * 2, column=2)
-            ttk.Label(ff, text=ket, style="Kecil.TLabel").grid(row=i * 2 + 1, column=1, sticky="w", padx=6)
-        ff.columnconfigure(1, weight=1)
-        bar = ttk.Frame(f)
-        bar.pack(fill="x", pady=(8, 2))
-        ttk.Label(bar, text="Kelengkapan per paket", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(side="left")
-        ttk.Button(bar, text="Periksa ulang", command=self._proyek_berubah).pack(side="right")
-        ttk.Button(bar, text="Buka folder", command=lambda: buka(self.v_fisik.get().strip())).pack(side="right", padx=6)
-        ttk.Button(bar, text="Kosongkan", command=lambda: self._pilih_semua(False)).pack(side="right", padx=(6, 0))
-        ttk.Button(bar, text="Pilih semua", command=lambda: self._pilih_semua(True)).pack(side="right")
-        ttk.Label(bar, text="   klik baris untuk memilih / batal memilih paket", style="Kecil.TLabel").pack(side="left")
-        kol = ("pilih", "paket", "xlsx", "denah", "tampak", "potongan", "peta", "foto")
-        self.tv = ttk.Treeview(f, columns=kol, show="headings", height=5, selectmode="none")
+    # ------------------------------------------------------------ tab 1: sumber laporan fisik
+    def _tab_sumber(self, f):
+        self.v_fisik = tk.StringVar()  # folder laporan fisik versi lama (hanya untuk pindah ke daftar file)
+        k = ui.Kartu(f)
+        k.pack(fill="x", pady=(0, 10))
+        atas = ctk.CTkFrame(k, fg_color="transparent")
+        atas.pack(fill="x", padx=20, pady=(16, 4))
+        ctk.CTkLabel(atas, text="File laporan fisik", font=ui.huruf(16, True), text_color=ui.TEKS,
+                     anchor="w").pack(side="left")
+        for teks, cmd in (("Periksa ulang", self._muat_paket), ("Hapus dari daftar", self._hapus_file),
+                          ("+ Tambah file…", self._tambah_file)):
+            ttk.Button(atas, text=teks, command=cmd,
+                       style="Aksi.TButton" if teks.startswith("+") else "TButton").pack(side="right", padx=(6, 0))
+        ctk.CTkLabel(k, text="Sumber laporan = file Excel laporan fisik hasil menu Laporan Fisik (berisi sheet "
+                             "Database, TS, Mingguan …). Tiap file = 1 paket; klik baris untuk memilih / batal "
+                             "memilih. Gambar & foto (opsional) diletakkan di folder yang sama dengan file: "
+                             "1_denah / 2_tampak / 3_potongan / peta_lokasi (.png/.jpg) dan dokumentasi\\minggu_1 … "
+                             "minggu_N (maks. 4 foto).", font=ui.huruf(12), text_color=ui.REDUP, anchor="w",
+                     justify="left", wraplength=1000).pack(fill="x", padx=20)
+        kol = ("pilih", "paket", "file", "minggu", "denah", "tampak", "potongan", "peta", "foto")
+        self.tv = ttk.Treeview(k, columns=kol, show="headings", height=5, selectmode="browse")
         self.tv.bind("<Button-1>", self._klik_paket)
-        for k, judul, w in (("pilih", "Pilih", 45), ("paket", "Paket", 150), ("xlsx", "Laporan fisik (.xlsx)", 210),
-                            ("denah", "Denah", 60),
-                            ("tampak", "Tampak", 60), ("potongan", "Potongan", 70), ("peta", "Peta", 50),
-                            ("foto", "Foto dokumentasi", 200)):
-            self.tv.heading(k, text=judul)
-            self.tv.column(k, width=w, anchor="w" if k in ("paket", "xlsx", "foto") else "center",
-                           stretch=k not in ("pilih", "denah", "tampak", "potongan", "peta"))
+        for c, judul, w in (("pilih", "Pilih", 45), ("paket", "Paket / pekerjaan", 260), ("file", "File", 230),
+                            ("minggu", "Realisasi", 90), ("denah", "Denah", 55), ("tampak", "Tampak", 60),
+                            ("potongan", "Potongan", 70), ("peta", "Peta", 50), ("foto", "Foto dokumentasi", 170)):
+            self.tv.heading(c, text=judul)
+            self.tv.column(c, width=w, anchor="w" if c in ("paket", "file", "foto") else "center",
+                           stretch=c in ("paket", "file", "foto"))
         self.tv.tag_configure("kurang", foreground="#B45F06")
         self.tv.tag_configure("mati", foreground="#A6A6A6")
-        self.tv.pack(fill="x")
-        self.lbl_fisik = ttk.Label(f, text="", style="Sub.TLabel")
-        self.lbl_fisik.pack(anchor="w", pady=(4, 0))
-        self.v_fisik.trace_add("write", lambda *_: self.after_idle(self._proyek_berubah))
+        self.tv.tag_configure("salah", foreground="#C62828")
+        self.tv.pack(fill="x", padx=20, pady=(8, 4))
+        self.lbl_fisik = ttk.Label(k, text="", style="Sub.TLabel")
+        self.lbl_fisik.pack(anchor="w", padx=20, pady=(0, 14))
 
-    def _tab_ai(self, f):
-        fa = ttk.LabelFrame(f, text="AI lokal (narasi PPT)", padding=8)
-        fa.pack(side="left", fill="both", expand=True, padx=(0, 5))
-        ttk.Label(fa, text="Model").grid(row=0, column=0, sticky="w")
-        self.v_model = tk.StringVar()
-        self.cb_model = ttk.Combobox(fa, textvariable=self.v_model, values=[TANPA_AI] + MODEL_SARAN, width=28)
-        self.cb_model.grid(row=0, column=1, sticky="ew", padx=6)
-        ttk.Button(fa, text="Cek", width=6, command=self.cek_ollama).grid(row=0, column=2)
-        self.lbl_ai = ui.Label(fa, text="● memeriksa Ollama…", foreground="#888888")
-        self.lbl_ai.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 2))
-        ttk.Button(fa, text="Unduh model terpilih", command=self.unduh_model).grid(row=2, column=0, columnspan=2,
-                                                                                  sticky="w", pady=2)
-        ttk.Label(fa, text="VRAM 6 GB: qwen3:4b-instruct (±2 detik/narasi, 100% GPU).\n"
-                           "qwen3:8b lebih berat (sebagian di CPU, ±20 detik/narasi).",
-                  style="Kecil.TLabel", justify="left").grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
-        self.v_model.trace_add("write", lambda *_: self._status_ai(*getattr(self, "_ai_terakhir", (None, []))))
-        fa.columnconfigure(1, weight=1)
-
-        fp = ttk.LabelFrame(f, text="Periode", padding=8)
-        fp.pack(side="left", fill="both", expand=True, padx=(5, 0))
+        bawah = ctk.CTkFrame(f, fg_color="transparent")
+        bawah.pack(fill="x")
+        ko = ui.Kartu(bawah)
+        ko.pack(side="left", fill="both", expand=True, padx=(0, 5))
+        ctk.CTkLabel(ko, text="Folder hasil", font=ui.huruf(14, True), text_color=ui.TEKS, anchor="w").pack(
+            fill="x", padx=20, pady=(14, 4))
+        bo = ttk.Frame(ko)
+        bo.pack(fill="x", padx=20)
+        self.v_output = tk.StringVar()
+        ttk.Entry(bo, textvariable=self.v_output).pack(side="left", fill="x", expand=True)
+        ttk.Button(bo, text="Pilih…", command=lambda: self.pilih_folder(self.v_output, "Folder hasil")).pack(
+            side="left", padx=(6, 0))
+        ttk.Label(ko, text="kosong = folder LAPORAN PENGAWASAN di sebelah file laporan fisik pertama",
+                  style="Kecil.TLabel").pack(anchor="w", padx=20, pady=(2, 14))
+        kp = ui.Kartu(bawah)
+        kp.pack(side="left", fill="both", expand=True, padx=(5, 0))
+        ctk.CTkLabel(kp, text="Periode", font=ui.huruf(14, True), text_color=ui.TEKS, anchor="w").pack(
+            fill="x", padx=20, pady=(14, 4))
+        fp = ttk.Frame(kp)
+        fp.pack(fill="x", padx=20)
         self.v_minggu, self.v_bulan = tk.StringVar(value="terakhir"), tk.StringVar(value="terakhir")
         for i, (lbl, var) in enumerate((("Minggu ke-", self.v_minggu), ("Bulan ke-", self.v_bulan))):
             ttk.Label(fp, text=lbl).grid(row=i, column=0, sticky="w", pady=3)
             ttk.Combobox(fp, textvariable=var, width=14, values=["terakhir", "semua"]).grid(
                 row=i, column=1, sticky="w", padx=6, pady=3)
-        ttk.Label(fp, text="Tulis: 7  ·  5-7  ·  1,3,5  ·  terakhir  ·  semua\n"
-                           "PPT: satu file per minggu/bulan yang dipilih.",
-                  style="Kecil.TLabel", justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.lbl_paket = ttk.Label(fp, text="", style="Sub.TLabel")
-        self.lbl_paket.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
         ttk.Button(fp, text="Lihat minggu/bulan tersedia", command=self.lihat_daftar).grid(
-            row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        fp.columnconfigure(1, weight=1)
+            row=0, column=2, rowspan=2, sticky="w", padx=(12, 0))
+        ttk.Label(kp, text="Tulis: 7 · 5-7 · 1,3,5 · terakhir · semua — PPT: satu file per minggu/bulan.",
+                  style="Kecil.TLabel").pack(anchor="w", padx=20, pady=(2, 0))
+        self.lbl_paket = ttk.Label(kp, text="", style="Sub.TLabel")
+        self.lbl_paket.pack(anchor="w", padx=20, pady=(4, 14))
+        self.paket = []
 
-    def _aksi(self, induk):
-        fx = ttk.LabelFrame(induk, text="Buat", padding=8)
-        fx.pack(fill="x", padx=24, pady=(12, 4))
+    # ------------------------------------------------------------ tab 3: buat laporan
+    LAPORAN = (("mingguan", "Laporan Mingguan", "Excel + PDF per minggu terpilih: rencana vs realisasi, deviasi, "
+                "foto dokumentasi, catatan pengawas."),
+               ("bulanan", "Laporan Bulanan", "Excel + PDF per bulan terpilih (rekap 4 minggu)."),
+               ("akhir", "Laporan Akhir", "Word + PDF: ringkasan pekerjaan, tabel item & bobot, kurva S."),
+               ("ppt_mingguan", "PPT Mingguan", "PowerPoint per minggu terpilih; narasi oleh AI lokal (opsional)."),
+               ("ppt_bulanan", "PPT Bulanan", "PowerPoint per bulan terpilih; narasi oleh AI lokal (opsional)."),
+               ("lengkap", "Laporan Lengkap", "Semua laporan (TS, bulanan, mingguan, akhir) jadi 1 PDF."))
+
+    def _tab_buat(self, f):
+        g = ctk.CTkFrame(f, fg_color="transparent")
+        g.pack(fill="x")
         self.tombol = []
-        tombol = (("Laporan Mingguan\n(PDF + Excel)", lambda: self.laporan("mingguan")),
-                  ("Laporan Bulanan\n(PDF + Excel)", lambda: self.laporan("bulanan")),
-                  ("Laporan Akhir\n(PDF + Word)", lambda: self.laporan("akhir")),
-                  ("PPT Mingguan", self.ppt_mingguan),
-                  ("PPT Bulanan", self.ppt_bulanan),
-                  ("Laporan Lengkap\n(semua jadi 1 PDF)", lambda: self.laporan("lengkap")))
-        for i, (teks, cmd) in enumerate(tombol):
-            b = ttk.Button(fx, text=teks, style="Aksi.TButton", command=cmd)
-            b.grid(row=i // 3, column=i % 3, sticky="nsew", padx=4, pady=2)
+        aksi = {"mingguan": lambda: self.laporan("mingguan"), "bulanan": lambda: self.laporan("bulanan"),
+                "akhir": lambda: self.laporan("akhir"), "ppt_mingguan": self.ppt_mingguan,
+                "ppt_bulanan": self.ppt_bulanan, "lengkap": lambda: self.laporan("lengkap")}
+        for i, (key, judul, ket) in enumerate(self.LAPORAN):
+            k = ui.Kartu(g)
+            k.grid(row=i // 3, column=i % 3, sticky="nsew", padx=5, pady=5)
+            ctk.CTkLabel(k, text=judul, font=ui.huruf(15, True), text_color=ui.TEKS, anchor="w").pack(
+                fill="x", padx=18, pady=(14, 2))
+            ctk.CTkLabel(k, text=ket, font=ui.huruf(12), text_color=ui.REDUP, anchor="w", justify="left",
+                         wraplength=300).pack(fill="x", padx=18)
+            b = ui.Button(k, text="Buat  →", style="Aksi.TButton", command=aksi[key])
+            b.pack(anchor="w", padx=18, pady=(10, 14))
             self.tombol.append(b)
-        sisi = ttk.Frame(fx)
-        sisi.grid(row=0, column=3, rowspan=2, sticky="nsew", padx=4)
+        for c in range(3):
+            g.columnconfigure(c, weight=1, uniform="lap")
+        bawah = ctk.CTkFrame(f, fg_color="transparent")
+        bawah.pack(fill="x", pady=(5, 0))
+        ko = ui.Kartu(bawah)
+        ko.pack(side="left", fill="both", expand=True, padx=(5, 5))
+        ctk.CTkLabel(ko, text="Pilihan", font=ui.huruf(14, True), text_color=ui.TEKS, anchor="w").pack(
+            fill="x", padx=18, pady=(14, 4))
         self.v_tanpa_pdf = tk.BooleanVar(value=False)
-        ttk.Checkbutton(sisi, text="Excel/Word saja (tanpa PDF)", variable=self.v_tanpa_pdf).pack(anchor="w")
-        ttk.Button(sisi, text="Buka folder output", command=lambda: buka(self.folder_output())).pack(fill="x", pady=(4, 2))
-        self.b_buka_hasil2 = ttk.Button(sisi, text="Buka hasil terakhir", state="disabled",
+        ttk.Checkbutton(ko, text="Excel/Word saja (tanpa PDF)", variable=self.v_tanpa_pdf).pack(anchor="w", padx=18)
+        bb = ttk.Frame(ko)
+        bb.pack(anchor="w", padx=18, pady=(8, 14))
+        ttk.Button(bb, text="Buka folder hasil", command=lambda: buka(self.folder_output())).pack(side="left")
+        self.b_buka_hasil2 = ttk.Button(bb, text="Buka hasil terakhir", state="disabled",
                                         command=lambda: buka(self.file_terakhir))
-        self.b_buka_hasil2.pack(fill="x")
-        for i in range(4):
-            fx.columnconfigure(i, weight=1)
+        self.b_buka_hasil2.pack(side="left", padx=6)
+        fa = ui.Kartu(bawah)
+        fa.pack(side="left", fill="both", expand=True, padx=(5, 5))
+        ctk.CTkLabel(fa, text="AI lokal (narasi PPT)", font=ui.huruf(14, True), text_color=ui.TEKS,
+                     anchor="w").pack(fill="x", padx=18, pady=(14, 4))
+        ba = ttk.Frame(fa)
+        ba.pack(fill="x", padx=18)
+        ttk.Label(ba, text="Model").pack(side="left")
+        self.v_model = tk.StringVar()
+        self.cb_model = ttk.Combobox(ba, textvariable=self.v_model, values=[TANPA_AI] + MODEL_SARAN, width=26)
+        self.cb_model.pack(side="left", padx=6, fill="x", expand=True)
+        ttk.Button(ba, text="Cek", width=6, command=self.cek_ollama).pack(side="left")
+        self.lbl_ai = ui.Label(fa, text="● memeriksa Ollama…", foreground="#888888")
+        self.lbl_ai.pack(anchor="w", padx=18, pady=(6, 2))
+        bu = ttk.Frame(fa)
+        bu.pack(fill="x", padx=18, pady=(0, 14))
+        ttk.Button(bu, text="Unduh model terpilih", command=self.unduh_model).pack(side="left")
+        ttk.Label(bu, text="  VRAM 6 GB: qwen3:4b-instruct (±2 dtk/narasi).", style="Kecil.TLabel").pack(side="left")
+        self.v_model.trace_add("write", lambda *_: self._status_ai(*getattr(self, "_ai_terakhir", (None, []))))
 
     def _log(self):
         fl = self.f_log = ui.Kartu(self.utama)
@@ -2872,6 +2901,14 @@ class App(ctk.CTk):
         self.v_catatan.set(c.get("catatan", (konf.get("catatan_mingguan") or {}).get("default", "")))
         self.t_kendala.insert("1.0", "\n".join(c.get("kendala", konf.get("kendala") or [])))
         self.v_fisik.set(c.get("fisik") or (FISIK_DEFAULT if os.path.isdir(FISIK_DEFAULT) else ""))
+        if "fisik_file" not in c and self.v_fisik.get().strip():  # pindah dari pilihan folder (versi lama)
+            try:
+                proyek, base = bl.lokasi_data(self.v_fisik.get().strip())
+                c["fisik_file"] = [{"path": x["data"], "dipilih": True}
+                                   for x in bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", None, base)
+                                   if os.path.exists(x["data"]) and bl.adalah_laporan_fisik(x["data"])]
+            except Exception:  # noqa: BLE001
+                c["fisik_file"] = []
         self.v_output.set(c.get("output", ""))
         self.v_fisik2.set(c.get("fisik2") or self.v_fisik.get())
         self.v_out2.set(c.get("output2", ""))
@@ -2879,7 +2916,7 @@ class App(ctk.CTk):
         self.v_minggu.set(str(c.get("periode_minggu", "terakhir")))
         self.v_bulan.set(str(c.get("periode_bulan", "terakhir")))
         self.v_tanpa_pdf.set(c.get("tanpa_pdf", False))
-        self._proyek_berubah()
+        self._muat_paket()
 
     def _baca_form(self, path):
         if not path or not os.path.exists(path):
@@ -2985,76 +3022,118 @@ class App(ctk.CTk):
         if p:
             var.set(os.path.normpath(p))
 
-    def _proyek_berubah(self):
-        folder = self.v_fisik.get().strip()
-        paket = paket_di(folder)
-        self.paket = paket
+    def _tambah_file(self):
+        awal = self.paket[-1]["path"] if self.paket else (self.v_fisik2.get().strip() or os.path.expanduser("~"))
+        awal = awal if os.path.isdir(awal) else os.path.dirname(awal)
+        pilih = filedialog.askopenfilenames(title="Pilih file laporan fisik", filetypes=[("Excel", "*.xlsx *.xlsm")],
+                                            initialdir=awal if os.path.isdir(awal) else None)
+        ada = {os.path.normcase(p["path"]) for p in self.paket}
+        salah = []
+        for p in pilih:
+            p = os.path.normpath(p)
+            if os.path.normcase(p) in ada:
+                continue
+            if not bl.adalah_laporan_fisik(p):
+                salah.append(os.path.basename(p))
+                continue
+            self.cfg.setdefault("fisik_file", []).append({"path": p, "dipilih": True})
+        if salah:
+            messagebox.showwarning("Laporan fisik", "Bukan laporan fisik (tidak ada sheet Database + TS + Mingguan), "
+                                   "tidak ditambahkan:\n\n" + "\n".join(salah))
+        self._muat_paket()
+
+    def _hapus_file(self):
+        sel = self.tv.selection()
+        if not sel:
+            messagebox.showinfo("Laporan fisik", "Klik dulu baris file yang mau dihapus dari daftar.")
+            return
+        p = self.paket[int(sel[0])]["path"]
+        self.cfg["fisik_file"] = [x for x in self.cfg.get("fisik_file", []) if x["path"] != p]
+        self._muat_paket()
+
+    def _muat_paket(self):
+        """Daftar file laporan fisik (cfg 'fisik_file') -> tabel paket + kelengkapan gambar & foto."""
+        daftar = self.cfg.setdefault("fisik_file", [])
+        self.paket = []
         self.tv.delete(*self.tv.get_children())
-        tidak_dipilih = set(self.cfg.get("paket_tidak_dipilih", {}).get(folder, []))
         kurang = 0
-        for i, p in enumerate(paket):
+        for i, x in enumerate(daftar):
+            p = {"path": x["path"], "dipilih": x.get("dipilih", True), "label": bl._label_file(x["path"]),
+                 "ada": os.path.exists(x["path"]), "gambar": {k: False for k, _ in GAMBAR_PAKET}, "minggu": [],
+                 "n_foto": 0, "n_real": None}
+            if p["ada"]:
+                folders = [f_ for f_ in bl.paket_dari_file([x["path"]])[0]["src"] if f_]
+                p["gambar"] = {k: bool(bl.cari_gambar_di(folders, k)) for k, _ in GAMBAR_PAKET}
+                for kk in range(1, len(bl.ROMAWI)):
+                    ft = bl.foto_minggu(folders, kk)
+                    if ft:
+                        p["minggu"].append(kk)
+                        p["n_foto"] += len(ft)
+                try:
+                    import laporan_fisik as lf
+                    p["n_real"] = len(lf.minggu_tersedia(x["path"]))
+                except Exception:  # noqa: BLE001
+                    pass
+            self.paket.append(p)
             g = p["gambar"]
             foto = f"minggu {rentang(p['minggu'])} ({p['n_foto']} foto)" if p["minggu"] else "belum ada"
-            lengkap = g["1_denah"] and g["peta_lokasi"] and p["minggu"]
+            lengkap = p["ada"] and g["1_denah"] and g["peta_lokasi"] and p["minggu"]
             kurang += not lengkap
-            p["dipilih"] = p["label"] not in tidak_dipilih
-            self.tv.insert("", "end", iid=str(i),
-                           values=("☑" if p["dipilih"] else "☐", p["label"], p["xlsx"],
-                                   *("✔" if g[k] else "—" for k, _ in GAMBAR_PAKET), foto))
+            self.tv.insert("", "end", iid=str(i), values=(
+                "☑" if p["dipilih"] else "☐", p["label"], os.path.basename(x["path"]) if p["ada"] else
+                "⚠ file tidak ada", f"{p['n_real']} minggu" if p["n_real"] is not None else "—",
+                *("✔" if g[kk] else "—" for kk, _ in GAMBAR_PAKET), foto))
             self._warnai(i, lengkap)
-        if not folder:
-            t = "Pilih folder laporan fisik (DATA FISIK)."
-        elif not paket:
-            t = "⚠ Tidak ada laporan fisik .xlsx di folder ini."
+        if not daftar:
+            t = "Belum ada file. Klik '+ Tambah file…' lalu pilih Excel laporan fisik (hasil menu Laporan Fisik)."
         else:
-            t = (f"{len(paket)} paket ditemukan. Hasil: {self.folder_output()}"
-                 + (f"   •   {kurang} paket belum lengkap (gambar/foto boleh menyusul)" if kurang else ""))
+            t = (f"{len(daftar)} file. Hasil: {self.folder_output()}"
+                 + (f"   •   {kurang} paket belum lengkap gambar/foto (boleh menyusul)" if kurang else ""))
         self.lbl_fisik.configure(text=t)
-        if hasattr(self, "lbl_paket"):
-            self._ingat_pilihan()
+        self._ingat_pilihan()
+
+    def _proyek_berubah(self):  # nama lama (dipanggil dari tempat lain)
+        self._muat_paket()
 
     def _warnai(self, i, lengkap=None):
         p = self.paket[i]
         if lengkap is None:
-            lengkap = p["gambar"]["1_denah"] and p["gambar"]["peta_lokasi"] and p["minggu"]
-        self.tv.item(str(i), tags=("mati",) if not p["dipilih"] else (() if lengkap else ("kurang",)))
+            lengkap = p["ada"] and p["gambar"]["1_denah"] and p["gambar"]["peta_lokasi"] and p["minggu"]
+        tag = ("salah",) if not p["ada"] else ("mati",) if not p["dipilih"] else (() if lengkap else ("kurang",))
+        self.tv.item(str(i), tags=tag)
         self.tv.set(str(i), "pilih", "☑" if p["dipilih"] else "☐")
 
     def _klik_paket(self, ev):
         iid = self.tv.identify_row(ev.y)
-        if iid:
+        if iid and self.tv.identify_column(ev.x) == "#1":  # kolom Pilih: centang / batal
             p = self.paket[int(iid)]
             p["dipilih"] = not p["dipilih"]
             self._warnai(int(iid))
             self._ingat_pilihan()
 
     def _pilih_semua(self, ya):
-        for i, p in enumerate(getattr(self, "paket", [])):
+        for i, p in enumerate(self.paket):
             p["dipilih"] = ya
             self._warnai(i)
         self._ingat_pilihan()
 
     def _ingat_pilihan(self):
-        self.cfg.setdefault("paket_tidak_dipilih", {})[self.v_fisik.get().strip()] = [
-            p["label"] for p in self.paket if not p["dipilih"]]
-        n = sum(p["dipilih"] for p in self.paket)
+        for p, x in zip(self.paket, self.cfg.get("fisik_file", [])):
+            x["dipilih"] = p["dipilih"]
+        n = sum(p["dipilih"] and p["ada"] for p in self.paket)
         self.lbl_paket.configure(text=f"Paket terpilih: {n} dari {len(self.paket)}"
-                                 + ("" if n else "  — pilih minimal 1 di tab Laporan fisik"),
+                                 + ("" if n else "  — tambah / centang minimal 1 file laporan fisik"),
                                  foreground="#595959" if n else "#C62828")
 
     def paket_terpilih(self):
-        """[] = semua paket; selain itu daftar nama paket untuk --paket."""
-        pk = getattr(self, "paket", [])
-        if all(p["dipilih"] for p in pk):
-            return []
-        return [p["nama_filter"] or p["label"] for p in pk if p["dipilih"]]
+        return [p["path"] for p in self.paket if p["dipilih"] and p["ada"]]
 
     def folder_output(self):
         out = self.v_output.get().strip()
         if out:
             return out
-        f = self.v_fisik.get().strip()
-        return os.path.join(bl.lokasi_data(f)[0], "LAPORAN PENGAWASAN") if f else ""
+        f = self.paket_terpilih() or [p["path"] for p in self.paket]
+        return os.path.join(os.path.dirname(f[0]), "LAPORAN PENGAWASAN") if f else ""
 
     # ------------------------------------------------------------ tab 3
     def cek_ollama(self):
@@ -3097,21 +3176,17 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------ aksi
     def _siap(self):
-        if not paket_di(self.v_fisik.get().strip()):
-            messagebox.showerror("Laporan fisik", "Pilih folder laporan fisik yang berisi Excel laporan fisik.\n\n"
-                                 "Susunan: DATA FISIK\\<nama paket>\\<laporan fisik>.xlsx")
-            self.nb.select(1)
-            return False
-        if not any(p["dipilih"] for p in self.paket):
-            messagebox.showerror("Paket", "Pilih minimal satu paket di tab Laporan fisik.")
-            self.nb.select(1)
+        if not self.paket_terpilih():
+            messagebox.showerror("Laporan fisik", "Tambah / centang minimal satu file laporan fisik di tab "
+                                 "'1. Sumber laporan fisik'.")
+            self.nb.select(0)
             return False
         return self.simpan_data(diam=True)
 
     def _arg(self):
-        a = [self.v_fisik.get().strip(), "--data-app", DATA_APP]
+        a = ["--data-app", DATA_APP]
         for p in self.paket_terpilih():
-            a += ["--paket", p]
+            a += ["--file", p]
         return a
 
     def _periode(self, var, nama):
@@ -3120,7 +3195,7 @@ class App(ctk.CTk):
             bl.pilih_periode(spec, range(1, len(bl.ROMAWI)))
         except SystemExit as e:
             messagebox.showerror("Periode", str(e))
-            self.nb.select(2)
+            self.nb.select(0)
             return None
         return spec
 

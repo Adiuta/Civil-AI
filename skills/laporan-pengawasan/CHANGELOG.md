@@ -28,6 +28,16 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Laporan Pengawasan: desain ulang, sumber = file laporan fisik
+- Perbaikan: paket memakai file .xlsx pertama di folder (mis. DATA KONTRAK.xlsx) → galat 'Sheet jadwal (TS / SC /
+  SC add) tidak ditemukan'. File laporan fisik kini dikenali dari isinya (sheet Database + TS/SC + Mingguan).
+- Halaman disusun ulang seperti Laporan Fisik: **1. Sumber laporan fisik** (tambah file laporan fisik .xlsx
+  langsung — hasil menu Laporan Fisik; tiap file = 1 paket, nama paket = lokasi di Database; kolom realisasi,
+  gambar & foto; folder hasil; periode) · **2. Data kontrak & logo** · **3. Buat laporan** (kartu Mingguan,
+  Bulanan, Akhir, PPT Mingguan, PPT Bulanan, Laporan Lengkap; pilihan tanpa PDF; AI lokal untuk PPT). Tombol tidak
+  lagi tertutup panel Proses. Pilihan folder lama otomatis dipindah ke daftar file.
+- `buat_laporan.py` / `buat_ppt.py`: opsi `--file` (boleh diulang) sebagai pengganti folder proyek.
+
 ### Laporan Harian: Breakdown Analisa dari Laporan Mingguan, bahan dengan stok
 - Sheet Analisa di Buat MC-0 **tidak dibuat lagi**. Sebagai gantinya Generate Harian (juga Laporan Lengkap) membuat
   sheet **Breakdown Analisa**: tiap item Laporan Mingguan dicocokkan per baris ke **RAB perencanaan** (file analisa;

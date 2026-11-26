@@ -1814,6 +1814,50 @@ def cari_file_data(nama, proyek, data_app=None):
     return None
 
 
+def adalah_laporan_fisik(path):
+    """True bila workbook berisi sheet Database + jadwal (TS / SC) + Mingguan (laporan fisik), bukan mis.
+    DATA KONTRAK.xlsx / RAB."""
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True)
+        nama = {n.strip().upper() for n in wb.sheetnames}
+        wb.close()
+    except Exception:  # noqa: BLE001
+        return False
+    return "DATABASE" in nama and bool(nama & {"TS", "SC", "TS ADD", "SC ADD"}) and \
+        any(n.startswith("MINGGUAN") for n in nama)
+
+
+def _label_file(path):
+    """Nama paket: LOKASI di sheet Database laporan fisik (cadangan: nama file tanpa 'LAPORAN FISIK - ')."""
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        nm_db = next((n for n in wb.sheetnames if n.strip().upper() == "DATABASE"), None)
+        if nm_db:
+            for row in wb[nm_db].iter_rows(min_row=1, max_row=20, max_col=3, values_only=True):
+                if str(row[1] or "").strip().upper() == "LOKASI" and str(row[2] or "").strip():
+                    wb.close()
+                    return " ".join(str(row[2]).split())[:60]
+        wb.close()
+    except Exception:  # noqa: BLE001
+        pass
+    nm = os.path.splitext(os.path.basename(path))[0]
+    nm = re.sub(r"^\s*LAPORAN FISIK\s*[-–]\s*", "", nm, flags=re.I).strip()
+    return nm[:60] or "Paket"
+
+
+def paket_dari_file(files, src_root=None):
+    """Sumber = file laporan fisik yang dipilih langsung (tiap file = 1 paket). Gambar / foto paket dicari di folder
+    file itu (src / FOTO / dokumentasi di sebelahnya), lalu di src bersama."""
+    paket = []
+    for f in files:
+        f = os.path.abspath(f)
+        d = os.path.dirname(f)
+        src = [os.path.join(d, x) for x in ("src", "scr", "FOTO") if os.path.isdir(os.path.join(d, x))]
+        label = _label_file(f) if len(files) > 1 else ""
+        paket.append({"nama": label, "label": label, "data": f, "src": src + [d, src_root]})
+    return paket
+
+
 def cari_paket(proyek, nama_data, src_root, base=None):
     """Data fisik ada di folder 'DATA FISIK' (atau 'FISIK'):
       - DATA FISIK/<lokasi>/<file>.xlsx  -> satu paket per subfolder (banyak paket fisik dalam
@@ -1834,9 +1878,10 @@ def cari_paket(proyek, nama_data, src_root, base=None):
             xls = _xlsx_di(folder)
             if not xls:
                 continue
-            if len(xls) > 1:
-                pilih = [f for f in xls if "LAPORAN FISIK" in os.path.basename(f).upper()]
-                xls = pilih or xls
+            if len(xls) > 1:  # dikenali dari isinya (Database + TS + Mingguan), bukan file pertama
+                isi = [f for f in xls if adalah_laporan_fisik(f)]
+                pilih = [f for f in (isi or xls) if "LAPORAN FISIK" in os.path.basename(f).upper()]
+                xls = pilih or isi or xls
             label = re.sub(r"^\s*[A-Za-z0-9]{1,2}[.)]\s+", "", nm).strip() or nm
             src_p = next((os.path.join(folder, x) for x in ("src", "scr", "FOTO")
                           if os.path.isdir(os.path.join(folder, x))), folder)
@@ -1897,7 +1942,10 @@ def gabung_pdf(urutan, keluar):
 # ----------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("proyek", help="Folder laporan fisik (DATA FISIK) atau folder proyek yang berisinya")
+    ap.add_argument("proyek", nargs="?", default="",
+                    help="Folder laporan fisik (DATA FISIK) atau folder proyek yang berisinya (atau pakai --file)")
+    ap.add_argument("--file", action="append", default=[],
+                    help="file laporan fisik .xlsx (boleh diulang; tiap file = 1 paket) — pengganti folder proyek")
     ap.add_argument("--output", default="LAPORAN PENGAWASAN",
                     help="nama folder hasil di dalam proyek, atau path lengkap folder hasil")
     ap.add_argument("--template", default="", help="folder template lain (default: <proyek>/template, lalu bawaan skill)")
@@ -1915,14 +1963,17 @@ def main():
     ap.add_argument("--data", default="LAPORAN FISIK.xlsx")
     a = ap.parse_args()
 
-    proyek, base_fisik = lokasi_data(a.proyek)
+    if not (a.proyek or a.file):
+        sys.exit("Pilih file laporan fisik (--file) atau folder proyek.")
+    proyek, base_fisik = (os.path.dirname(os.path.abspath(a.file[0])), None) if a.file else lokasi_data(a.proyek)
     if win32 is None:
         sys.exit("Butuh pywin32 + Microsoft Excel & Word (Windows): pip install --user pywin32")
     data_app = os.path.abspath(a.data_app) if a.data_app else None
     tpl_dir, src_root = folder_template_src(proyek, os.path.abspath(a.template) if a.template else None, data_app)
     if not os.path.isdir(tpl_dir):
         sys.exit(f"TIDAK DITEMUKAN: {tpl_dir}")
-    paket = saring_paket(cari_paket(proyek, a.data, src_root, base_fisik), a.paket)
+    paket = saring_paket(paket_dari_file(a.file, src_root) if a.file else
+                         cari_paket(proyek, a.data, src_root, base_fisik), a.paket)
     for pk in paket:
         if not os.path.exists(pk["data"]):
             sys.exit(f"TIDAK DITEMUKAN: {pk['data']}")
