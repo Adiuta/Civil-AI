@@ -1986,6 +1986,9 @@ class JendelaMasukan(ui.Jendela):
             self.c_add = ttk.Checkbutton(f, text="Mingguan Add: sejak addendum (dasar TS Add / CCO; s/d lalu dari "
                                                  "sheet Mingguan)", variable=self.v_add)
             self.c_add.grid(row=8, column=0, columnspan=3, sticky="w", pady=(10, 0))
+            self.l_add = ttk.Label(f, text="", style="Kecil.TLabel")
+            self.l_add.grid(row=9, column=0, columnspan=3, sticky="w", padx=(24, 0))
+            self.ada_add = False
             fo = ttk.LabelFrame(f, text="Kolom 'Dalam Minggu Ini' (volume dikerjakan)", padding=6)
             fo.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 0))
             ttk.Radiobutton(fo, text="Draf dari rencana kurva S (koreksi sesuai lapangan di Excel)", value="draf",
@@ -2032,10 +2035,11 @@ class JendelaMasukan(ui.Jendela):
         for kel in self.butuh:
             cocok = [n for n in nama if n.strip().upper() == kel[0] or n.strip().upper().startswith(kel)]
             (ada if cocok else kurang).append(cocok[0] if cocok else kel[0])
-        if self.jenis == "mingguan" and hasattr(self, "c_add"):
-            ada_add = any(n.strip().upper() in ("TS ADD", "SC ADD") for n in nama)
-            self.v_add.set(ada_add)
-            self.c_add.configure(state="normal" if ada_add else "disabled")
+        if self.jenis == "mingguan" and hasattr(self, "c_add"):  # centang selalu aktif; keterangan status saja
+            self.ada_add = any(n.strip().upper() in ("TS ADD", "SC ADD") for n in nama)
+            self.l_add.configure(text="✓ sheet TS Add (RE - SCHEDULE) ada di file ini" if self.ada_add else
+                                 "file ini belum punya sheet TS Add: buat dulu lewat menu CCO / Addendum "
+                                 "(sekalian membuat RE - SCHEDULE)")
         if not kurang:
             self.ok = True
             self.l_cek.configure(text="✓ ditemukan sheet: " + ", ".join(ada))
@@ -2045,6 +2049,11 @@ class JendelaMasukan(ui.Jendela):
     def lanjut(self):
         if not self.ok:
             messagebox.showerror(self.title(), "File masukan belum sesuai (lihat keterangan).", parent=self)
+            return
+        if self.jenis == "mingguan" and self.v_add.get() and not getattr(self, "ada_add", False):
+            messagebox.showerror(self.title(), "Mingguan Add butuh sheet TS Add (RE - SCHEDULE) di file ini.\n\n"
+                                 "Buat dulu lewat menu CCO / Addendum (centang 'Buat juga Time Schedule RE - "
+                                 "SCHEDULE'), lalu buat Mingguan Add.", parent=self)
             return
         p = self.v_file.get().strip()
         out = self.v_out.get().strip() or os.path.join(os.path.dirname(p), "LAPORAN FISIK")

@@ -483,14 +483,16 @@ def baca_ts(path, sheet=None, add=False):
             continue
         vol = vol if isinstance(vol, (int, float)) else None
         bobot = ws.cell(r, k_bobot).value if isinstance(ws.cell(r, k_bobot).value, (int, float)) else 0
-        if jenis_nomor(no) == "grup":
-            jenis = "grup"
-        elif jenis_nomor(no) == "subgrup":
-            jenis = "subgrup"
-        elif ur == "-" and d_:
+        # baris bervolume / berbobot = pekerjaan (item), apa pun pola nomornya (mis. 'A.1', 'D.II.B.1' bukan
+        # kepala sub-pekerjaan bila punya volume); pola nomor hanya untuk baris judul tanpa volume
+        if ur == "-" and d_:
             jenis, ur = "subitem", d_
         elif vol or bobot:
             jenis = "item"
+        elif jenis_nomor(no) == "grup":
+            jenis = "grup"
+        elif jenis_nomor(no) == "subgrup":
+            jenis = "subgrup"
         else:
             jenis = "induk"
         b = {"jenis": jenis, "no": no if jenis != "subitem" else "-", "uraian": ur, "r": r}
@@ -542,14 +544,16 @@ def baca_mingguan(path, sheet=None):
             continue
         vol = ws.cell(r, 8).value if isinstance(ws.cell(r, 8).value, (int, float)) else None
         bobot = ws.cell(r, 10).value if isinstance(ws.cell(r, 10).value, (int, float)) else 0
-        if jenis_nomor(no) == "grup":
-            jenis = "grup"
-        elif jenis_nomor(no) == "subgrup":
-            jenis = "subgrup"
-        elif ur == "-" and d_:
+        # baris bervolume / berbobot = pekerjaan (item), apa pun pola nomornya (mis. 'A.1', 'D.II.B.1' bukan
+        # kepala sub-pekerjaan bila punya volume); pola nomor hanya untuk baris judul tanpa volume
+        if ur == "-" and d_:
             jenis, ur = "subitem", d_
         elif vol or bobot:
             jenis = "item"
+        elif jenis_nomor(no) == "grup":
+            jenis = "grup"
+        elif jenis_nomor(no) == "subgrup":
+            jenis = "subgrup"
         else:
             jenis = "induk"
         b = {"jenis": jenis, "no": no if jenis != "subitem" else "-", "uraian": ur, "r": r}

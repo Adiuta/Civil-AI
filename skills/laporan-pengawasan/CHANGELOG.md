@@ -28,6 +28,15 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Laporan Mingguan: item bernomor 'A.1' dkk & centang Mingguan Add
+- Perbaikan: baris pekerjaan yang nomornya berpola kepala sub-pekerjaan (mis. 'A.1', 'D.II.B.1') tapi punya volume
+  / bobot dulu terbaca sebagai judul, sehingga volume & bobotnya tidak masuk Mingguan (dan item di bawahnya bisa
+  hilang). Sekarang baris bervolume / berbobot selalu dibaca sebagai pekerjaan (TS & Mingguan). Uji SDN 2 Sebudi:
+  87/87 item masuk Mingguan.
+- Centang *Mingguan Add* selalu bisa diklik (dulu terkunci bila file belum punya TS Add) dan tidak tercentang
+  sendiri; keterangan di bawahnya menunjukkan apakah sheet TS Add (RE - SCHEDULE) sudah ada. Bila dicentang tanpa
+  TS Add, muncul pesan untuk membuatnya dulu lewat menu CCO / Addendum.
+
 ### Form MC-0: tanpa centang addendum, hasil scan bisa diubah
 - Centang *Ada addendum* di tab 1 form Buat MC-0 / Laporan Lengkap dihapus (MC-0 tidak butuh file addendum).
 - Tabel hasil **Scan RAB bisa diubah sebelum dipakai ke template**: klik 2x baris → ubah no, uraian, satuan,
