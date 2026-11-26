@@ -35,7 +35,9 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
   **volume minggu × koefisien** (rumus, koefisien bisa dikoreksi) → kebutuhan bahan & upah per minggu, rekap bahan
   (butuh / drop / stok) dan rekap upah (OH). Item yang tidak terpasang: AHSP bawaan (ditandai *tebakan*, kuning).
 - **Drop bahan dengan stok:** bahan didrop hanya bila stok tidak cukup untuk kebutuhan minggu itu, H-1 sebelum
-  hari pertama dipakai (bukan hari Minggu / libur); **pasir, split/kerikil/koral, batu: per truk 8 m3**; semen &
+  hari pertama dipakai (bukan hari Minggu / libur); **pasir, split/kerikil/koral, batu: per truk 8 m3**, tetapi
+  bila sisa kebutuhan sampai akhir proyek < 8 m3 cukup sekali drop sejumlah sisa itu dibulatkan naik ke m3 utuh
+  berikutnya (0,33 → 1 m3; 3 → 4 m3; 7,2 → 8 m3); semen &
   bahan lain dibulatkan ke atas ke satuan beli (sak, batang, kg, …); sisa jadi stok minggu berikutnya. Laporan
   harian menulis jumlah drop itu di kolom material pada tanggal drop.
 - Dialog Generate Harian: isian **RAB perencanaan / file analisa** (otomatis terisi dari file analisa Buat MC-0);

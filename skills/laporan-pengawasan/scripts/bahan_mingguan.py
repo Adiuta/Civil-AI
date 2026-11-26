@@ -9,6 +9,8 @@ Aturan drop bahan:
   - STOK: bahan didrop hanya bila stok tidak cukup untuk kebutuhan minggu itu; jumlah drop dibulatkan ke atas ke
     kelipatan satuan kirim — pasir, koral/split/kerikil, batu: 1 truk = 8 m3; bahan lain: 1 satuan beli (sak,
     batang, lembar, kg, ...). Sisa jadi stok minggu berikutnya.
+  - pasir / batu: bila SISA kebutuhan sampai akhir proyek < 8 m3, cukup sekali drop sejumlah sisa itu dibulatkan naik
+    ke m3 utuh berikutnya (0,33 -> 1 m3; 3 -> 4 m3; 7,2 -> 8 m3), tidak 1 truk penuh.
   - tanggal drop = H-1 sebelum hari pertama bahan itu dipakai di minggu itu, mundur bila jatuh hari Minggu / libur.
 """
 import math
@@ -69,12 +71,17 @@ def simulasi(jadwal, ahsp_data, hari_drop):
                     r["butuh"][k] = r["butuh"].get(k, 0.0) + kv[2]
                     pertama.setdefault((kunci, k), t)
     drop = {}
+    urut = [k for k, *_ in jadwal]
     for kunci, r in butuh.items():
         stok = 0.0
-        for k, *_ in jadwal:
+        for i, k in enumerate(urut):
             n = r["butuh"].get(k, 0.0)
             if n > 0 and stok + 1e-9 < n:
                 jml = _naik(n - stok, r["lot"])
+                if r["lot"] >= TRUK_M3:  # pasir / batu: sisa kebutuhan proyek < 1 truk -> sekali drop secukupnya
+                    sisa = sum(r["butuh"].get(kk, 0.0) for kk in urut[i:]) - stok
+                    if sisa < TRUK_M3:
+                        jml = math.floor(sisa + 1e-9) + 1.0  # dibulatkan naik ke m3 utuh berikutnya (0,33 -> 1; 3 -> 4)
                 tgl = hari_drop(pertama[(kunci, k)])
                 r["drop"][k] = (tgl, jml)
                 drop.setdefault(tgl, {})[kunci] = drop.get(tgl, {}).get(kunci, 0.0) + jml
