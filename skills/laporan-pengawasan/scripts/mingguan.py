@@ -75,7 +75,7 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
     if not N:
         raise SystemExit("Sheet TS tidak punya kolom minggu.")
     baris = jd.dengan_pemisah([b for b in ts["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item",
-                                                                      "subitem")])
+                                                                      "subitem")], ikut_baris=True)
     data = dict(ll.DATA_KOSONG, **{k: v for k, v in (data or {}).items() if v not in (None, "")})
     P = ll.pola_template(template)
     pola = _pola_mingguan(P)

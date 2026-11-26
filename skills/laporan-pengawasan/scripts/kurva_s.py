@@ -215,7 +215,7 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
     if N < 1:
         raise SystemExit("Jumlah minggu 0: periksa tanggal SPMK & waktu pelaksanaan.")
     baris = jd.dengan_pemisah([b for b in jdw["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item",
-                                                                      "subitem")])
+                                                                      "subitem")], ikut_baris=bool(jdw.get("cermin")))
     data = dict(ll.DATA_KOSONG, **{k: v for k, v in (jdw.get("data") or {}).items() if v not in (None, "")})
     pemeliharaan = jdw.get("pemeliharaan") or 180
     tot_bobot = sum(b.get("bobot") or 0 for b in baris if b["jenis"] in ("item", "subitem"))

@@ -162,7 +162,7 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
         for ki, kel in enumerate(kelompok):
             sh = f"_tpl{ki}"
             k.salin_sheet(SHEET_TPL, sh)
-            baris = jd.dengan_pemisah([b for b in kel["baris"] if b["jenis"] in urut])
+            baris = jd.dengan_pemisah([b for b in kel["baris"] if b["jenis"] in urut], ikut_baris=True)
             d = len(baris) - (i_akhir - i_awal + 1)
             # 1. kerangka baris (sama untuk semua bulan kelompok ini)
             if d > 0:

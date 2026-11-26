@@ -126,8 +126,17 @@ def jenis_nomor(no):
     return None
 
 
-def dengan_pemisah(baris):
-    """Sisipkan 1 baris kosong sebelum tiap kepala grup (kecuali yang pertama): pemisah antar pekerjaan."""
+def dengan_pemisah(baris, ikut_baris=False):
+    """Sisipkan 1 baris kosong sebelum tiap kepala grup (kecuali yang pertama): pemisah antar pekerjaan.
+    ikut_baris=True (sumber = sheet laporan lain, tiap baris punya 'r'): susunan baris kosong meniru sumber persis —
+    tiap baris kosong di antara dua baris sumber jadi baris kosong juga (Mingguan / Real Pel meniru TS)."""
+    if ikut_baris and baris and all(b.get("r") for b in baris):
+        hasil = []
+        for i, b in enumerate(baris):
+            if i:
+                hasil += [{"jenis": "kosong"} for _ in range(max(0, min(b["r"] - baris[i - 1]["r"] - 1, 5)))]
+            hasil.append(b)
+        return hasil
     hasil = []
     for b in baris:
         if b.get("jenis") == "grup" and hasil:

@@ -34,6 +34,9 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
   tampil**. RAB & MC-0 mengikuti RAB masukan, TS mengikuti MC-0, Mingguan & Realisasi Pelaksanaan mengikuti TS.
 - Uraian grup yang ditulis di kolom lain dari uraian item (mis. grup di C, item di D) tetap terbaca formatnya.
 - Baris pemisah antar pekerjaan memakai tinggi baris yang sama dengan baris di atasnya.
+- **Spasi (baris kosong) meniru TS persis:** Mingguan, Realisasi Pelaksanaan & Bulanan menyalin susunan baris
+  sumbernya termasuk setiap baris kosong pemisah (sebelumnya pemisah hanya sebelum kepala grup romawi, sehingga
+  pemisah sebelum sub-pekerjaan hilang).
 
 ### Perbaikan scan RAB 'math domain error'
 - Scan RAB dengan file analisa yang punya harga analisa nol / negatif / rusak (#VALUE!, NaN) tidak gagal lagi
