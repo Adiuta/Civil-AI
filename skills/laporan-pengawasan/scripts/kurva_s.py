@@ -215,7 +215,7 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
     if N < 1:
         raise SystemExit("Jumlah minggu 0: periksa tanggal SPMK & waktu pelaksanaan.")
     baris = jd.dengan_pemisah([b for b in jdw["baris"] if b["jenis"] in ("grup", "subgrup", "induk", "item",
-                                                                      "subitem")], ikut_baris=bool(jdw.get("cermin")))
+                                                                      "subitem")], ikut_baris=True)
     data = dict(ll.DATA_KOSONG, **{k: v for k, v in (jdw.get("data") or {}).items() if v not in (None, "")})
     pemeliharaan = jdw.get("pemeliharaan") or 180
     tot_bobot = sum(b.get("bobot") or 0 for b in baris if b["jenis"] in ("item", "subitem"))
@@ -369,8 +369,9 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
         k.tampilkan_baris(SHEET, b_awal, i_akhir2 + 1)
         # format baris (tebal, rata/indent, tinggi baris, sembunyi) mengikuti sumber: MC-0 (TS) / TS (Real Pel)
         import kantor
-        pas = [(i_awal + i, b.get("r")) for i, b in enumerate(baris) if b["jenis"] != "kosong" and b.get("r")]
-        celah = [i_awal + i for i, b in enumerate(baris) if b["jenis"] == "kosong"]
+        pas = [(i_awal + i, b.get("r") or b.get("r_sumber")) for i, b in enumerate(baris)
+               if (b.get("r") and b["jenis"] != "kosong") or b.get("r_sumber")]
+        celah = [i_awal + i for i, b in enumerate(baris) if b["jenis"] == "kosong" and not b.get("r_sumber")]
         if cermin and jdw.get("cermin_path"):
             n_f = kantor.ikut_format(k, SHEET, jdw["cermin_path"], cermin, pas,
                                      [(c, c) for c in (2, 3, 4, 7, 8, 10)], log, celah=celah)
@@ -499,7 +500,7 @@ def main():
         mg = jd.minggu_kalender(mulai, waktu)
         if not mg:
             raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
-        rab = br.baca(a.mc0, sheet=a.sheet or None)
+        rab = br.baca(a.mc0, sheet=a.sheet or None, ikut_sembunyi=True)
         baris = jd.susun(jd.baris_dari_rab(rab), len(mg))
         kontrak_add = None
         if (a.nama_sheet or "").upper().endswith("ADD"):  # re-schedule: ikut minggu TS awal, item baru sesudah addendum

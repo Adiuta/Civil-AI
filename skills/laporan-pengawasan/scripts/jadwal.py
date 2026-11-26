@@ -129,12 +129,15 @@ def jenis_nomor(no):
 def dengan_pemisah(baris, ikut_baris=False):
     """Sisipkan 1 baris kosong sebelum tiap kepala grup (kecuali yang pertama): pemisah antar pekerjaan.
     ikut_baris=True (sumber = sheet laporan lain, tiap baris punya 'r'): susunan baris kosong meniru sumber persis —
-    tiap baris kosong di antara dua baris sumber jadi baris kosong juga (Mingguan / Real Pel meniru TS)."""
+    tiap baris di antara dua baris sumber (kosong / Jumlah) jadi baris kosong juga (TS meniru MC-0, Mingguan /
+    Real Pel meniru TS). 'r_sumber' = baris sumbernya, supaya tinggi / sembunyi baris pemisah ikut sumber."""
     if ikut_baris and baris and all(b.get("r") for b in baris):
         hasil = []
         for i, b in enumerate(baris):
             if i:
-                hasil += [{"jenis": "kosong"} for _ in range(max(0, min(b["r"] - baris[i - 1]["r"] - 1, 5)))]
+                r0 = baris[i - 1]["r"]
+                hasil += [{"jenis": "kosong", "r_sumber": r0 + 1 + x}
+                          for x in range(max(0, min(b["r"] - r0 - 1, 5)))]
             hasil.append(b)
         return hasil
     hasil = []
@@ -559,7 +562,7 @@ def baca_mingguan(path, sheet=None):
     r_ren = next((r for r in range(r_jumlah, r_jumlah + 6) if t(ws.cell(r, minggu[0][3] + 2).value).upper() ==
                   "RENCANA"), None) if minggu else None
     rencana = [ws.cell(r_ren, c + 4).value or 0 for _, _, _, c in minggu] if r_ren else []
-    return {"sheet": sheet, "minggu": minggu, "baris": baris, "rencana": rencana, "r_ren": r_ren}
+    return {"sheet": sheet, "path": path, "minggu": minggu, "baris": baris, "rencana": rencana, "r_ren": r_ren}
 
 
 def main():
@@ -577,7 +580,7 @@ def main():
     mg = minggu_kalender(mulai, waktu)
     if not mg:
         raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
-    rab = br.baca(a.mc0, sheet=a.sheet or None)
+    rab = br.baca(a.mc0, sheet=a.sheet or None, ikut_sembunyi=True)
     baris = susun(baris_dari_rab(rab), len(mg))
     print(f"{len(mg)} minggu: " + ", ".join(f"{n}:{x:%d/%m}-{y:%d/%m}" for n, x, y in mg))
     for x in baris:

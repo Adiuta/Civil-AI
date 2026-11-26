@@ -37,6 +37,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - **Spasi (baris kosong) meniru TS persis:** Mingguan, Realisasi Pelaksanaan & Bulanan menyalin susunan baris
   sumbernya termasuk setiap baris kosong pemisah (sebelumnya pemisah hanya sebelum kepala grup romawi, sehingga
   pemisah sebelum sub-pekerjaan hilang).
+- **Baris di-hide di RAB tetap tersembunyi** di RAB, MC-0, TS, Mingguan, CCO, TS Add, Real Pel & Bulanan (dulu
+  dibuang). Barisnya tetap ada (volume & jumlahnya ikut terhitung), hanya disembunyikan seperti di RAB.
+- **Baris kosong di dalam grup RAB ditiru** di RAB & MC-0 (tinggi barisnya ikut). Akhir grup tetap kosong + Jumlah.
+- **MC-0 kolom K–W** (volume / harga / jumlah MC.O, tambah / kurang, bobot) ikut format RAB, jadi kolom volume &
+  bobot TS dan Mingguan ikut tebal / miring / garis bawah.
+- **TS meniru susunan baris MC-0 persis** (baris kosong + Jumlah MC-0 jadi pemisah 2 baris di TS), tinggi &
+  sembunyi baris pemisah ikut sumbernya. **CCO** mengikuti format MC-0 dan **Bulanan** mengikuti Mingguan.
 
 ### Perbaikan scan RAB 'math domain error'
 - Scan RAB dengan file analisa yang punya harga analisa nol / negatif / rusak (#VALUE!, NaN) tidak gagal lagi

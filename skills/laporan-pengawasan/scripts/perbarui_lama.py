@@ -125,7 +125,7 @@ def susun_jadwal(path_baru, sc, pemeliharaan, sheet_mc0="MC O"):
     if not mg:
         raise SystemExit("Tanggal SPK / waktu pelaksanaan di Database kosong: jadwal tidak bisa disusun.")
     N = len(mg)
-    rab = br.baca(path_baru, sheet=sheet_mc0)
+    rab = br.baca(path_baru, sheet=sheet_mc0, ikut_sembunyi=True)
     baris = jd.susun(jd.baris_dari_rab(rab), N)
     item = [x for x in baris if x["jenis"] in ("item", "subitem") and x.get("bobot")]
     pas = jd.cocokkan(item, sc)

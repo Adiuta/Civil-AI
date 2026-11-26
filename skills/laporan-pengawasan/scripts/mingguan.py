@@ -173,8 +173,9 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
             kt = ts.get("kol") or {}
             ks = [(2, 2), (3, 3), (4, 4), (ci(kt.get("vol", "G")), 8), (ci(kt.get("sat", "H")), 9),
                   (ci(kt.get("bobot", "J")), 10)]
-            pas = [(i_awal + i, b.get("r")) for i, b in enumerate(baris) if b["jenis"] != "kosong" and b.get("r")]
-            celah = [i_awal + i for i, b in enumerate(baris) if b["jenis"] == "kosong"]
+            pas = [(i_awal + i, b.get("r") or b.get("r_sumber")) for i, b in enumerate(baris)
+                   if (b.get("r") and b["jenis"] != "kosong") or b.get("r_sumber")]
+            celah = [i_awal + i for i, b in enumerate(baris) if b["jenis"] == "kosong" and not b.get("r_sumber")]
             n_f = kantor.ikut_format(k, SHEET, ts["path"], ts["sheet"], pas, ks, log, celah=celah)
             tahap(f"format {n_f} baris mengikuti '{ts['sheet']}'")
         # 4. kepala minggu, jumlah, rencana / realisasi / deviasi

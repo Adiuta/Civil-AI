@@ -884,7 +884,7 @@ class JendelaKurvaS(ui.Jendela):
         def kerja():
             try:
                 import baca_rab as br
-                rab = br.baca(path, sheet=sheet, kelompok=kelompok)
+                rab = br.baca(path, sheet=sheet, kelompok=kelompok, ikut_sembunyi=True)
                 hasil["baris"] = self.jd.baris_dari_rab(rab)
                 hasil["sumber"] = self.jd.sumber_rab(rab)  # untuk rumus link TS -> sheet MC-0
                 hasil["data"] = self.jd.data_database(path)
@@ -1768,12 +1768,12 @@ class JendelaLengkap(ui.Jendela):
             try:
                 import baca_rab as br
                 import ahsp_ck as ck
-                rab = br.baca(path, sheet=sheet, kelompok=self.kelompok)
+                rab = br.baca(path, sheet=sheet, kelompok=self.kelompok, ikut_sembunyi=True)
                 if not rab["ada_sheet_analisa"]:
                     ana = self.v_ana.get().strip()
                     data = ck.muat(ana) if ana and os.path.exists(ana) else ck.muat(
                         os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
-                    rab = br.baca(path, data, sheet=sheet, kelompok=self.kelompok)
+                    rab = br.baca(path, data, sheet=sheet, kelompok=self.kelompok, ikut_sembunyi=True)
                 hasil["rab"] = rab
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = str(e)
@@ -1807,7 +1807,8 @@ class JendelaLengkap(ui.Jendela):
         n, hit, kuning = br.ringkas(rab)
         self.l_scan.configure(text=f"Sheet '{rab['sheet']}': {n} item — " + ", ".join(
             f"{label.get(k, k)} {v}" for k, v in sorted(hit.items())) + f"; KUNING {len(kuning)} item"
-            + (f"; {rab['baris_tersembunyi']} baris di-hide diabaikan" if rab.get("baris_tersembunyi") else ""))
+            + (lambda n_: f"; {n_} baris di-hide ikut (tetap tersembunyi di MC-0)" if n_ else "")(
+                sum(1 for b in rab["baris"] if b.get("sembunyi"))))
         for key in ("kegiatan", "subkegiatan", "pekerjaan", "lokasi", "tahun", "kontraktor"):
             if rab["info"].get(key) and not self.v[key].get().strip():
                 self.v[key].set(rab["info"][key])

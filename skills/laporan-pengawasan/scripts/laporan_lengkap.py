@@ -157,6 +157,8 @@ def susun_baris(rab):
             g += 1
             hasil.append({"jenis": "grup", "no": ROMAWI[g], "uraian": "PEKERJAAN"})
             grup_terbuka = True
+        # baris kosong pemisah di dalam grup meniru RAB masukan persis (r = baris kosong sumber: tinggi ikut)
+        hasil += [{"jenis": "kosong", "r": rk} for rk in (b.get("kosong_sebelum") or [])[:5]]
         if j == "subgrup":
             sg += 1
             n_item = 0
@@ -302,7 +304,12 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
             pas = [(a0 + i, b.get("r")) for i, b in enumerate(baris) if b.get("r")]
             celah = [a0 + i for i, b in enumerate(baris) if not b.get("r") and b["jenis"] == "kosong"]
             n_f = kantor.ikut_format(k, sh_rab, rab["path"], rab["sheet"], pas, kol, log, celah=celah)
-            kantor.ikut_format(k, sh_mc, rab["path"], rab["sheet"], [(r + off, s_) for r, s_ in pas], kol, log,
+            # MC-0: kolom MC.O (K..M), tambah / kurang (N..Q) & bobot (U, V) ikut format volume / harga / jumlah RAB
+            # (TS mengambil volume dari K & bobot dari V, jadi formatnya turun sampai TS & Mingguan)
+            kol_mc = kol + [(kp[x], c) for x, c in (("vol", 11), ("harga", 12), ("jumlah", 13), ("vol", 14),
+                                                     ("jumlah", 15), ("vol", 16), ("jumlah", 17), ("jumlah", 21),
+                                                     ("jumlah", 22)) if kp.get(x)]
+            kantor.ikut_format(k, sh_mc, rab["path"], rab["sheet"], [(r + off, s_) for r, s_ in pas], kol_mc, log,
                                celah=[r + off for r in celah])
             tahap(f"format {n_f} baris mengikuti RAB masukan")
         # 4. total RAB: PPN & pagu
@@ -763,13 +770,13 @@ def main():
     ap.add_argument("--cek-saja", action="store_true", help="hanya scan RAB (laporan CEK RAB)")
     a = ap.parse_args()
     data_ahsp = None
-    rab = br.baca(a.rab, sheet=a.sheet or None, kelompok=a.kelompok - 1 if a.kelompok else None)
+    rab = br.baca(a.rab, sheet=a.sheet or None, kelompok=a.kelompok - 1 if a.kelompok else None, ikut_sembunyi=True)
     if not rab["ada_sheet_analisa"]:
         import ahsp_ck as ck
         data_ahsp = ck.muat(a.analisa) if a.analisa and os.path.exists(a.analisa) else \
             ck.muat(os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
         rab = br.baca(a.rab, data_ahsp, sheet=a.sheet or None,
-                      kelompok=a.kelompok - 1 if a.kelompok else None)
+                      kelompok=a.kelompok - 1 if a.kelompok else None, ikut_sembunyi=True)
     n, hit, kuning = br.ringkas(rab)
     print(f"RAB '{rab['sheet']}': {n} item; " + ", ".join(f"{k} {v}" for k, v in sorted(hit.items())))
     for b in kuning:
