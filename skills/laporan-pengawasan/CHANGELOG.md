@@ -40,6 +40,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
   berikutnya (0,33 → 1 m3; 3 → 4 m3; 7,2 → 8 m3); semen &
   bahan lain dibulatkan ke atas ke satuan beli (sak, batang, kg, …); sisa jadi stok minggu berikutnya. Laporan
   harian menulis jumlah drop itu di kolom material pada tanggal drop.
+- **Satuan beli bahan** (ukuran standar pasar Indonesia, dicari dari katalog / toko): baja ringan (kanal C, reng)
+  & besi hollow per batang 6 m; kalsiplank / lisplank per lembar 3 m (lebar 20 cm); pipa PVC per batang 4 m;
+  besi beton per batang 12 m (berat = 0,006165 × d² kg/m, SNI 2052; diameter tak pasti mis. '< 12 mm' tetap kg);
+  gypsum per lembar 1,2 × 2,4 m; multiplek / plywood per lembar 1,22 × 2,44 m; kabel per roll 50 m; cat per
+  galon 5 kg; keramik per dus (40×40 isi 6, 60×60 isi 4, 30×30 isi 11 perkiraan); bata ringan 60×20 cm per m3
+  (tebal 10 cm = 83 buah). Bahan sama dengan penulisan beda (huruf besar/kecil) digabung.
 - Dialog Generate Harian: isian **RAB perencanaan / file analisa** (otomatis terisi dari file analisa Buat MC-0);
   Laporan Lengkap memakai file analisa dari form-nya.
 - Scan RAB (Buat MC-0): file analisa = RAB perencanaan → item RAB penawaran (harga ketikan) dipasangkan ke item

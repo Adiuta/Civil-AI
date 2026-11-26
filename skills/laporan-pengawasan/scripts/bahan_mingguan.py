@@ -28,12 +28,64 @@ def _t(v):
     return " ".join(str(v).split()) if v is not None else ""
 
 
+# Satuan beli di lapangan (ukuran standar pasar Indonesia; sumber: katalog / toko bahan, lihat CHANGELOG):
+#   (pola nama, satuan analisa, satuan beli, isi per satuan beli)
+SATUAN_BELI = (
+    (r"baja ringan|kanal c|\bc\s?75|\breng\b|truss", ("m", "m'", "m1"), "batang (6 m)", 6.0),
+    (r"kalsiplank|kalsi plank|lis ?plank|list ?plank|plank (fiber|semen|grc)|cement plank|silicate plank",
+     ("m", "m'", "m1"), "lembar (3 m)", 3.0),
+    (r"kalsiplank|kalsi plank|lis ?plank|list ?plank|cement plank|silicate plank", ("m2",), "lembar (0,2 x 3 m)", 0.6),
+    (r"hollow", ("m", "m'", "m1"), "batang (6 m)", 6.0),
+    (r"pipa.*(pvc|upvc)|(pvc|upvc).*pipa|pipa aw|pipa d\b", ("m", "m'", "m1"), "batang (4 m)", 4.0),
+    (r"gypsum|gipsum", ("m2",), "lembar (1,2 x 2,4 m)", 2.88),
+    (r"multiplek|multipleks|triplek|plywood", ("m2",), "lembar (1,22 x 2,44 m)", 2.9768),
+    (r"kabel", ("m", "m'", "m1"), "roll (50 m)", 50.0),
+    (r"cat (dasar|penutup|tembok|dinding|plafond|kayu|besi)|cat tembok|cat kayu|cat besi", ("kg",), "galon (5 kg)",
+     5.0),
+)
+# keramik / granit per dus (isi keping per dus menurut ukuran; 30x30 & lain = perkiraan, cek di toko)
+KERAMIK_DUS = {(20, 20): 25, (25, 25): 16, (30, 30): 11, (40, 40): 6, (50, 50): 4, (60, 60): 4, (20, 25): 20,
+               (25, 40): 10, (30, 60): 6}
+BATA_RINGAN_TEBAL = {"7,5": 0.075, "7.5": 0.075, "10": 0.10, "12,5": 0.125, "15": 0.15, "20": 0.20}
+
+
+def _besi_batang(nl):
+    """Berat 1 batang besi beton 12 m (kg) dari diameter di nama ('D10', 'Ø 12', 'diameter 8 mm'), atau None
+    (diameter rentang seperti 'diameter < 12 mm' = tidak pasti -> tetap kg)."""
+    if re.search(r"[<>≤≥]\s*\d|\d\s*-\s*\d", nl):
+        return None
+    m = re.search(r"(?:\bd|ø|φ|diameter|dia\.?)\s*(\d{1,2})\b(?!\s*[-x])", nl) or re.search(r"\b(\d{1,2})\s*mm\b", nl)
+    if not m or not 6 <= int(m.group(1)) <= 32:
+        return None
+    return 0.006165 * int(m.group(1)) ** 2 * 12  # kg/m = 0,006165 x d^2 (SNI 2052)
+
+
 def konversi(nama, sat, jml):
     """Bahan analisa -> (nama, satuan beli, jumlah TANPA pembulatan, satuan kirim) atau None (air: tidak dicatat)."""
     n = _t(nama)
     nl, s = n.lower(), _t(sat).lower()
     if nl == "air" or nl.startswith("air ") or (s in ("liter", "ltr", "l") and "air" in nl.split()):
         return None
+    for pola, dari, ke, isi in SATUAN_BELI:
+        if s in dari and re.search(pola, nl):
+            return n, ke, jml / isi, 1.0
+    if re.search(r"besi beton|baja tulangan|bjtp|bjts|tulangan", nl) and s == "kg":
+        kg = _besi_batang(nl)
+        if kg:
+            return n, f"batang (12 m, {kg:.2f} kg)", jml / kg, 1.0
+    if re.search(r"keramik|granit|homogeneous", nl) and s in ("buah", "bh", "keping", "m2"):
+        m = re.search(r"(\d{2})\s*x\s*(\d{2})", nl)
+        if m:
+            a_, b_ = sorted((int(m.group(1)), int(m.group(2))))
+            pcs = KERAMIK_DUS.get((a_, b_))
+            if pcs:
+                per_dus = pcs if s in ("buah", "bh", "keping") else pcs * a_ * b_ / 10000.0
+                return n, f"dus (isi {pcs})", jml / per_dus, 1.0
+    if re.search(r"bata ringan|hebel|celcon|aac", nl) and s in ("buah", "bh"):
+        m = re.search(r"tebal\s*(\d+(?:[.,]\d)?)", nl)
+        t = BATA_RINGAN_TEBAL.get(m.group(1)) if m else None
+        if t:
+            return n, "m3", jml * 0.6 * 0.2 * t, 1.0  # ukuran 60 x 20 cm (10 cm: 83 buah / m3)
     if ("semen" in nl or re.search(r"\bpc\b", nl)) and "warna" not in nl and s == "kg":
         return n, "sak", jml / 50.0, 1.0
     for kunci, bi in BERAT_ISI.items():
@@ -55,7 +107,7 @@ def simulasi(jadwal, ahsp_data, hari_drop):
     ahsp_data = {nama item: {"bahan": [(n, sat, koef)], "tenaga": {nama: koef}}}; hari_drop(tanggal) -> tanggal drop.
     -> drop {tanggal: {(bahan, sat beli): jumlah}}, rekap {(bahan, sat): {"butuh": {mg: x}, "drop": {mg: (tgl, x)},
        "stok": {mg: x}, "lot": lot}}, upah {mg: {tenaga: OH}}"""
-    butuh, pertama, upah = {}, {}, {}
+    butuh, pertama, upah, nama_tampil = {}, {}, {}, {}
     for k, _, per_hari in jadwal:
         for t in sorted(per_hari):
             for nama, vol, *_ in per_hari[t]:
@@ -66,7 +118,8 @@ def simulasi(jadwal, ahsp_data, hari_drop):
                     kv = konversi(bn, sat, vol * kf)
                     if not kv or kv[2] <= 0:
                         continue
-                    kunci = (kv[0], kv[1])
+                    # bahan yang sama dengan penulisan berbeda (huruf besar/kecil, spasi) digabung
+                    kunci = nama_tampil.setdefault((kv[0].lower(), kv[1]), (kv[0], kv[1]))
                     r = butuh.setdefault(kunci, {"butuh": {}, "drop": {}, "stok": {}, "lot": kv[3]})
                     r["butuh"][k] = r["butuh"].get(k, 0.0) + kv[2]
                     pertama.setdefault((kunci, k), t)

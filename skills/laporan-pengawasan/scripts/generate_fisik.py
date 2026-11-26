@@ -662,8 +662,11 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
         catatan.append("Material: kebutuhan per minggu = volume Mingguan x koefisien analisa (sheet 'Breakdown "
                        "Analisa'); didrop H-1 sebelum hari pertama dipakai (bukan hari Minggu / libur) hanya bila stok "
                        "kurang; pasir / split / kerikil / batu per truk 8 m3, bahan lain per satuan beli, dibulatkan ke "
-                       "atas, sisa jadi stok minggu berikutnya. Semen kg -> sak 50 kg; pasir kg -> m3 (1.400 kg/m3); "
-                       "split/kerikil kg -> m3 (1.350 kg/m3); air tidak dicatat.")
+                       "atas, sisa jadi stok minggu berikutnya. Satuan beli: semen sak 50 kg; pasir m3 (1.400 kg/m3); "
+                       "split/kerikil m3 (1.350 kg/m3); baja ringan & besi hollow batang 6 m; kalsiplank/lisplank "
+                       "lembar 3 m; pipa PVC batang 4 m; besi beton batang 12 m (berat 0,006165 x d^2 kg/m); gypsum "
+                       "lembar 1,2 x 2,4 m; multiplek 1,22 x 2,44 m; kabel roll 50 m; cat galon 5 kg; keramik per "
+                       "dus (40x40 isi 6, 60x60 isi 4); bata ringan m3 (60x20 cm); air tidak dicatat.")
     if tanpa_koef:
         catatan.append(f"{len(tanpa_koef)} item tanpa koefisien tenaga (dipakai minimum 1 tukang + 1 pekerja): "
                        + "; ".join(sorted(tanpa_koef)[:6]) + (" …" if len(tanpa_koef) > 6 else ""))
