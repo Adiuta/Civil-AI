@@ -28,6 +28,15 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Laporan Pengawasan: data kontrak lengkap + impor dari Word / Excel
+- Form *Data kontrak* mengikuti dokumen kontrak pengawasan: Pemberi Tugas, Pekerjaan, Lokasi, Tahun Anggaran,
+  Konsultan Pengawas, No. / Tanggal SPK, Nilai Kontrak (konsultan) **+ Kontraktor Penyedia, No. / Tanggal SPK
+  kontraktor, Nilai Kontrak kontraktor, Waktu Pelaksanaan** (kosong = dari laporan fisik; terisi = menimpa data
+  laporan fisik pada laporan & PPT, dengan peringatan bila tanggal / waktu berbeda). No. SPMK dari laporan fisik.
+- Tombol **Impor data kontrak (Word / Excel / txt)**: membaca 'Label : isi' dari paragraf / tabel Word, sel Excel
+  atau teks; No. / Tanggal SPK / Nilai yang muncul sesudah 'Kontraktor Penyedia' = data kontraktor; isian yang
+  berlanjut ke baris berikutnya ikut digabung.
+
 ### Laporan Pengawasan: desain ulang, sumber = file laporan fisik
 - Perbaikan: paket memakai file .xlsx pertama di folder (mis. DATA KONTRAK.xlsx) → galat 'Sheet jadwal (TS / SC /
   SC add) tidak ditemukan'. File laporan fisik kini dikenali dari isinya (sheet Database + TS/SC + Mingguan).

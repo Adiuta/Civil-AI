@@ -645,7 +645,10 @@ def muat_proyek(folder, template=None, data_app=None, files=None):
     if fpath:
         cfg = bl.terapkan_form(cfg, bl.baca_form_kontrak(fpath))
     for pk in paket:
-        pk["d"] = bl.hitung(bl.baca_laporan_fisik(pk["data"]), cfg)
+        dd = bl.baca_laporan_fisik(pk["data"])
+        if len(paket) == 1:
+            bl.terapkan_fisik(dd, cfg)
+        pk["d"] = bl.hitung(dd, cfg)
         if not pk["label"]:
             pk["label"] = ""
     return proyek, tpl_dir, src_root, paket, cfg

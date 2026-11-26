@@ -83,10 +83,14 @@ FIELD_KONTRAK = [
     ("Lokasi", "lokasi", "kosong = dari laporan fisik"),
     ("Tahun Anggaran", "tahun", "mis. 2026"),
     ("Konsultan Pengawas", "konsultan", "mis. CV. Anjaya Wiyarta"),
-    ("No. SPK", "no_spk", ""),
+    ("No. SPK", "no_spk", "SPK konsultan"),
     ("Tanggal SPK", "tgl_spk", "format: 05 Juni 2026"),
-    ("Nilai SPK", "nilai_spk", "mis. Rp 16.744.000"),
-    ("No. SPMK", "no_spmk", "kosong = tampil \"-\""),
+    ("Nilai Kontrak", "nilai_spk", "mis. Rp 16.744.000"),
+    ("Kontraktor Penyedia", "kon_penyedia", "kosong = dari laporan fisik"),
+    ("No. SPK Kontraktor", "kon_nospk", "SPK fisik; kosong = dari laporan fisik"),
+    ("Tanggal SPK Kontraktor", "kon_tglspk", "kosong = dari laporan fisik"),
+    ("Nilai Kontrak Kontraktor", "kon_nilai", "kosong = dari laporan fisik"),
+    ("Waktu Pelaksanaan", "kon_waktu", "mis. 45 Hari Kalender"),
 ]
 LOGO = [
     ("Logo perusahaan", "logo_perusahaan", "logo konsultan: laporan mingguan & cover PPT"),
@@ -2700,7 +2704,8 @@ class App(ctk.CTk):
         kiri.columnconfigure(1, weight=1)
         bb = ttk.Frame(kiri)
         bb.grid(row=len(FIELD_KONTRAK), column=0, columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Button(bb, text="Impor dari file DATA KONTRAK….txt", command=self.impor_kontrak).pack(side="left")
+        ttk.Button(bb, text="Impor data kontrak (Word / Excel / txt)…", style="Aksi.TButton",
+                   command=self.impor_kontrak).pack(side="left")
         ttk.Button(bb, text="Simpan", command=self.simpan_data).pack(side="left", padx=6)
 
         kanan = ttk.Frame(f)
@@ -2921,8 +2926,10 @@ class App(ctk.CTk):
     def _baca_form(self, path):
         if not path or not os.path.exists(path):
             return {}
-        isian = bl.baca_form_kontrak(path)
+        isian = bl.baca_kontrak_dokumen(path) if path.lower().endswith((".docx", ".xlsx", ".xlsm")) else \
+            bl.baca_form_kontrak(path)
         label_ke_key = {lbl.upper(): key for lbl, key, _ in FIELD_KONTRAK}
+        label_ke_key["NILAI SPK"] = "nilai_spk"  # form versi lama
         return {label_ke_key[lab]: v for lab, v in isian.items() if lab in label_ke_key}
 
     def _kontrak_terisi(self):
@@ -2930,8 +2937,9 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------ tab 1
     def impor_kontrak(self):
-        p = filedialog.askopenfilename(title="Pilih file DATA KONTRAK PENGAWASAN.txt",
-                                       filetypes=[("Teks", "*.txt"), ("Semua", "*.*")])
+        p = filedialog.askopenfilename(title="Pilih dokumen data kontrak (Word / Excel / teks)",
+                                       filetypes=[("Data kontrak", "*.docx *.xlsx *.xlsm *.txt"),
+                                                  ("Word", "*.docx"), ("Excel", "*.xlsx *.xlsm"), ("Teks", "*.txt")])
         if not p:
             return
         k = self._baca_form(p)
@@ -2941,7 +2949,7 @@ class App(ctk.CTk):
         for key, v in self.v_k.items():
             if key in k:
                 v.set(k[key])
-        self._tulis(f"Data kontrak diimpor dari {p}\n", "info")
+        self._tulis(f"Data kontrak diimpor dari {p} ({len(k)} isian). Periksa lalu klik Simpan.\n", "info")
 
     def pilih_logo(self, key):
         awal = os.path.dirname(self.v_logo[key].get()) or os.path.expanduser("~")
@@ -2972,13 +2980,14 @@ class App(ctk.CTk):
 
     def simpan_data(self, diam=False):
         """Tulis isian tab 1 ke folder data app: form kontrak, konfigurasi, src/ (logo)."""
-        tgl = self.v_k["tgl_spk"].get().strip()
-        if tgl and bl.parse_tgl(tgl) is None:
-            messagebox.showerror("Tanggal SPK", f"Tanggal SPK tidak dikenali: '{tgl}'.\nTulis seperti: 05 Juni 2026")
-            self.nb.select(0)
-            return False
+        for key in ("tgl_spk", "kon_tglspk"):
+            tgl = self.v_k[key].get().strip()
+            if tgl and bl.parse_tgl(tgl) is None:
+                messagebox.showerror("Tanggal SPK", f"Tanggal SPK tidak dikenali: '{tgl}'.\nTulis seperti: 05 Juni 2026")
+                self.nb.select(1)
+                return False
         os.makedirs(os.path.join(DATA_APP, "src"), exist_ok=True)
-        baris = [f"{lbl:<19}: {' '.join(self.v_k[key].get().split())}" for lbl, key, _ in FIELD_KONTRAK]
+        baris = [f"{lbl:<25}: {' '.join(self.v_k[key].get().split())}" for lbl, key, _ in FIELD_KONTRAK]
         with open(os.path.join(DATA_APP, bl.FORM_KONTRAK), "w", encoding="utf-8") as f:
             f.write("# Dibuat otomatis oleh GUI Laporan Pengawasan. Ubah lewat GUI (tab Data kontrak & logo).\n\n"
                     + "\n".join(baris) + "\n")

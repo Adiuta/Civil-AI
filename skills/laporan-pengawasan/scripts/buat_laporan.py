@@ -134,8 +134,119 @@ FORM_LABEL = {
     "NO. SPK": ("spk_konsultan", "nomor"),
     "TANGGAL SPK": ("spk_konsultan", "tanggal"),
     "NILAI SPK": ("spk_konsultan", "nilai"),
+    "NILAI KONTRAK": ("spk_konsultan", "nilai"),
     "NO. SPMK": (None, "no_spmk"),
+    # data kontraktor fisik (kosong = dari laporan fisik)
+    "KONTRAKTOR PENYEDIA": ("fisik", "kontraktor"),
+    "NO. SPK KONTRAKTOR": ("fisik", "nospk"),
+    "TANGGAL SPK KONTRAKTOR": ("fisik", "tglspk"),
+    "NILAI KONTRAK KONTRAKTOR": ("fisik", "nilai"),
+    "WAKTU PELAKSANAAN": ("fisik", "waktu"),
 }
+
+
+def _angka_teks(v):
+    """'Rp. 371.211.000,00' / '45 Hari Kalender' -> angka, atau None."""
+    t = re.sub(r"[^0-9,.]", "", str(v or ""))
+    if not t:
+        return None
+    if "," in t and t.rfind(",") > t.rfind("."):
+        t = t.replace(".", "").replace(",", ".")
+    elif t.count(".") > 1 or (t.count(".") == 1 and len(t.split(".")[1]) == 3):
+        t = t.replace(".", "")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def terapkan_fisik(d, cfg, log=print):
+    """Data kontraktor fisik dari form (bila diisi) menimpa data dari laporan fisik."""
+    f = cfg.get("fisik") or {}
+    if f.get("kontraktor"):
+        d["kontraktor"] = f["kontraktor"]
+    if f.get("nospk"):
+        d["nospk"] = f["nospk"]
+    if _angka_teks(f.get("nilai")):
+        d["nilai"] = _angka_teks(f["nilai"])
+    t = parse_tgl(f.get("tglspk")) if f.get("tglspk") else None
+    if t and t != d.get("tglspk"):
+        log(f"  * Tanggal SPK kontraktor dari form ({f['tglspk']}) beda dengan laporan fisik — dipakai dari form.")
+        d["tglspk"] = t
+    w = _angka_teks(f.get("waktu"))
+    if w and int(w) != d.get("waktu"):
+        log(f"  * Waktu pelaksanaan dari form ({int(w)} hari) beda dengan laporan fisik — dipakai dari form.")
+        d["waktu"] = int(w)
+    return d
+
+
+def baca_kontrak_dokumen(path):
+    """Data kontrak dari dokumen pengguna: Word (.docx: paragraf / tabel 'Label : isi'), Excel (.xlsx: sel
+    'Label' | ':' | 'isi' atau 'Label : isi'), atau teks .txt. Label No. / Tanggal SPK / Nilai yang muncul SESUDAH
+    'Kontraktor Penyedia' = data kontraktor fisik. -> {LABEL FORM: isi}"""
+    pasang = []
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".docx":
+        import docx
+        doc = docx.Document(path)
+        for p in doc.paragraphs:
+            pasang.append(p.text)
+        for t in doc.tables:
+            for row in t.rows:
+                sel = []
+                for c in row.cells:
+                    x = " ".join(c.text.split())
+                    if not sel or sel[-1] != x:
+                        sel.append(x)
+                pasang.append(" : ".join(x for x in sel if x and x != ":"))
+    elif ext in (".xlsx", ".xlsm"):
+        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+        for ws in wb.worksheets:
+            for row in ws.iter_rows(max_col=12, values_only=True):
+                sel = [" ".join(str(v).split()) for v in row if v not in (None, "") and str(v).strip() != ":"]
+                if sel:
+                    pasang.append(" : ".join(sel) if len(sel) > 1 and ":" not in sel[0] else " ".join(sel))
+        wb.close()
+    else:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            pasang = f.read().splitlines()
+    peta = {"PEMBERI TUGAS": "PEMBERI TUGAS", "PEKERJAAN": "PEKERJAAN", "NAMA PEKERJAAN": "PEKERJAAN",
+            "LOKASI": "LOKASI", "TAHUN ANGGARAN": "TAHUN ANGGARAN", "TAHUN": "TAHUN ANGGARAN",
+            "KONSULTAN PENGAWAS": "KONSULTAN PENGAWAS", "KONSULTAN": "KONSULTAN PENGAWAS", "NO. SPMK": "NO. SPMK",
+            "KONTRAKTOR PENYEDIA": "KONTRAKTOR PENYEDIA", "KONTRAKTOR": "KONTRAKTOR PENYEDIA",
+            "PENYEDIA": "KONTRAKTOR PENYEDIA", "PENYEDIA JASA": "KONTRAKTOR PENYEDIA",
+            "WAKTU PELAKSANAAN": "WAKTU PELAKSANAAN"}
+    hasil, kontraktor, kunci, lanjut = {}, False, None, False
+    for baris in pasang:
+        m = re.match(r"^\s*([A-Za-z][A-Za-z .()/]*?)\s*:\s*(.*)$", baris or "")
+        if not m:
+            # baris lanjutan isian sebelumnya (mis. nama instansi 2 baris); baris kosong memutus
+            if lanjut and kunci in hasil and (baris or "").strip():
+                hasil[kunci] = hasil[kunci] + " " + " ".join(baris.split())
+            else:
+                lanjut = False
+            continue
+        lab = re.sub(r"\s+", " ", m.group(1)).strip().upper().rstrip(".")
+        lab = re.sub(r"\s*\(.*\)$", "", lab).strip()
+        isi = " ".join(m.group(2).split())
+        if lab in peta:
+            kunci = peta[lab]
+            if kunci == "KONTRAKTOR PENYEDIA":
+                kontraktor = True
+        elif re.fullmatch(r"(NO|NOMOR)\.? ?SPK|NO\.? ?KONTRAK|NOMOR KONTRAK", lab):
+            kunci = "NO. SPK KONTRAKTOR" if kontraktor else "NO. SPK"
+        elif re.fullmatch(r"(TANGGAL|TGL)\.? ?(SPK|KONTRAK)", lab):
+            kunci = "TANGGAL SPK KONTRAKTOR" if kontraktor else "TANGGAL SPK"
+        elif re.fullmatch(r"NILAI ?(SPK|KONTRAK)", lab):
+            kunci = "NILAI KONTRAK KONTRAKTOR" if kontraktor else "NILAI SPK"
+        else:
+            kunci = None
+            continue
+        lanjut = False
+        if isi and kunci not in hasil:
+            hasil[kunci] = isi
+            lanjut = True
+    return hasil
 
 
 def baca_form_kontrak(path):
@@ -2008,7 +2119,10 @@ def main():
 
     log(f"1/4 Membaca LAPORAN FISIK ({len(paket)} paket) ...")
     for pk in paket:
-        pk["d"] = hitung(baca_laporan_fisik(pk["data"]), cfg)
+        dd = baca_laporan_fisik(pk["data"])
+        if len(paket) == 1:  # data kontraktor fisik dari form (bila diisi) menimpa laporan fisik
+            terapkan_fisik(dd, cfg, log)
+        pk["d"] = hitung(dd, cfg)
         d = pk["d"]
         log(f"    {pk['label'] or 'paket'}: {len(d['ts'])} kelompok, {len(d['real'])} minggu realisasi, "
             f"progres {d['progres_akhir']:.3f}% di Minggu {d['minggu_selesai']}")
