@@ -92,10 +92,13 @@ jobs:
           $b | ConvertTo-Json | Set-Content -Encoding utf8NoBOM "dist\versi.json"
           Get-Content "dist\versi.json"
 
+      # salinan cadangan saja (exe dibagikan lewat Releases): kuota artifact penuh tidak boleh menggagalkan rilis
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: CivilAIWorkspace-v${{ steps.versi.outputs.versi }}-windows
           path: skills/laporan-pengawasan/dist/Civil AI Workspace.exe
+          retention-days: 3
 
       - name: Pindahkan tag beta ke commit terbaru
         if: steps.versi.outputs.beta == 'true'
