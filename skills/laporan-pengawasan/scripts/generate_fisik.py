@@ -481,12 +481,10 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
     lebar_blok, n_hari, lembar = len(kolom), 0, []
     lokasi = lokasi if lokasi is not None else {}  # {nama item: [(sheet, sel, tanggal)]} untuk link di sheet noted
     tanpa_koef, tanpa_bahan = set(), set()
-    rencana_minggu, drop, semua_tgl = [], {}, set()
-    mulai_item, vol_item = {}, {}  # bahan: total per item dalam periode, datang sekaligus H-1 sebelum item mulai
-    # --- 2. jadwal (volume minggu dibagi ke hari kerja) + bahan H-1 (bila AHSP berisi bahan)
-    for k in minggu:
-        if k > len(d["minggu"]):
-            continue
+    rencana_minggu, semua_tgl, jadwal_semua = [], set(), []
+    # --- 2. jadwal SEMUA minggu (volume minggu dibagi ke hari kerja): dasar stok & drop bahan; sheet harian hanya
+    #        untuk minggu terpilih
+    for k in range(1, len(d["minggu"]) + 1):
         w = d["minggu"][k - 1]
         tanggal = [dt.datetime(t.year, t.month, t.day) for t in
                    (w["mulai"] + dt.timedelta(days=i) for i in range((w["sampai"] - w["mulai"]).days + 1))]
@@ -501,28 +499,29 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
         ada = [(o, p[4]) for o, p in zip(ohs, pekerjaan) if o]
         rasio = (sum(o for o, _ in ada) / max(sum(b for _, b in ada), 1e-9)) if ada else None
         beban = [p[:4] + ((o if o else (p[4] * rasio if rasio else p[4])),) + p[5:] for o, p in zip(ohs, pekerjaan)]
-        per_hari, mulai = jadwal_minggu(beban, kerja)
-        rencana_minggu.append((k, tanggal, per_hari))
-        semua_tgl.update(tanggal)
-        for nama, h_mulai in mulai.items():
-            mulai_item[nama] = min(mulai_item.get(nama, h_mulai), h_mulai)
-            vol_item[nama] = vol_item.get(nama, 0.0) + next(p[2] for p in pekerjaan if p[1] == nama)
-    for nama, h_mulai in mulai_item.items():
-        e = ahsp_data.get(nama)
-        if not e or not e["bahan"]:
-            tanpa_bahan.add(nama)
-            continue
-        hd = hari_drop(h_mulai, libur)
-        for bn, sat, koef in e["bahan"]:
-            bn = " ".join(str(bn).split())
-            drop.setdefault(hd, {}).setdefault((bn, sat), 0.0)
-            drop[hd][(bn, sat)] += vol_item[nama] * koef
-        drop.setdefault(hd, {}).setdefault(("_untuk", ""), []).append((nama, h_mulai))
-    for hd, isi in sorted(drop.items()):
-        if hd not in semua_tgl:
-            for nama, h_mulai in isi.get(("_untuk", ""), []):
-                catatan.append(f"Bahan '{nama[:40]}' (mulai {HARI[h_mulai.weekday()]} {tgl_indo(h_mulai)}) harus "
-                               f"didatangkan {HARI[hd.weekday()]} {tgl_indo(hd)} — di luar periode yang dibuat.")
+        per_hari, _ = jadwal_minggu(beban, kerja)
+        jadwal_semua.append((k, tanggal, per_hari))
+        if k in minggu:
+            rencana_minggu.append((k, tanggal, per_hari))
+            semua_tgl.update(tanggal)
+    # --- bahan: kebutuhan per minggu (volume x koefisien), STOK & drop H-1 (pasir/batu per truk 8 m3, lainnya per
+    #     satuan beli, dibulatkan ke atas)
+    import bahan_mingguan as bm
+    drop, rekap_bahan, upah = bm.simulasi(jadwal_semua, ahsp_data, lambda t: hari_drop(t, libur))
+    for nt in {nt for k in item_minggu for nt in item_minggu[k]}:
+        e = ahsp_data.get(nt)
+        if not e or not e.get("bahan"):
+            tanpa_bahan.add(nt)
+    sumber_item = {nt: (ahsp_data.get(nt) or {}).get("asal") or
+                   "tidak ada analisa: tenaga minimum 1 tukang + 1 pekerja, bahan tidak dihitung"
+                   for k in item_minggu for nt in item_minggu[k]}
+    bm.tulis_breakdown(wb_out, [(k,) for k, *_ in jadwal_semua if item_minggu.get(k)], item_minggu, ahsp_data,
+                       sumber_item, rekap_bahan, upah)
+    for (bn, sat), x in rekap_bahan.items():
+        for k, (tgl, _) in x["drop"].items():
+            if k in minggu and tgl not in semua_tgl:
+                catatan.append(f"Bahan '{bn[:40]}' minggu {k} harus didatangkan {HARI[tgl.weekday()]} "
+                               f"{tgl_indo(tgl)} — di luar periode laporan harian yang dibuat.")
     cache_ai, pakai_ai = {}, 0
     for k_mg, tanggal, per_hari in rencana_minggu:
         # satu minggu = satu sheet
@@ -622,14 +621,15 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
             for dr in range(10, 20):
                 for dc in (5, 6, 7, 8):
                     _tulis(dst, *P(dr, dc), None)
-            bahan = [ar.satuan_beli(bn, sat, jml) for (bn, sat), jml in (drop.get(t) or {}).items() if bn != "_untuk"]
-            bahan = sorted(((b[0], b[1]), b[2]) for b in bahan if b and b[2])
+            bahan = sorted(((bn, sat), jml) for (bn, sat), jml in (drop.get(t) or {}).items() if jml)
             if len(bahan) > 10:
                 catatan.append((f"{tgl_indo(t)}: {len(bahan)} jenis bahan didatangkan, hanya 10 muat di laporan: "
                                 + ", ".join(b[0][0] for b in bahan[10:]),) + sel_hari)
             for i, ((bn, sat), jml) in enumerate(bahan[:10]):
                 _tulis(dst, *P(10 + i, 5), bn)
                 _tulis(dst, *P(10 + i, 6), round(jml, 2))
+                if float(jml).is_integer():
+                    dst.cell(*P(10 + i, 6)).number_format = "#,##0"
                 _tulis(dst, *P(10 + i, 7), sat)
                 _tulis(dst, *P(10 + i, 8), " ")  # jumlah ditolak: tanpa angka 0
             # alat sesuai pekerjaan hari ini (5)
@@ -659,8 +659,11 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
             wb_out.remove(sh)
         return None
     if drop:
-        catatan.append("Material: total per item (AHSP x volume item dalam periode), datang sekaligus H-1 sebelum "
-                       "item mulai, ditulis dalam satuan beli. Konversi: " + ar.KONVERSI_DIPAKAI)
+        catatan.append("Material: kebutuhan per minggu = volume Mingguan x koefisien analisa (sheet 'Breakdown "
+                       "Analisa'); didrop H-1 sebelum hari pertama dipakai (bukan hari Minggu / libur) hanya bila stok "
+                       "kurang; pasir / split / kerikil / batu per truk 8 m3, bahan lain per satuan beli, dibulatkan ke "
+                       "atas, sisa jadi stok minggu berikutnya. Semen kg -> sak 50 kg; pasir kg -> m3 (1.400 kg/m3); "
+                       "split/kerikil kg -> m3 (1.350 kg/m3); air tidak dicatat.")
     if tanpa_koef:
         catatan.append(f"{len(tanpa_koef)} item tanpa koefisien tenaga (dipakai minimum 1 tukang + 1 pekerja): "
                        + "; ".join(sorted(tanpa_koef)[:6]) + (" …" if len(tanpa_koef) > 6 else ""))
@@ -687,52 +690,59 @@ def siapkan_ahsp(wbv, d, ahsp_path=None):
             if x["nama"] not in seen:
                 seen.add(x["nama"])
                 items.append(x)
-    sederhana, data, sumber = {}, None, "AHSP Cipta Karya SE Bina Konstruksi No. 30/2025 (bawaan aplikasi)"
+    import analisa_sheet as an
+    sederhana, data, ren = {}, None, None
+    sumber = "AHSP Cipta Karya SE Bina Konstruksi No. 30/2025 (bawaan aplikasi)"
     if ahsp_path and os.path.exists(ahsp_path):
         if ck.adalah_workbook_ck(ahsp_path):
             data = _CACHE_AHSP.get(ahsp_path) or ck.muat(ahsp_path)
             _CACHE_AHSP[ahsp_path] = data
             sumber = f"AHSP pengguna (format Cipta Karya): {os.path.basename(ahsp_path)}"
         else:
-            sederhana = ah.baca(ahsp_path)
-            sumber += f" + AHSP pengguna {os.path.basename(ahsp_path)} (menimpa item yang cocok)"
+            # RAB PERENCANAAN: item Mingguan dicocokkan per baris -> rujukan harga satuan -> sheet analisa
+            ren = an.peta_perencanaan(items, ahsp_path)
+            if ren is not None:
+                sumber = (f"RAB perencanaan {os.path.basename(ahsp_path)} (item dicocokkan per baris, analisa dari "
+                          "rujukan harga satuan); item yang tidak terpasang: AHSP bawaan (tebakan)")
+            else:
+                sederhana = ah.baca(ahsp_path)
+                sumber += f" + AHSP pengguna {os.path.basename(ahsp_path)} (menimpa item yang cocok)"
     if data is None:
         data = _CACHE_AHSP.get(AHSP_BAWAAN) or ck.muat(AHSP_BAWAAN)
         _CACHE_AHSP[AHSP_BAWAAN] = data
     tel = ck.telusur_paket(wbv, items, data, sumber)
-    import analisa_sheet as an
-    lembar = an.baca(wbv)  # sheet 'Analisa' (dibuat saat Buat MC-0, boleh dikoreksi di Excel) didahulukan
-    if lembar:
-        sumber = "sheet 'Analisa' di file ini (dari analisa RAB / file analisa / AHSP bawaan saat Buat MC-0); " \
-                 "item yang tidak ada di sheet itu: " + sumber
     resolver = {}
     for nama, t in tel.items():
         e = ah.cocok(nama, sederhana) if sederhana else None
-        x = (lembar or {}).get(an.normal(nama))
-        if x is not None:
+        if ren and nama in ren and not ck.NON_FISIK.search(nama):
+            a, ket = ren[nama]
             tg = {}
-            for n, _, kf in x["tenaga"]:
+            for n, _, kf in a.get("tenaga") or []:
                 tg[ck.nama_tenaga(n)] = tg.get(ck.nama_tenaga(n), 0.0) + kf
-            if tg or x["bahan"] or x["alat"]:
-                resolver[nama] = {"tenaga": tg, "bahan": list(x["bahan"]), "alat": list(x["alat"]),
-                                  "asal": "sheet Analisa"}
-                t["pakai"] = "Sheet Analisa" + (f" ({x['sumber'][:60]})" if x["sumber"] else "")
-                t["tenaga"], t["bahan"], t["alat"] = tg, list(x["bahan"]), list(x["alat"])
-            else:
-                t["pakai"] = "Sheet Analisa: tanpa koefisien -> minimum (1 tukang + 1 pekerja)"
-            t["catatan"].insert(0, "Koefisien dari sheet 'Analisa' di file ini.")
-            continue
-        if e and (e["tenaga"] or e["bahan"] or e["alat"]):
+            resolver[nama] = {"tenaga": tg, "bahan": list(a.get("bahan") or []), "alat": list(a.get("alat") or []),
+                              "asal": ket}
+            t.update(kode=a.get("kode") or "", uraian=_t_(a.get("uraian")), status="Cocok (RAB perencanaan)",
+                     dipakai=True, tenaga=tg, bahan=list(a.get("bahan") or []), alat=list(a.get("alat") or []))
+            t["catatan"].insert(0, ket)
+            t["pakai"] = f"RAB perencanaan: analisa {a.get('kode') or ''}"
+        elif e and (e["tenaga"] or e["bahan"] or e["alat"]):
             resolver[nama] = {"tenaga": dict(e["tenaga"]), "bahan": list(e["bahan"]),
                               "alat": [(n, "", k) for n, k in e["alat"]], "asal": "AHSP pengguna"}
             t["catatan"].insert(0, f"Dipakai AHSP pengguna (kata kunci '{e['kunci']}'), menimpa analisa bawaan.")
             t["pakai"] = "AHSP pengguna"
         elif t["dipakai"]:
-            resolver[nama] = {"tenaga": t["tenaga"], "bahan": t["bahan"], "alat": t["alat"], "asal": t["kode"]}
-            t["pakai"] = f"Analisa {t['kode']}"
+            asal = "AHSP file pengguna" if sumber.startswith("AHSP pengguna (format") else "AHSP bawaan"
+            resolver[nama] = {"tenaga": t["tenaga"], "bahan": t["bahan"], "alat": t["alat"],
+                              "asal": f"{asal} (tebakan nama + satuan + harga): {t['kode']} "
+                                      f"{_t_(t.get('uraian'))[:60]}"}
+            t["pakai"] = f"Analisa {t['kode']} (tebakan)"
         else:
             t["pakai"] = "Minimum (1 tukang + 1 pekerja)" if t["status"] != "Non-fisik" else "-"
     return resolver, tel, sumber
+
+
+def _t_(v):
+    return " ".join(str(v).split()) if v is not None else ""
 
 
 def buat_noted(wb, label, tel, catatan, sumber, path_xlsx, lokasi=None):

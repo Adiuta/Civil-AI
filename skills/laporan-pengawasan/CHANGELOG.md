@@ -28,18 +28,20 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
-### Sheet 'Analisa' untuk Laporan Harian
-- Buat MC-0 sekarang membuat sheet **Analisa** di file laporan: tiap item RAB dengan koefisien **Tenaga / Bahan /
-  Alat** dan sumbernya — (1) analisa di file RAB sendiri (rujukan rumus harga satuan), (2) file analisa yang
-  dipilih di form MC-0, (3) AHSP Cipta Karya 2025 bawaan (ditelusuri dari nama + satuan + harga). Analisa yang
-  satuannya beda dengan item (mis. ls vs m3) tidak dipakai (ditulis alasannya). Item biaya (SMKK/K3) = non-fisik.
-- **File analisa = RAB PERENCANAAN:** RAB penawaran / menang tender sering berharga ketikan (tidak ber-link ke
-  analisa). Item penawaran kini dipasangkan ke item yang sama di RAB perencanaan (urutan + uraian, satuan harus
-  sama — harga boleh beda), lalu rujukan harga satuan perencanaan diikuti ke sheet analisanya. Berlaku di Scan RAB
-  (kolom Analisa = 'ada', keterangan 'RAB perencanaan baris …') dan sheet Analisa.
-- **Laporan Harian membaca sheet Analisa lebih dulu** untuk memecah volume harian menjadi tenaga & bahan; koreksi
-  / tambahan baris di sheet itu (Excel) langsung terpakai. Item yang tidak ada di sheet: penelusuran AHSP seperti
-  sebelumnya. Sheet 'noted' mencatat sumber koefisien tiap item.
+### Laporan Harian: Breakdown Analisa dari Laporan Mingguan, bahan dengan stok
+- Sheet Analisa di Buat MC-0 **tidak dibuat lagi**. Sebagai gantinya Generate Harian (juga Laporan Lengkap) membuat
+  sheet **Breakdown Analisa**: tiap item Laporan Mingguan dicocokkan per baris ke **RAB perencanaan** (file analisa;
+  urutan + uraian, satuan harus sama), rujukan harga satuan perencanaan diikuti ke sheet analisanya, lalu
+  **volume minggu × koefisien** (rumus, koefisien bisa dikoreksi) → kebutuhan bahan & upah per minggu, rekap bahan
+  (butuh / drop / stok) dan rekap upah (OH). Item yang tidak terpasang: AHSP bawaan (ditandai *tebakan*, kuning).
+- **Drop bahan dengan stok:** bahan didrop hanya bila stok tidak cukup untuk kebutuhan minggu itu, H-1 sebelum
+  hari pertama dipakai (bukan hari Minggu / libur); **pasir, split/kerikil/koral, batu: per truk 8 m3**; semen &
+  bahan lain dibulatkan ke atas ke satuan beli (sak, batang, kg, …); sisa jadi stok minggu berikutnya. Laporan
+  harian menulis jumlah drop itu di kolom material pada tanggal drop.
+- Dialog Generate Harian: isian **RAB perencanaan / file analisa** (otomatis terisi dari file analisa Buat MC-0);
+  Laporan Lengkap memakai file analisa dari form-nya.
+- Scan RAB (Buat MC-0): file analisa = RAB perencanaan → item RAB penawaran (harga ketikan) dipasangkan ke item
+  perencanaan yang sama lalu ke analisanya (kolom Analisa 'ada', keterangan 'RAB perencanaan baris …').
 
 ### Laporan Mingguan: item bernomor 'A.1' dkk & centang Mingguan Add
 - Perbaikan: baris pekerjaan yang nomornya berpola kepala sub-pekerjaan (mis. 'A.1', 'D.II.B.1') tapi punya volume

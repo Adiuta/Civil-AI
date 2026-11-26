@@ -186,7 +186,7 @@ def _geser(f, dari, ke):
 
 # ----------------------------------------------------------------- isi template
 def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, logo_konsultan=None,
-         kop_kontraktor=None, tandai_kuning=True, mesin=None, log=print, ahsp=None):
+         kop_kontraktor=None, tandai_kuning=True, mesin=None, log=print):
     """rab: hasil baca_rab.baca(); data: dict DATA_KOSONG; bagian: daftar kunci BAGIAN yang dibuat."""
     import kantor
     aktif = {k for k, _, _, a in BAGIAN if a}
@@ -350,11 +350,6 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
         for s_ in ("RAB ", "MC O"):
             if s_ in k.sheets():
                 k.muat_lebar(s_)
-        # 7b. sheet Analisa: koefisien tenaga / bahan / alat tiap item (dipakai Laporan Harian)
-        if "mc0" in bagian:
-            import analisa_sheet as an
-            an.tulis(k, an.susun(rab, ahsp, log))
-            tahap("sheet Analisa")
         # 8. buang sheet yang tidak dibuat
         k.hapus_sheet("_pola")
         buang = [s for kk, _, ss, _ in BAGIAN if kk not in bagian for s in ss]
@@ -813,8 +808,7 @@ def main():
             data.update({kk: v for kk, v in json.load(f).items() if v not in (None, "")})
     bagian = [x.strip() for x in a.bagian.split(",") if x.strip()] or None
     buat(rab, data, a.output, bagian, logo_opd=a.logo_opd or None, logo_konsultan=a.logo_konsultan or None,
-         kop_kontraktor=a.kop_kontraktor or None, tandai_kuning=not a.tanpa_kuning, mesin=a.mesin or None,
-         ahsp=data_ahsp)
+         kop_kontraktor=a.kop_kontraktor or None, tandai_kuning=not a.tanpa_kuning, mesin=a.mesin or None)
     if a.gabung_ke:
         import kantor
         sheets = openpyxl.load_workbook(a.output, read_only=True).sheetnames

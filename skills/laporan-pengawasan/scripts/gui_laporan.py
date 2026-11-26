@@ -458,17 +458,21 @@ class JendelaGenerate(ui.Jendela):
         self._isi_libur()
         fa = ttk.Frame(f)
         fa.grid(row=r + 11, column=0, columnspan=3, sticky="ew", pady=(10, 0))
-        ttk.Label(fa, text="File AHSP (harian)", font=("Segoe UI", 10, "bold"), foreground="#1F3864").pack(anchor="w")
+        ttk.Label(fa, text="RAB perencanaan / file analisa (harian)", font=("Segoe UI", 10, "bold"),
+                  foreground="#1F3864").pack(anchor="w")
         baris = ttk.Frame(fa)
         baris.pack(fill="x")
-        self.v_ahsp = tk.StringVar(value=c.get("ahsp", ""))
+        # bawaan: file analisa yang dipilih saat Buat MC-0 (RAB perencanaan)
+        self.v_ahsp = tk.StringVar(value=c.get("ahsp", "") or app.cfg.get("lengkap", {}).get("analisa", ""))
         ttk.Entry(baris, textvariable=self.v_ahsp, width=48).pack(side="left", fill="x", expand=True)
         ttk.Button(baris, text="Pilih…", command=self.pilih_ahsp).pack(side="left", padx=4)
         ttk.Button(baris, text="Buat template", command=self.buat_ahsp).pack(side="left")
-        ttk.Label(fa, text="Opsional. Tanpa file: dipakai AHSP Cipta Karya SE 30/2025 bawaan — tiap item ditelusuri "
-                           "ke analisanya dari nama & harga RAB (hasil + keanehan di sheet 'noted'). Boleh pilih file "
-                           "AHSP Cipta Karya lain, atau 'Buat template' (terisi analisa hasil telusur) lalu koreksi. "
-                           "Bahan didatangkan H-1 (bukan hari Minggu / libur).",
+        ttk.Label(fa, text="RAB perencanaan (harga satuan ber-link ke sheet analisa; terisi dari file analisa saat "
+                           "Buat MC-0): tiap item Mingguan dicocokkan per baris lalu ke analisanya. Item yang tidak "
+                           "terpasang / tanpa file: AHSP Cipta Karya SE 30/2025 bawaan (tebakan dari nama, satuan, "
+                           "harga). Kebutuhan bahan & upah per minggu di sheet 'Breakdown Analisa'; bahan didrop H-1 "
+                           "(bukan hari Minggu / libur) bila stok kurang — pasir/batu per truk 8 m3, lainnya per "
+                           "satuan beli, dibulatkan ke atas.",
                   style="Kecil.TLabel", wraplength=470, justify="left").pack(anchor="w")
         self.v_alat_ai = tk.BooleanVar(value=c.get("alat_ai", False))
         model = app.v_model.get().strip() if hasattr(app, "v_model") else ""
@@ -1654,7 +1658,9 @@ class JendelaLengkap(ui.Jendela):
                    "bulan_bulanan": self.v_bl_bulanan.get().strip() or "semua",
                    "cco": cco, "harian": {"minggu": self.v_mg_harian.get().strip() or "terakhir",
                                           "libur": "; ".join(f"{iso}={ket}" if ket else iso for iso, ket in libur),
-                                          "ahsp": self.app.cfg.get("generate", {}).get("ahsp", ""), "pdf": False}}
+                                          "ahsp": (self.v_ana.get().strip() or
+                                                   self.app.cfg.get("generate", {}).get("ahsp", "")),
+                                          "pdf": False}}
         pr = os.path.join(DATA_APP, "rencana_lengkap.json")
         with open(pr, "w", encoding="utf-8") as f:
             json.dump(rencana, f, ensure_ascii=False, indent=1)
