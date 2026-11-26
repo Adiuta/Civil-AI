@@ -28,6 +28,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Susunan baris berdasar RAB masukan
+- Sheet RAB & MC-0 sekarang menyalin **susunan baris RAB masukan persis**: tiap baris kosong di RAB masukan (juga
+  di dalam grup) jadi baris kosong di RAB/MC-0, dan tidak ada lagi baris 'Jumlah' per grup tambahan template
+  (yang membuat 2 baris kosong di MC-0). REAL COST RAB = jumlah semua item. TS, Mingguan, Real Pel, Bulanan ikut
+  (berantai). Uji SDN 2 Sebudi: pola baris RAB/MC-0/TS/Mingguan = RAB masukan, REAL COST sama.
+
 ### Format baris berantai RAB → MC-0 → TS → Mingguan
 - Isian nomor, uraian, volume, satuan, bobot (dan harga/jumlah di RAB & MC-0) mengikuti format baris sumbernya:
   **tebal / miring / garis bawah**, rata & indent (nomor & uraian) dan **sembunyi / tampil**. Tinggi baris

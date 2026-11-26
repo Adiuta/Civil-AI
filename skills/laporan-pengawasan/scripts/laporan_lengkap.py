@@ -130,23 +130,23 @@ def _no(b, cadangan):
 
 
 def susun_baris(rab):
-    """Baris blok RAB baru: [{jenis, no, uraian, sat, vol, harga, status, vol_ref, kuning}] termasuk baris
-    kosong & 'Jumlah' per grup (struktur template)."""
+    """Baris blok RAB baru: [{jenis, no, uraian, sat, vol, harga, status, vol_ref, kuning}]. Susunan baris = RAB
+    masukan persis: tiap baris kosong di RAB masukan jadi baris kosong juga (baris tersembunyi tidak ikut), tanpa
+    baris 'Jumlah' per grup; ditutup 1 baris kosong sebelum REAL COST (MC-0 = cermin baris RAB tanpa baris itu)."""
     import baca_rab as br
     hasil, g, sg, n_item = [], 0, 0, 0
     grup_terbuka = False
-
-    def tutup_grup():
-        nonlocal grup_terbuka
-        if grup_terbuka:
-            hasil.append({"jenis": "kosong"})
-            hasil.append({"jenis": "jumlah"})
-        grup_terbuka = False
+    sembunyi = set(rab.get("r_tersembunyi") or ())
+    r_lalu = None
 
     for b in rab["baris"]:
         j = b["jenis"]
+        r = b.get("r")
+        if r and r_lalu:  # baris kosong di antara dua baris RAB masukan
+            n = sum(1 for x in range(r_lalu + 1, r) if x not in sembunyi)
+            hasil += [{"jenis": "kosong"} for _ in range(min(n, 5))]
+        r_lalu = r or r_lalu
         if j == "grup":
-            tutup_grup()
             g += 1
             sg, n_item = 0, 0
             hasil.append({"jenis": "grup", "no": _no(b, ROMAWI[g] if g < len(ROMAWI) else str(g)),
@@ -170,7 +170,7 @@ def susun_baris(rab):
             hasil.append(dict(b, jenis="item", no=_no(b, str(n_item)), kuning=br.perlu_peringatan(b)))
         elif j == "subitem":
             hasil.append(dict(b, jenis="subitem", no="-", kuning=br.perlu_peringatan(b)))
-    tutup_grup()
+    hasil.append({"jenis": "kosong"})  # penutup sebelum REAL COST (tidak punya pasangan di MC-0)
     return hasil
 
 
@@ -305,7 +305,8 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
             kantor.ikut_format(k, sh_mc, rab["path"], rab["sheet"], [(r + off, s_) for r, s_ in pas], kol, log,
                                celah=[r + off for r in celah])
             tahap(f"format {n_f} baris mengikuti RAB masukan")
-        # 4. total RAB: PPN & pagu
+        # 4. total RAB: PPN & pagu. REAL COST = jumlah semua item (tanpa baris 'Jumlah' per grup -> tidak dibagi 2)
+        k.tulis(sh_rab, tot_rab, 10, f"=SUM(J{a0}:J{tot_rab - 1})")
         ppn = rab.get("ppn") or 0.11
         k.tulis(sh_rab, tot_rab + 1, 6, f"PPN {round(ppn * 100):g}%")
         k.tulis(sh_rab, tot_rab + 1, 10, f"={ppn:g}*J{tot_rab}")
