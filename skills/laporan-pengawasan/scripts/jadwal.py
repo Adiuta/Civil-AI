@@ -192,6 +192,25 @@ def _no(b, cadangan):
     return no or cadangan
 
 
+def bobot_bulat(nilai, desimal=3):
+    """Bobot % (dibulatkan `desimal`) dari daftar nilai, totalnya TEPAT 100: dibulatkan biasa dulu, lalu selisih total
+    dibagi +/-0,001 ke item yang selisih pembulatannya paling dekat 0,0005 (metode sisa terbesar; sama dengan
+    rumus kolom bobot MC-0)."""
+    tot = sum(nilai)
+    if not tot:
+        return [0.0] * len(nilai)
+    q = 10 ** desimal
+    persis = [v / tot * 100 for v in nilai]
+    bulat = [round(p, desimal) for p in persis]
+    langkah = round((100 - sum(bulat)) * q)
+    if langkah:
+        selisih = [b - p for b, p in zip(bulat, persis)]  # negatif = dibulatkan ke bawah
+        urut = sorted(range(len(nilai)), key=lambda i: (selisih[i], i), reverse=langkah < 0)
+        for i in urut[:abs(langkah)]:
+            bulat[i] += (1 if langkah > 0 else -1) / q
+    return [round(b, desimal) for b in bulat]
+
+
 def baris_dari_rab(rab):
     """Baris time schedule dari hasil baca_rab.baca() sheet MC-0/RAB:
     [{jenis, no, uraian, sat, vol, jumlah, bobot, grup, tahap}] (grup = indeks bangunan, 0 = persiapan/umum)."""
@@ -233,15 +252,14 @@ def baris_dari_rab(rab):
     # bobot dari MC-0 (kolom bobot yang dibulatkan / diisi manual pengguna) bila ada; selain itu dihitung
     _, bobot_mc = bobot_mc0(rab.get("path"), rab.get("sheet")) if rab.get("path") else (None, {})
     pakai_mc = bool(bobot_mc) and all(x.get("r") in bobot_mc or not x.get("jumlah") for x in items)
-    for x in items:
-        if pakai_mc:
+    if pakai_mc:
+        for x in items:
             x["bobot"] = round(bobot_mc.get(x.get("r"), 0) or 0, 6)
-        else:
-            x["bobot"] = round((x["jumlah"] or 0) / total * 100, 3) if total else 0.0
+    else:
+        for x, bb in zip(items, bobot_bulat([x["jumlah"] or 0 for x in items]) if total else [0.0] * len(items)):
+            x["bobot"] = bb
+    for x in items:
         x["tahap"] = x.get("tahap") or "struktur"
-    if items and total and not pakai_mc:  # sisa pembulatan ke item terbesar supaya total bobot tepat 100
-        besar = max(items, key=lambda x: x["bobot"])
-        besar["bobot"] = round(besar["bobot"] + 100 - sum(x["bobot"] for x in items), 3)
     # grup persiapan (mis. "PEKERJAAN PERSIAPAN") bukan bangunan
     for x in hasil:
         if x["jenis"] == "grup" and tahap(x["uraian"]) == "persiapan":

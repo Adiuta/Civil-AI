@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Bobot MC-0: total tepat 100,000
+- Kolom bobot MC-0 (V, dipakai TS / Mingguan / Bulanan) dibulatkan 3 desimal lalu selisih total dikoreksi: bila
+  jumlah pembulatan kurang/lebih (mis. 99,999 / 100,001), item yang selisih pembulatannya paling dekat 0,0005
+  mendapat +/-0,001 (metode sisa terbesar). Berupa RUMUS Excel (kolom bantu AA/AB di luar tabel), jadi tetap benar
+  bila volume MC-0 diubah. Total di baris REAL COST = ROUND(SUM,3) = 100,000.
+- Jadwal dari RAB tanpa kolom bobot memakai aturan yang sama (dulu seluruh sisa ke item terbesar).
+
 ### Buat Laporan Lengkap: tombol selalu terlihat
 - Tab 3 (Laporan & generate / Bagian & generate): tombol "Buat Laporan Lengkap" / "Generate" dipasang tetap di
   bawah, isian di atasnya bisa digulir; tinggi jendela menyesuaikan layar (laptop 768 px tidak terpotong).

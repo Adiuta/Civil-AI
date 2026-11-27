@@ -62,6 +62,22 @@ DATA_KOSONG.update({"dirkontraktor": "", "dirkonsultan": "", "opd1": "", "opd2":
                     "pemda": "", "dinas1": "", "dinas2": "", "alamat": "", "pagu": None})
 
 
+# MC-0: U = bobot persis (jumlah / real cost x 100), V = bobot 3 desimal yang dipakai TS & laporan (total tepat 100),
+# W = V - U; kolom bantu AA = selisih pembulatan ROUND(U,3)-U (+ROW()*1E-12 pemecah seri), AB = ROUND(U,3).
+# Baris REAL COST: AA = jumlah langkah 0,001 yang kurang (+) / lebih (-) supaya total = 100.
+KOL_BOBOT, KOL_SELISIH, KOL_BULAT = 22, 27, 28
+
+
+def rumus_bobot(r, a, tot):
+    """Rumus bobot item (kolom V) baris r: ROUND(U,3), lalu +0,001 untuk K item dengan selisih pembulatan paling
+    negatif (U dibulatkan ke bawah paling jauh, mendekati -0,0005) bila total kurang K x 0,001, atau -0,001 untuk
+    item dengan selisih paling positif bila total lebih. Hasil: jumlah bobot tepat 100,000 dan tetap dinamis."""
+    rng = f"$AA${a}:$AA${tot - 1}"
+    k = f"$AA${tot}"
+    return (f'=IF(N(U{r})=0," ",ROUND(N(U{r}),3)+IF({k}>0,IF(COUNTIF({rng},"<"&AA{r})<{k},0.001,0),'
+            f'IF({k}<0,IF(COUNTIF({rng},">"&AA{r})<-{k},-0.001,0),0)))')
+
+
 def _t(v):
     return " ".join(str(v).split()) if v is not None else ""
 
@@ -291,7 +307,15 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
                     if isinstance(f, str) and f.startswith("="):
                         f = _tanpa_nol(re.sub(r"\$M\$\d+", f"$M${tot_mc}", _geser(f, pr, rm)))
                     isi.append(None if j == "jumlah" else f)
+                if j in ("item", "subitem"):
+                    isi[KOL_BOBOT - 2] = rumus_bobot(rm, a0 + off, tot_mc)
                 k.tulis_baris(sh_mc, rm, 2, isi)
+                if j in ("item", "subitem"):
+                    k.tulis(sh_mc, rm, KOL_SELISIH, f'=IF(N(U{rm})=0,"",ROUND(N(U{rm}),3)-N(U{rm})+ROW()*1E-12)')
+                    k.tulis(sh_mc, rm, KOL_BULAT, f"=ROUND(N(U{rm}),3)")
+        # bobot MC-0: total TEPAT 100,000 (selisih pembulatan dibagi +/-0,001 ke item yang paling dekat 0,0005)
+        k.tulis(sh_mc, tot_mc, KOL_SELISIH, f"=ROUND((100-SUM(AB{a0 + off}:AB{tot_mc - 1}))*1000,0)")
+        k.tulis(sh_mc, tot_mc, KOL_BOBOT, f"=ROUND(SUM(V{a0 + off}:V{tot_mc - 1}),3)")
         tahap("RAB & MC-0 ditulis")
         # format baris (tebal, rata/indent, tinggi baris, sembunyi) mengikuti RAB masukan
         kp = rab.get("kepala") or {}
