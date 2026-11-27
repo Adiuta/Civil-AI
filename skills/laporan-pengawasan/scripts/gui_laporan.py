@@ -1374,13 +1374,20 @@ class JendelaLengkap(ui.Jendela):
         c = app.cfg.get("lengkap", {})
         self.title({"mc0": "Buat MC-0 (dari RAB)", "semua": "Buat Laporan Lengkap"}.get(mode, "Laporan fisik lengkap"))
         self.transient(app)
-        self.geometry("1000x760")
+        # tinggi jendela menyesuaikan layar (laptop 768 px tidak terpotong)
+        tinggi = max(520, min(760, self.winfo_screenheight() - 90))
+        self.geometry(f"1000x{tinggi}")
         nb = ttk.Notebook(self)
         nb.pack(fill="both", expand=True, padx=8, pady=8)
-        t1, t2, t3 = ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10)
+        t1, t2, t3_luar = ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10), ttk.Frame(nb, padding=10)
         nb.add(t1, text="1. File & scan RAB")
         nb.add(t2, text="2. Data kontrak")
-        nb.add(t3, text="3. Laporan & generate" if mode == "semua" else "3. Bagian & generate")
+        nb.add(t3_luar, text="3. Laporan & generate" if mode == "semua" else "3. Bagian & generate")
+        # tab 3: tombol aksi selalu tampak di bawah, isian di atasnya bisa digulir
+        self._bawah3 = ttk.Frame(t3_luar)
+        self._bawah3.pack(side="bottom", fill="x", pady=(6, 0))
+        t3 = ctk.CTkScrollableFrame(t3_luar, fg_color="transparent")
+        t3.pack(fill="both", expand=True)
         # ---------- tab 1
         self.v_rab = tk.StringVar(value=c.get("rab", ""))
         self.v_ana = tk.StringVar(value=c.get("analisa", ""))
@@ -1508,7 +1515,7 @@ class JendelaLengkap(ui.Jendela):
                            "Template diisi lewat Microsoft Excel (Windows) atau LibreOffice; rumus, grafik dan gambar "
                            "template tetap utuh. Proses ± 1 menit.", style="Kecil.TLabel", wraplength=900,
                   justify="left").pack(anchor="w", pady=(8, 0))
-        ttk.Button(t3, text="Generate", style="Aksi.TButton", command=self.generate).pack(anchor="e", pady=(16, 0))
+        ttk.Button(self._bawah3, text="Generate", style="Aksi.TButton", command=self.generate).pack(anchor="e")
         self.sheet_rab, self.kelompok = "", None
         self.v_rab.trace_add("write", lambda *_: self._file_berubah())
 
@@ -1607,8 +1614,8 @@ class JendelaLengkap(ui.Jendela):
                            "tiap laporan di sheet COVER. Proses beberapa menit; bila satu langkah gagal, langkah "
                            "sebelumnya tetap tersimpan.", style="Kecil.TLabel", wraplength=900,
                   justify="left").pack(anchor="w", pady=(8, 0))
-        ttk.Button(t3, text="Buat Laporan Lengkap  ▶", style="Aksi.TButton", command=self.generate_semua).pack(
-            anchor="e", pady=(12, 0))
+        ttk.Button(self._bawah3, text="Buat Laporan Lengkap  ▶", style="Aksi.TButton",
+                   command=self.generate_semua).pack(anchor="e")
 
     def _langkah_berubah(self, key):
         """Centang laporan -> laporan yang dibutuhkannya ikut dicentang; hapus centang -> yang bergantung ikut lepas."""

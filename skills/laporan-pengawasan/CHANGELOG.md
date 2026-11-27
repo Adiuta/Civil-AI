@@ -21,6 +21,10 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Buat Laporan Lengkap: tombol selalu terlihat
+- Tab 3 (Laporan & generate / Bagian & generate): tombol "Buat Laporan Lengkap" / "Generate" dipasang tetap di
+  bawah, isian di atasnya bisa digulir; tinggi jendela menyesuaikan layar (laptop 768 px tidak terpotong).
+
 ### Laporan Pengawasan: hasil Excel cukup .xlsx
 - Laporan Mingguan/Bulanan/Lengkap Excel kini hanya menghasilkan `.xlsx` (tanpa makro). Template diisi di salinan
   kerja di folder sementara lalu disimpan sebagai .xlsx; salinan `.xlsm` tidak lagi tertinggal di folder hasil, dan
