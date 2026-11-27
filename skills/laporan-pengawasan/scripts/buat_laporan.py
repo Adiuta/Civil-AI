@@ -927,6 +927,34 @@ def ratakan_kurva(ts, nw):
             c.HorizontalAlignment = -4108
 
 
+def potong_minggu(ts, nw):
+    """Template TS punya 14 kolom minggu (F..S). Kolom setelah minggu terakhir proyek disembunyikan, grafik
+    dipersempit mengikuti tabel, dan legenda 'Garis Realisasi' (O31 + garisnya) digeser ke kolom yang tampak."""
+    if nw >= 14:
+        return
+    kol_o = ts.Cells(31, 15)
+    kanan_v = ts.Cells(1, 22).Left
+    co = ts.ChartObjects(1)
+    sisa_kanan = co.Left + co.Width - kanan_v  # jarak tepi kanan grafik terhadap awal kolom V
+    legenda = []
+    for sh in ts.Shapes:
+        if sh.Name == co.Name or sh.Top < ts.Cells(29, 1).Top:
+            continue
+        if sh.Left + sh.Width > ts.Cells(1, 12).Left:  # bagian legenda realisasi (mulai kolom L)
+            legenda.append((sh, sh.Left - kol_o.Left))
+        sh.Placement = 3  # xlFreeFloating: tidak ikut mengecil saat kolom disembunyikan
+    ts.Range(ts.Cells(1, 6 + nw), ts.Cells(1, 19)).EntireColumn.Hidden = True
+    co.Width = max(50, ts.Cells(1, 22).Left + sisa_kanan - co.Left)
+    if nw < 11:  # kolom O..P ikut tersembunyi -> geser legenda realisasi
+        t = max(8, 6 + nw // 2)
+        tujuan = ts.Cells(31, t)
+        if t != 15:
+            kol_o.Copy(tujuan)
+            kol_o.ClearContents()
+        for sh, dx in legenda:
+            sh.Left = tujuan.Left + dx
+
+
 def isi_ts(ts, kelompok, nw, peringatan, judul=None, realisasi_sampai=None):
     """Isi satu sheet kurva S: baris kelompok (no, uraian, bobot, rencana per minggu),
     format tanggal, rentang seri grafik. realisasi_sampai=k -> garis realisasi hanya s/d minggu k."""
@@ -949,6 +977,10 @@ def isi_ts(ts, kelompok, nw, peringatan, judul=None, realisasi_sampai=None):
         for k in range(realisasi_sampai + 1, 15):
             ts.Cells(27, 5 + k).Formula = "=NA()"  # kolom F = minggu 1
     ts.Range("F9:S10").NumberFormat = "[$-421]dd mmm"
+    try:
+        potong_minggu(ts, nw)
+    except Exception as e:
+        peringatan.append(f"Kolom minggu berlebih di {ts.Name} tidak bisa dipotong ({e}).")
     kol_akhir = chr(ord("E") + nw)  # E = minggu 0
     try:
         ch = ts.ChartObjects(1).Chart

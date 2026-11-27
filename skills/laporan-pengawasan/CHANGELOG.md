@@ -21,6 +21,14 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Pengawasan: TS dipotong sesuai jumlah minggu, foto di dialog Mingguan/Bulanan
+- Sheet TS (dan TS Add): kolom minggu setelah minggu terakhir proyek disembunyikan (template 14 minggu),
+  grafik dipersempit mengikuti tabel, garis rencana & realisasi hanya sampai minggu terakhir; legenda
+  "Garis Realisasi" digeser ke kolom yang tampak.
+- Foto dokumentasi dipilih saat Buat Laporan Mingguan / Bulanan (juga PPT): tiap baris minggu/bulan punya
+  jumlah foto + tombol "Foto…" (bulan: membuka minggu pertama bulan itu; banyak file: pilih file dulu).
+  Tombol "Foto per minggu…" di tab Sumber dihapus.
+
 ### Folder hasil yang tidak bisa ditulisi
 - Laporan Lengkap / MC-0 / Perbarui File Lama mengecek folder hasil di awal. Folder yang tidak bisa ditulisi
   (mis. Google Drive *Other computers* = cadangan komputer lain, hanya-baca dari PC ini) langsung diberi pesan
