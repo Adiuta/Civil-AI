@@ -1007,10 +1007,9 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
         for kunci, judul, fn in rencana:
             if fn(wb, judul) is None:
                 print(f"  * {label}: {judul} tidak dibuat (template/data tidak ditemukan).")
-        simpan(wb, f"LAPORAN FISIK {per.strip(', ')} - {label}".replace("  ", " "))
+        simpan(wb, f"Laporan Fisik {per.strip(', ')} {label}".replace("  ", " ").strip())
     else:
-        nama_jenis = {"harian": "Laporan Harian", "mingguan": "Laporan Mingguan", "bulanan": "Laporan Bulanan",
-                      "kurva": "Kurva S"}
+        nama_jenis = {"harian": "Harian", "mingguan": "Mingguan", "bulanan": "Bulanan", "kurva": "TS"}
         for kunci in ("harian", "mingguan", "bulanan", "kurva"):
             bagian = [(j, fn) for k, j, fn in rencana if k == kunci]
             if not bagian:
@@ -1022,7 +1021,7 @@ def generate(path_xlsx, label, jenis, minggu_spec="terakhir", bulan_spec="terakh
                     print(f"  * {label}: {judul} tidak dibuat (template tidak ditemukan).")
             per_j = {"harian": f"minggu {bl.teks_periode(mg)}", "mingguan": bl.teks_periode(mg),
                      "bulanan": bl.teks_periode(bg), "kurva": f"s.d. minggu {ROMAWI[max(mg) if mg else n_real]}"}[kunci]
-            simpan(wb, f"{nama_jenis[kunci]} {per_j} - {label}")
+            simpan(wb, f"{nama_jenis[kunci]} {per_j} {label}".replace("  ", " ").strip())
     shutil.rmtree(tmp, ignore_errors=True)
     for c in dict.fromkeys(catatan):
         print(f"  * {label}: {c[0] if isinstance(c, tuple) else c}")

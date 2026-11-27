@@ -738,7 +738,7 @@ def main():
             mg = None
             if "mingguan" in bagian and a.minggu and a.minggu.lower() != "semua":
                 mg = bl.pilih_periode(a.minggu, minggu_tersedia(p["data"]).keys())
-            nama_pdf = f"LAPORAN FISIK - {label}" + (f" - minggu {bl.teks_periode(mg)}" if mg else "") + ".pdf"
+            nama_pdf = "Laporan Fisik " + (f"minggu {bl.teks_periode(mg)} " if mg else "") + f"{label}.pdf"
             keluar = os.path.join(out, nama_pdf)
             cetak_pdf(p["data"], bagian, keluar, mg)
             print(f"Selesai: {keluar}")

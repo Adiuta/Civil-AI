@@ -97,6 +97,20 @@ GAMBAR_PAKET = [("1_denah", "Denah"), ("2_tampak", "Tampak"), ("3_potongan", "Po
 
 
 # ------------------------------------------------------------------ util
+FOLDER_UMUM = {"LAPORAN FISIK", "LAPORAN PENGAWASAN", "HASIL", "OUTPUT", "LAPORAN MINGGUAN DAN BULANAN"}
+
+
+def nama_hasil(jenis, folder):
+    """Nama file hasil: '<jenis> <nama folder hasil>.xlsx', mis. 'MC0 SDN 2 Sangkan Gunung.xlsx'."""
+    folder = os.path.normpath(folder or "")
+    nm = os.path.basename(folder)
+    if nm.upper() in FOLDER_UMUM:  # subfolder hasil bawaan -> nama folder proyek di atasnya
+        nm = os.path.basename(os.path.dirname(folder))
+    nm = nm or "PROYEK"
+    nm = re.sub(r'[\\/:*?"<>|]+', " ", nm).strip()
+    return f"{jenis} {nm}.xlsx"
+
+
 def muat_cfg():
     try:
         with open(CFG_PATH, encoding="utf-8") as f:
@@ -1056,10 +1070,9 @@ class JendelaKurvaS(ui.Jendela):
         pj = os.path.join(DATA_APP, "jadwal_kurva.json")
         with open(pj, "w", encoding="utf-8") as f:
             json.dump(jdw, f, ensure_ascii=False, indent=1, default=str)
-        nama = re.sub(r'[\\/:*?"<>|]+', " ", str(data.get("pekerjaan") or "PROYEK"))[:80].strip()
         out = self.v_out.get().strip() or os.path.dirname(path)
         gabung = self.v_simpan.get() == "sama"
-        hasil = os.path.join(DATA_APP if gabung else out, f"KURVA S - {nama}.xlsx")
+        hasil = os.path.join(DATA_APP if gabung else out, nama_hasil("TS", out))
         self.app.cfg["kurva"] = {"file": path, "sheet": getattr(self, "sheet", ""), "mulai": self.v_mulai.get(),
                                  "waktu": self.v_waktu.get(), "pemeliharaan": self.v_pel.get(),
                                  "simpan": self.v_simpan.get(), "output": self.v_out.get()}
@@ -1067,7 +1080,7 @@ class JendelaKurvaS(ui.Jendela):
         a = [os.path.join(HERE, "kurva_s.py"), "--jadwal", pj, "--output", hasil] + arg_logo(self.app)
         if str(getattr(self, "sheet", "")).strip().upper().startswith("CCO"):  # re-schedule addendum
             a += ["--nama-sheet", "TS Add"]
-            hasil = hasil.replace("KURVA S - ", "RE-SCHEDULE - ")
+            hasil = os.path.join(os.path.dirname(hasil), nama_hasil("Re-Schedule", out))
             a[a.index("--output") + 1] = hasil
         if gabung:
             a += ["--gabung-ke", path]
@@ -1325,8 +1338,7 @@ class JendelaCCO(ui.Jendela):
             json.dump(self.app.cfg.get("lengkap", {}).get("data", {}), f_, ensure_ascii=False)
         gabung = self.v_simpan.get() == "sama"
         out = self.v_out.get().strip() or os.path.dirname(path)
-        nama = os.path.splitext(os.path.basename(path))[0]
-        hasil = os.path.join(DATA_APP if gabung else out, f"CCO {self.v_ke.get()} - {nama}.xlsx")
+        hasil = os.path.join(DATA_APP if gabung else out, nama_hasil(f"CCO {self.v_ke.get()}", out))
         self.app.cfg["cco"] = {"file": path, "addendum": self.v_add.get(), "mulai": self.v_mulai.get(),
                                "ke": self.v_ke.get(), "simpan": self.v_simpan.get(), "output": self.v_out.get(),
                                "reschedule": self.v_resch.get(), "pemeliharaan": self.v_pml.get().strip()}
@@ -1512,7 +1524,7 @@ class JendelaLengkap(ui.Jendela):
         self.v_out = tk.StringVar(value=c.get("output", folder_awal))
         ttk.Entry(fo, textvariable=self.v_out, width=60).pack(side="left", padx=6)
         ttk.Button(fo, text="Pilih…", command=self._pilih_out).pack(side="left")
-        ttk.Label(t3, text="Hasil: '<MC-0 / LAPORAN FISIK LENGKAP> - <pekerjaan>.xlsx' (item tanpa analisa ditandai kuning). "
+        ttk.Label(t3, text="Hasil: '<MC0 / Laporan Fisik> <nama folder hasil>.xlsx' (item tanpa analisa ditandai kuning). "
                            "Template diisi lewat Microsoft Excel (Windows) atau LibreOffice; rumus, grafik dan gambar "
                            "template tetap utuh. Proses ± 1 menit.", style="Kecil.TLabel", wraplength=900,
                   justify="left").pack(anchor="w", pady=(8, 0))
@@ -1610,7 +1622,7 @@ class JendelaLengkap(ui.Jendela):
         self.v_out = tk.StringVar(value=cs.get("output") or c.get("output", folder_awal))
         ttk.Entry(fo, textvariable=self.v_out, width=60).pack(side="left", padx=6)
         ttk.Button(fo, text="Pilih…", command=self._pilih_out).pack(side="left")
-        ttk.Label(t3, text="Hasil: 'LAPORAN FISIK - <pekerjaan>.xlsx' berisi semua sheet yang dipilih (saling "
+        ttk.Label(t3, text="Hasil: 'Laporan Fisik <nama folder hasil>.xlsx' berisi semua sheet yang dipilih (saling "
                            "link: RAB -> MC-0 -> TS -> Mingguan -> Bulanan; data kontrak dari Database) + sampul "
                            "tiap laporan di sheet COVER. Proses beberapa menit; bila satu langkah gagal, langkah "
                            "sebelumnya tetap tersimpan.", style="Kecil.TLabel", wraplength=900,
@@ -1654,8 +1666,7 @@ class JendelaLengkap(ui.Jendela):
                    "mulai": mulai.isoformat(), "ke": self.v_ke_add.get().strip() or "I"}
         out = self.v_out.get().strip() or os.path.dirname(self.v_rab.get().strip())
         data = {k: v.get().strip() for k, v in self.v.items()}
-        nama = re.sub(r'[\\/:*?"<>|]+', " ", data.get("pekerjaan") or "PROYEK")[:80].strip()
-        hasil = os.path.join(out, f"LAPORAN FISIK - {nama}.xlsx")
+        hasil = os.path.join(out, nama_hasil("Laporan Fisik", out))
         if os.path.exists(hasil) and not messagebox.askyesno(
                 self.title(), f"File sudah ada:\n{hasil}\n\nTimpa (dibuat ulang dari awal)?", parent=self):
             return
@@ -1928,10 +1939,9 @@ class JendelaLengkap(ui.Jendela):
             return
         out = self.v_out.get().strip() or os.path.dirname(self.v_rab.get().strip())
         data = {k: v.get().strip() for k, v in self.v.items()}
-        nama = re.sub(r'[\\/:*?"<>|]+', " ", data.get("pekerjaan") or "PROYEK")[:80].strip()
-        awalan = "MC-0" if self.mode == "mc0" else "LAPORAN FISIK LENGKAP"
+        awalan = "MC0" if self.mode == "mc0" else "Laporan Fisik"
         gabung = self.v_simpan.get() == "sama"
-        hasil = os.path.join(DATA_APP if gabung else out, f"{awalan} - {nama}.xlsx")
+        hasil = os.path.join(DATA_APP if gabung else out, nama_hasil(awalan, out))
         os.makedirs(DATA_APP, exist_ok=True)
         pj = os.path.join(DATA_APP, "data_lengkap.json")
         with open(pj, "w", encoding="utf-8") as f:
@@ -1975,8 +1985,8 @@ class JendelaMasukan(ui.Jendela):
                       "s/d minggu terakhir)", [("MC O", "MC-0", "MC 0", "MC0", "MC.O"), ("MINGGUAN",)]),
             "realpel": ("Buat Realisasi Pelaksanaan", "File yang berisi sheet TS (Kurva S) dan Laporan Mingguan "
                         "(realisasi kumulatif tiap minggu)", [("TS", "TIME SCHEDULE", "KURVA S"), ("MINGGUAN",)])}
-    SKRIP = {"mingguan": ("mingguan.py", "LAPORAN MINGGUAN"), "bulanan": ("bulanan.py", "LAPORAN BULANAN"),
-             "mc100": ("mc100.py", "MC-100"), "realpel": ("realisasi.py", "REALISASI PELAKSANAAN")}
+    SKRIP = {"mingguan": ("mingguan.py", "Mingguan"), "bulanan": ("bulanan.py", "Bulanan"),
+             "mc100": ("mc100.py", "MC100"), "realpel": ("realisasi.py", "Real Pel")}
 
     def __init__(self, app, jenis):
         super().__init__(app)
@@ -2098,8 +2108,7 @@ class JendelaMasukan(ui.Jendela):
         if self.jenis in self.SKRIP:
             skrip, awalan = self.SKRIP[self.jenis]
             gabung = self.v_simpan.get() == "sama"
-            nama = os.path.splitext(os.path.basename(p))[0]
-            hasil = os.path.join(DATA_APP if gabung else out, f"{awalan} - {nama}.xlsx")
+            hasil = os.path.join(DATA_APP if gabung else out, nama_hasil(awalan, out))
             os.makedirs(os.path.dirname(hasil), exist_ok=True)
             pj = os.path.join(DATA_APP, "data_lengkap.json")
             os.makedirs(DATA_APP, exist_ok=True)
@@ -2112,7 +2121,7 @@ class JendelaMasukan(ui.Jendela):
                 a += ["--isi", self.v_isi.get()]
                 if self.v_add.get():
                     a.append("--add")
-                    hasil = hasil.replace("LAPORAN MINGGUAN - ", "LAPORAN MINGGUAN ADD - ")
+                    hasil = os.path.join(os.path.dirname(hasil), nama_hasil("Mingguan Add", out))
                     a[a.index("--output") + 1] = hasil
             if gabung:
                 a += ["--gabung-ke", p]

@@ -21,6 +21,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Nama file hasil: <jenis> <nama folder>
+- File hasil Laporan Fisik kini bernama `<jenis> <nama folder hasil>.xlsx`, mis. `MC0 SDN 2 Sangkan Gunung.xlsx`,
+  `TS ...`, `Re-Schedule ...`, `Laporan Fisik ...`, `CCO I ...`, `Mingguan ...`, `Mingguan Add ...`, `Bulanan ...`,
+  `MC100 ...`, `Real Pel ...`; dari dashboard: `Harian minggu V ...`, `Mingguan ...`, `Bulanan ...`, `TS ...`, PDF
+  `Laporan Fisik ...`. Subfolder hasil bawaan (mis. "LAPORAN FISIK") memakai nama folder proyek di atasnya.
+
 ### Time Schedule belajar dari TS buatan pengawas
 - Bank pola bawaan kini memuat `ts_aturan`: cara menyusun TS yang dipelajari dari TS buatan pengawas (4 contoh;
   hanya parameter umum): K3/persiapan cukup minggu 1, item 1 minggu dan 2 minggu bila bobot >= 12 % (diskalakan
