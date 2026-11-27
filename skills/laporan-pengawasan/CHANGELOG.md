@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Pengawasan: hasil Excel cukup .xlsx
+- Laporan Mingguan/Bulanan/Lengkap Excel kini hanya menghasilkan `.xlsx` (tanpa makro). Template diisi di salinan
+  kerja di folder sementara lalu disimpan sebagai .xlsx; salinan `.xlsm` tidak lagi tertinggal di folder hasil, dan
+  `.xlsm` sisa versi lama di folder hasil dihapus otomatis.
+
 ### Privasi: template & bank pola tanpa data kontrak
 - Template Word/Excel bawaan dibersihkan dari data kontrak nyata: nama paket, dinas/OPD, kontraktor, konsultan,
   nama personil, nomor/nilai/tanggal SPK, lokasi, kop & logo instansi/perusahaan (diganti gambar kosong), nama

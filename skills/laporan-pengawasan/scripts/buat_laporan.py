@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 
 import openpyxl
@@ -2231,8 +2232,22 @@ def main():
             lbl = f"[{pk['label']}] " if multi else ""
             folder_x = os.path.join(out_dir, pk["label"] if multi else "LAPORAN MINGGUAN DAN BULANAN")
             os.makedirs(folder_x, exist_ok=True)
-            wb, xl = buat_excel(pk["d"], cfg, tpl_x, os.path.join(folder_x, nama + ".xlsm"), pk["src"], peringatan, lbl)
-            pk["pdf"] = selesai_excel(wb, xl, os.path.join(folder_x, nama + ".xlsx"), pdf_dir, f"{i:02d} ", lembar)
+            # hasil cukup .xlsx (tanpa makro): template diisi di salinan kerja di folder sementara, lalu disimpan
+            # sebagai .xlsx di folder hasil; salinan kerja dihapus. .xlsm sisa versi lama di folder hasil dibuang.
+            lama = os.path.join(folder_x, nama + ".xlsm")
+            if os.path.exists(lama):
+                try:
+                    os.remove(lama)
+                except OSError:
+                    peringatan.append(f"File lama tidak bisa dihapus (sedang dibuka?): {os.path.basename(lama)}")
+            kerja_dir = tempfile.mkdtemp(prefix="lap_pengawasan_")
+            try:
+                wb, xl = buat_excel(pk["d"], cfg, tpl_x, os.path.join(kerja_dir, "kerja.xlsm"), pk["src"], peringatan,
+                                    lbl)
+                pk["pdf"] = selesai_excel(wb, xl, os.path.join(folder_x, nama + ".xlsx"), pdf_dir, f"{i:02d} ",
+                                          lembar)
+            finally:
+                shutil.rmtree(kerja_dir, ignore_errors=True)
         if not paket:
             sys.exit("Tidak ada paket dengan periode yang dipilih.")
 
