@@ -86,11 +86,6 @@ FIELD_KONTRAK = [
     ("No. SPK", "no_spk", "SPK konsultan"),
     ("Tanggal SPK", "tgl_spk", "format: 05 Juni 2026"),
     ("Nilai Kontrak", "nilai_spk", "mis. Rp 16.744.000"),
-    ("Kontraktor Penyedia", "kon_penyedia", "kosong = dari laporan fisik"),
-    ("No. SPK Kontraktor", "kon_nospk", "SPK fisik; kosong = dari laporan fisik"),
-    ("Tanggal SPK Kontraktor", "kon_tglspk", "kosong = dari laporan fisik"),
-    ("Nilai Kontrak Kontraktor", "kon_nilai", "kosong = dari laporan fisik"),
-    ("Waktu Pelaksanaan", "kon_waktu", "mis. 45 Hari Kalender"),
 ]
 LOGO = [
     ("Logo perusahaan", "logo_perusahaan", "logo konsultan: laporan mingguan & cover PPT"),
@@ -2707,6 +2702,19 @@ class App(ctk.CTk):
         ttk.Button(bb, text="Impor data kontrak (Word / Excel / txt)…", style="Aksi.TButton",
                    command=self.impor_kontrak).pack(side="left")
         ttk.Button(bb, text="Simpan", command=self.simpan_data).pack(side="left", padx=6)
+        ttk.Label(kiri, text="Impor hanya mengisi data PENGAWASAN; data kontraktor diambil dari laporan fisik.",
+                  style="Kecil.TLabel").grid(row=len(FIELD_KONTRAK) + 1, column=0, columnspan=3, sticky="w",
+                                             pady=(4, 0))
+        fk = ttk.LabelFrame(kiri, text="Kontraktor fisik (otomatis dari laporan fisik terpilih)", padding=6)
+        fk.grid(row=len(FIELD_KONTRAK) + 2, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        kol = ("lokasi", "kontraktor", "nospk", "tglspk", "nilai", "waktu")
+        self.tv_kon = ttk.Treeview(fk, columns=kol, show="headings", height=3, selectmode="none")
+        for c, judul, w in (("lokasi", "Lokasi", 150), ("kontraktor", "Kontraktor penyedia", 170),
+                            ("nospk", "No. SPK", 190), ("tglspk", "Tanggal SPK", 100), ("nilai", "Nilai kontrak", 120),
+                            ("waktu", "Waktu", 70)):
+            self.tv_kon.heading(c, text=judul)
+            self.tv_kon.column(c, width=w, anchor="w", stretch=c in ("lokasi", "kontraktor", "nospk"))
+        self.tv_kon.pack(fill="x")
 
         kanan = ttk.Frame(f)
         kanan.pack(side="left", fill="both", expand=True, padx=(6, 0))
@@ -2749,9 +2757,16 @@ class App(ctk.CTk):
                           ("+ Tambah file…", self._tambah_file)):
             ttk.Button(atas, text=teks, command=cmd,
                        style="Aksi.TButton" if teks.startswith("+") else "TButton").pack(side="right", padx=(6, 0))
-        ctk.CTkLabel(k, text="Sumber laporan = file Excel laporan fisik hasil menu Laporan Fisik (berisi sheet "
-                             "Database, TS, Mingguan …). Tiap file = 1 paket; klik baris untuk memilih / batal "
-                             "memilih. Gambar & foto (opsional) diletakkan di folder yang sama dengan file: "
+        fm = ttk.Frame(k)
+        fm.pack(fill="x", padx=20, pady=(2, 4))
+        self.v_mode = tk.StringVar(value="satu")
+        ttk.Radiobutton(fm, text="Satu paket (1 lokasi / 1 kontraktor)", value="satu", variable=self.v_mode,
+                        command=self._ganti_mode).pack(side="left")
+        ttk.Radiobutton(fm, text="Banyak lokasi / kontraktor (laporan gabungan, pembatas per lokasi)",
+                        value="banyak", variable=self.v_mode, command=self._ganti_mode).pack(side="left", padx=16)
+        ctk.CTkLabel(k, text="Sumber laporan = file Excel laporan fisik hasil menu Laporan Fisik (dikenali dari "
+                             "sheet Laporan Mingguan). Tiap file = 1 paket / lokasi; centang di kolom Pilih. "
+                             "Gambar & foto (opsional) diletakkan di folder yang sama dengan file: "
                              "1_denah / 2_tampak / 3_potongan / peta_lokasi (.png/.jpg) dan dokumentasi\\minggu_1 … "
                              "minggu_N (maks. 4 foto).", font=ui.huruf(12), text_color=ui.REDUP, anchor="w",
                      justify="left", wraplength=1000).pack(fill="x", padx=20)
@@ -2921,6 +2936,8 @@ class App(ctk.CTk):
         self.v_minggu.set(str(c.get("periode_minggu", "terakhir")))
         self.v_bulan.set(str(c.get("periode_bulan", "terakhir")))
         self.v_tanpa_pdf.set(c.get("tanpa_pdf", False))
+        self.v_mode.set(c.get("mode_paket") or ("banyak" if sum(x.get("dipilih", True)
+                                                                 for x in c.get("fisik_file", [])) > 1 else "satu"))
         self._muat_paket()
 
     def _baca_form(self, path):
@@ -2980,7 +2997,7 @@ class App(ctk.CTk):
 
     def simpan_data(self, diam=False):
         """Tulis isian tab 1 ke folder data app: form kontrak, konfigurasi, src/ (logo)."""
-        for key in ("tgl_spk", "kon_tglspk"):
+        for key in ("tgl_spk",):
             tgl = self.v_k[key].get().strip()
             if tgl and bl.parse_tgl(tgl) is None:
                 messagebox.showerror("Tanggal SPK", f"Tanggal SPK tidak dikenali: '{tgl}'.\nTulis seperti: 05 Juni 2026")
@@ -3045,9 +3062,12 @@ class App(ctk.CTk):
             if not bl.adalah_laporan_fisik(p):
                 salah.append(os.path.basename(p))
                 continue
+            if self.v_mode.get() == "satu":  # mode satu paket: file baru jadi pilihan satu-satunya
+                for x in self.cfg.get("fisik_file", []):
+                    x["dipilih"] = False
             self.cfg.setdefault("fisik_file", []).append({"path": p, "dipilih": True})
         if salah:
-            messagebox.showwarning("Laporan fisik", "Bukan laporan fisik (tidak ada sheet Database + TS + Mingguan), "
+            messagebox.showwarning("Laporan fisik", "Bukan laporan fisik (tidak ada sheet Laporan Mingguan), "
                                    "tidak ditambahkan:\n\n" + "\n".join(salah))
         self._muat_paket()
 
@@ -3069,8 +3089,13 @@ class App(ctk.CTk):
         for i, x in enumerate(daftar):
             p = {"path": x["path"], "dipilih": x.get("dipilih", True), "label": bl._label_file(x["path"]),
                  "ada": os.path.exists(x["path"]), "gambar": {k: False for k, _ in GAMBAR_PAKET}, "minggu": [],
-                 "n_foto": 0, "n_real": None}
+                 "n_foto": 0, "n_real": None, "kontrak": {}}
             if p["ada"]:
+                try:
+                    import jadwal as jd
+                    p["kontrak"] = jd.data_database(x["path"])
+                except Exception:  # noqa: BLE001
+                    pass
                 folders = [f_ for f_ in bl.paket_dari_file([x["path"]])[0]["src"] if f_]
                 p["gambar"] = {k: bool(bl.cari_gambar_di(folders, k)) for k, _ in GAMBAR_PAKET}
                 for kk in range(1, len(bl.ROMAWI)):
@@ -3117,8 +3142,22 @@ class App(ctk.CTk):
         if iid and self.tv.identify_column(ev.x) == "#1":  # kolom Pilih: centang / batal
             p = self.paket[int(iid)]
             p["dipilih"] = not p["dipilih"]
+            if p["dipilih"] and self.v_mode.get() == "satu":  # satu paket: yang lain dilepas
+                for j, q in enumerate(self.paket):
+                    if j != int(iid) and q["dipilih"]:
+                        q["dipilih"] = False
+                        self._warnai(j)
             self._warnai(int(iid))
             self._ingat_pilihan()
+
+    def _ganti_mode(self):
+        self.cfg["mode_paket"] = self.v_mode.get()
+        if self.v_mode.get() == "satu":
+            pilih = [i for i, p in enumerate(self.paket) if p["dipilih"]]
+            for i in pilih[1:]:
+                self.paket[i]["dipilih"] = False
+                self._warnai(i)
+        self._ingat_pilihan()
 
     def _pilih_semua(self, ya):
         for i, p in enumerate(self.paket):
@@ -3129,6 +3168,19 @@ class App(ctk.CTk):
     def _ingat_pilihan(self):
         for p, x in zip(self.paket, self.cfg.get("fisik_file", [])):
             x["dipilih"] = p["dipilih"]
+        if hasattr(self, "tv_kon"):  # tab 2: data kontraktor fisik dari laporan fisik terpilih
+            self.tv_kon.delete(*self.tv_kon.get_children())
+            for p in self.paket:
+                if not (p["dipilih"] and p["ada"]):
+                    continue
+                k = p["kontrak"]
+                tgl = k.get("tglspk")
+                nilai = k.get("nilaispk")
+                self.tv_kon.insert("", "end", values=(
+                    p["label"], k.get("kontraktor") or "", k.get("nospk") or "",
+                    bl.tgl_id(tgl) if hasattr(tgl, "year") else (tgl or ""),
+                    f"Rp {nilai:,.0f}".replace(",", ".") if isinstance(nilai, (int, float)) else (nilai or ""),
+                    f"{k.get('waktu')} hari" if k.get("waktu") else ""))
         n = sum(p["dipilih"] and p["ada"] for p in self.paket)
         self.lbl_paket.configure(text=f"Paket terpilih: {n} dari {len(self.paket)}"
                                  + ("" if n else "  — tambah / centang minimal 1 file laporan fisik"),
@@ -3185,6 +3237,11 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------ aksi
     def _siap(self):
+        if self.v_mode.get() == "satu" and len(self.paket_terpilih()) > 1:
+            messagebox.showerror("Laporan fisik", "Mode 'Satu paket': centang satu file saja, atau pilih mode "
+                                 "'Banyak lokasi / kontraktor'.")
+            self.nb.select(0)
+            return False
         if not self.paket_terpilih():
             messagebox.showerror("Laporan fisik", "Tambah / centang minimal satu file laporan fisik di tab "
                                  "'1. Sumber laporan fisik'.")

@@ -203,6 +203,10 @@ def fakta_paket(nama, d, p):
         f.append("Pekerjaan yang dilaksanakan: " + "; ".join(p["dikerjakan"][:8]))
     if p["catatan"]:
         f.append("Catatan pengawas: " + p["catatan"])
+    if p["deviasi"] < -0.0005 and not p["selesai"]:
+        f.append(f"Arahan pengawas (WAJIB ditulis karena deviasi negatif {angka(p['deviasi'])}%): penyedia jasa "
+                 "diinstruksikan MENAMBAH TENAGA KERJA (tukang & pekerja) dan mengatur ulang WAKTU KERJA "
+                 "(penjadwalan ulang, lembur / shift) supaya keterlambatan terkejar pada periode berikutnya")
     return f
 
 
@@ -226,9 +230,9 @@ def narasi_baku(nama, d, p):
         s += " Seluruh pekerjaan fisik telah selesai 100%."
     elif p["rencana_next"] is not None:
         s += f" Rencana progres kumulatif {p['label_next']} adalah {angka(p['rencana_next'])}%."
-    if dev < -5 and not p["selesai"]:
-        s += (" Penyedia jasa perlu menambah tenaga kerja dan/atau jam kerja agar keterlambatan "
-              "dapat dikejar.")
+    if dev < -0.0005 and not p["selesai"]:
+        s += (" Untuk mengejar keterlambatan, penyedia jasa diinstruksikan menambah tenaga kerja (tukang dan "
+              "pekerja) serta mengatur ulang waktu kerja (penjadwalan ulang, lembur atau shift).")
     return s
 
 
@@ -573,9 +577,10 @@ def slide_kegiatan(deck, nama, d, p, kendala):
     isi2 = []
     if p["catatan"]:
         isi2.append("• " + p["catatan"])
-    if p["deviasi"] < -5 and not p["selesai"]:
-        isi2.append("• Keterlambatan melebihi 5%: penyedia jasa diminta menambah tenaga kerja / jam kerja "
-                    "dan menyusun rencana percepatan.")
+    if p["deviasi"] < -0.0005 and not p["selesai"]:
+        isi2.append(f"• Deviasi {tanda(p['deviasi'])}%: penyedia jasa diinstruksikan menambah tenaga kerja (tukang "
+                    "& pekerja) dan mengatur ulang waktu kerja (lembur / shift)"
+                    + (" serta menyusun rencana percepatan." if p["deviasi"] < -5 else "."))
     for k in kendala or []:
         isi2.append("• Kendala: " + k)
     teks(s, x2 + Inches(0.2), Inches(1.95), kol - Inches(0.4), Inches(4.7), isi2 or ["• -"], 14)
@@ -614,9 +619,11 @@ def slide_penutup(deck, data, kendala, narasi, sumber):
         if p["selesai"]:
             tindak.append(f"{nama}: pekerjaan selesai 100% — lanjutkan pemeriksaan hasil pekerjaan / serah terima.")
         elif p["deviasi"] < -5:
-            tindak.append(f"{nama}: terlambat {angka(-p['deviasi'])}% — minta rencana percepatan dari penyedia jasa.")
+            tindak.append(f"{nama}: terlambat {angka(-p['deviasi'])}% — instruksikan penambahan tenaga kerja, "
+                          "lembur / shift, dan rencana percepatan dari penyedia jasa.")
         elif p["deviasi"] < -0.0005:
-            tindak.append(f"{nama}: sedikit di bawah rencana — pantau ketersediaan tenaga dan material.")
+            tindak.append(f"{nama}: di bawah rencana {angka(-p['deviasi'])}% — tambah tenaga kerja & atur waktu kerja "
+                          "(lembur / shift), pantau material.")
         else:
             tindak.append(f"{nama}: progres sesuai/lebih cepat dari rencana — pertahankan, jaga mutu dan K3.")
     for k in kendala or []:
@@ -645,10 +652,7 @@ def muat_proyek(folder, template=None, data_app=None, files=None):
     if fpath:
         cfg = bl.terapkan_form(cfg, bl.baca_form_kontrak(fpath))
     for pk in paket:
-        dd = bl.baca_laporan_fisik(pk["data"])
-        if len(paket) == 1:
-            bl.terapkan_fisik(dd, cfg)
-        pk["d"] = bl.hitung(dd, cfg)
+        pk["d"] = bl.hitung(bl.baca_laporan_fisik(pk["data"]), cfg)
         if not pk["label"]:
             pk["label"] = ""
     return proyek, tpl_dir, src_root, paket, cfg
@@ -756,7 +760,9 @@ def buat_satu(a, no, mingguan, paket, cfg, tpl_dir, src_root, ai, out_dir):
         narasi, sumber = ai.narasi(
             fakta, baku, angka_boleh,
             f"Tulis paragraf uraian progres {p['jenis'].lower()} ke-{p['rom']} untuk slide presentasi kepada "
-            f"Pemberi Tugas.")
+            f"Pemberi Tugas." + (" Deviasi negatif: tutup dengan arahan pengawas agar penyedia jasa menambah tenaga "
+                                 "kerja dan mengatur ulang waktu kerja (manajemen waktu & pekerja)."
+                                 if p["deviasi"] < -0.0005 and not p["selesai"] else ""))
         slide_info(deck, nama, d, cfg, pk["src"])
         slide_progres(deck, nama, d, p, narasi, sumber)
         slide_kurva(deck, nama, d, p)
@@ -776,7 +782,10 @@ def buat_satu(a, no, mingguan, paket, cfg, tpl_dir, src_root, ai, out_dir):
     for _, pk, p in data:
         angka_boleh += [angka(p["rencana"]), angka(p["realisasi"]), tanda(p["deviasi"]), angka(abs(p["deviasi"]))]
     kes, sumber = ai.narasi(fakta_all, baku, angka_boleh + ["100", str(no)],
-                            f"Tulis kesimpulan laporan pengawasan {jenis.lower()} ke-{ROMAWI[no]} untuk semua paket.",
+                            f"Tulis kesimpulan laporan pengawasan {jenis.lower()} ke-{ROMAWI[no]} untuk semua paket."
+                            + (" Untuk paket berdeviasi negatif, sertakan arahan menambah tenaga kerja dan mengatur "
+                               "waktu kerja." if any(p["deviasi"] < -0.0005 and not p["selesai"]
+                                                     for _, _, p in data) else ""),
                             maks_kalimat=5)
     slide_penutup(deck, data, kendala, kes, sumber)
 

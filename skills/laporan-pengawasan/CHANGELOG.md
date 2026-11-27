@@ -28,14 +28,17 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
-### Laporan Pengawasan: data kontrak lengkap + impor dari Word / Excel
-- Form *Data kontrak* mengikuti dokumen kontrak pengawasan: Pemberi Tugas, Pekerjaan, Lokasi, Tahun Anggaran,
-  Konsultan Pengawas, No. / Tanggal SPK, Nilai Kontrak (konsultan) **+ Kontraktor Penyedia, No. / Tanggal SPK
-  kontraktor, Nilai Kontrak kontraktor, Waktu Pelaksanaan** (kosong = dari laporan fisik; terisi = menimpa data
-  laporan fisik pada laporan & PPT, dengan peringatan bila tanggal / waktu berbeda). No. SPMK dari laporan fisik.
-- Tombol **Impor data kontrak (Word / Excel / txt)**: membaca 'Label : isi' dari paragraf / tabel Word, sel Excel
-  atau teks; No. / Tanggal SPK / Nilai yang muncul sesudah 'Kontraktor Penyedia' = data kontraktor; isian yang
-  berlanjut ke baris berikutnya ikut digabung.
+### Laporan Pengawasan: data pengawasan vs kontraktor, mode banyak lokasi, arahan deviasi minus
+- File laporan fisik dikenali cukup dari adanya sheet **Laporan Mingguan** (tanpa pilihan sheet).
+- Tab *Data kontrak*: form hanya **data pengawasan** (Pemberi Tugas, Pekerjaan, Lokasi, Tahun, Konsultan, No. /
+  Tanggal SPK, Nilai Kontrak). **Data kontraktor** (penyedia, No. / Tanggal SPK, nilai, waktu) tampil otomatis dari
+  laporan fisik terpilih (tidak diketik → tidak tumpang tindih). **Impor data kontrak (Word / Excel / txt)** hanya
+  mengisi data pengawasan (No. / Tanggal / Nilai sesudah 'Kontraktor Penyedia' diabaikan).
+- Tab *Sumber*: mode **Satu paket (1 lokasi / 1 kontraktor)** atau **Banyak lokasi / kontraktor** (laporan
+  gabungan, pembatas per lokasi); mode satu hanya boleh 1 file tercentang.
+- PPT: bila deviasi minggu / bulan itu negatif, narasi (AI maupun kalimat baku), catatan pengawas & tindak lanjut
+  menginstruksikan **penambahan tenaga kerja (tukang & pekerja) dan pengaturan waktu kerja (penjadwalan ulang,
+  lembur / shift)**.
 
 ### Laporan Pengawasan: desain ulang, sumber = file laporan fisik
 - Perbaikan: paket memakai file .xlsx pertama di folder (mis. DATA KONTRAK.xlsx) → galat 'Sheet jadwal (TS / SC /

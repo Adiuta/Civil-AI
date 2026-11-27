@@ -136,54 +136,14 @@ FORM_LABEL = {
     "NILAI SPK": ("spk_konsultan", "nilai"),
     "NILAI KONTRAK": ("spk_konsultan", "nilai"),
     "NO. SPMK": (None, "no_spmk"),
-    # data kontraktor fisik (kosong = dari laporan fisik)
-    "KONTRAKTOR PENYEDIA": ("fisik", "kontraktor"),
-    "NO. SPK KONTRAKTOR": ("fisik", "nospk"),
-    "TANGGAL SPK KONTRAKTOR": ("fisik", "tglspk"),
-    "NILAI KONTRAK KONTRAKTOR": ("fisik", "nilai"),
-    "WAKTU PELAKSANAAN": ("fisik", "waktu"),
 }
-
-
-def _angka_teks(v):
-    """'Rp. 371.211.000,00' / '45 Hari Kalender' -> angka, atau None."""
-    t = re.sub(r"[^0-9,.]", "", str(v or ""))
-    if not t:
-        return None
-    if "," in t and t.rfind(",") > t.rfind("."):
-        t = t.replace(".", "").replace(",", ".")
-    elif t.count(".") > 1 or (t.count(".") == 1 and len(t.split(".")[1]) == 3):
-        t = t.replace(".", "")
-    try:
-        return float(t)
-    except ValueError:
-        return None
-
-
-def terapkan_fisik(d, cfg, log=print):
-    """Data kontraktor fisik dari form (bila diisi) menimpa data dari laporan fisik."""
-    f = cfg.get("fisik") or {}
-    if f.get("kontraktor"):
-        d["kontraktor"] = f["kontraktor"]
-    if f.get("nospk"):
-        d["nospk"] = f["nospk"]
-    if _angka_teks(f.get("nilai")):
-        d["nilai"] = _angka_teks(f["nilai"])
-    t = parse_tgl(f.get("tglspk")) if f.get("tglspk") else None
-    if t and t != d.get("tglspk"):
-        log(f"  * Tanggal SPK kontraktor dari form ({f['tglspk']}) beda dengan laporan fisik — dipakai dari form.")
-        d["tglspk"] = t
-    w = _angka_teks(f.get("waktu"))
-    if w and int(w) != d.get("waktu"):
-        log(f"  * Waktu pelaksanaan dari form ({int(w)} hari) beda dengan laporan fisik — dipakai dari form.")
-        d["waktu"] = int(w)
-    return d
 
 
 def baca_kontrak_dokumen(path):
     """Data kontrak dari dokumen pengguna: Word (.docx: paragraf / tabel 'Label : isi'), Excel (.xlsx: sel
     'Label' | ':' | 'isi' atau 'Label : isi'), atau teks .txt. Label No. / Tanggal SPK / Nilai yang muncul SESUDAH
-    'Kontraktor Penyedia' = data kontraktor fisik. -> {LABEL FORM: isi}"""
+    'Kontraktor Penyedia' = data kontraktor fisik (dikembalikan dengan akhiran ' KONTRAKTOR'; data kontraktor di
+    laporan diambil dari laporan fisik, jadi yang dipakai app hanya data pengawasan). -> {LABEL: isi}"""
     pasang = []
     ext = os.path.splitext(path)[1].lower()
     if ext == ".docx":
@@ -1926,16 +1886,14 @@ def cari_file_data(nama, proyek, data_app=None):
 
 
 def adalah_laporan_fisik(path):
-    """True bila workbook berisi sheet Database + jadwal (TS / SC) + Mingguan (laporan fisik), bukan mis.
-    DATA KONTRAK.xlsx / RAB."""
+    """True bila workbook berisi sheet Laporan Mingguan (laporan fisik) — mis. DATA KONTRAK.xlsx / RAB bukan."""
     try:
         wb = openpyxl.load_workbook(path, read_only=True)
         nama = {n.strip().upper() for n in wb.sheetnames}
         wb.close()
     except Exception:  # noqa: BLE001
         return False
-    return "DATABASE" in nama and bool(nama & {"TS", "SC", "TS ADD", "SC ADD"}) and \
-        any(n.startswith("MINGGUAN") for n in nama)
+    return any(n.startswith("MINGGUAN") for n in nama)
 
 
 def _label_file(path):
@@ -2119,10 +2077,7 @@ def main():
 
     log(f"1/4 Membaca LAPORAN FISIK ({len(paket)} paket) ...")
     for pk in paket:
-        dd = baca_laporan_fisik(pk["data"])
-        if len(paket) == 1:  # data kontraktor fisik dari form (bila diisi) menimpa laporan fisik
-            terapkan_fisik(dd, cfg, log)
-        pk["d"] = hitung(dd, cfg)
+        pk["d"] = hitung(baca_laporan_fisik(pk["data"]), cfg)
         d = pk["d"]
         log(f"    {pk['label'] or 'paket'}: {len(d['ts'])} kelompok, {len(d['real'])} minggu realisasi, "
             f"progres {d['progres_akhir']:.3f}% di Minggu {d['minggu_selesai']}")
