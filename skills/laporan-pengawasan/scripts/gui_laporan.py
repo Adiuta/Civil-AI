@@ -2111,6 +2111,127 @@ class JendelaMasukan(ui.Jendela):
             JendelaGenerate(self.app, a)
 
 
+class JendelaFoto(ui.Jendela):
+    """Foto dokumentasi per minggu untuk satu file laporan fisik: pilih minggu -> pilih foto (maks. 4). Foto disalin ke
+    '<folder file>/FOTO - <nama file>/dokumentasi/minggu_N/' (dibaca laporan mingguan, bulanan & PPT)."""
+    MAKS = 4
+
+    def __init__(self, app, path, label):
+        super().__init__(app)
+        import jadwal as jd
+        self.app, self.path = app, path
+        self.base = bl.folder_foto_file(path)
+        self.title(f"Foto dokumentasi per minggu — {label}")
+        self.transient(app)
+        self.geometry("980x560")
+        try:
+            self.minggu = jd.baca_mingguan(path)["minggu"]  # [(no, mulai, akhir, kolom)]
+        except BaseException:  # noqa: BLE001
+            self.minggu = []
+        f = ttk.Frame(self, padding=10)
+        f.pack(fill="both", expand=True)
+        kiri = ttk.Frame(f)
+        kiri.pack(side="left", fill="y")
+        self.tv = ttk.Treeview(kiri, columns=("mg", "periode", "foto"), show="headings", height=16,
+                               selectmode="browse")
+        for c, judul, w in (("mg", "Minggu", 70), ("periode", "Periode", 170), ("foto", "Foto", 60)):
+            self.tv.heading(c, text=judul)
+            self.tv.column(c, width=w, anchor="center" if c != "periode" else "w")
+        self.tv.pack(fill="y", expand=True)
+        self.tv.bind("<<TreeviewSelect>>", lambda e: self._tampil())
+        kanan = ttk.Frame(f)
+        kanan.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        bb = ttk.Frame(kanan)
+        bb.pack(fill="x")
+        ttk.Button(bb, text="Pilih foto… (maks. 4)", style="Aksi.TButton", command=self._pilih).pack(side="left")
+        ttk.Button(bb, text="Hapus foto minggu ini", command=self._hapus).pack(side="left", padx=6)
+        ttk.Button(bb, text="Buka folder", command=lambda: buka(self._folder() if self._k() else self.base)).pack(
+            side="left")
+        self.lbl = ttk.Label(kanan, text="Pilih minggu di kiri.", style="Kecil.TLabel")
+        self.lbl.pack(anchor="w", pady=(6, 4))
+        self.grid_foto = ttk.Frame(kanan)
+        self.grid_foto.pack(fill="both", expand=True)
+        self._gambar = []
+        self._isi()
+
+    def _folder(self, k=None):
+        return os.path.join(self.base, "dokumentasi", f"minggu_{k or self._k()}")
+
+    def _k(self):
+        sel = self.tv.selection()
+        return int(sel[0]) if sel else None
+
+    def _foto(self, k):
+        return bl.foto_minggu([self.base], k)
+
+    def _isi(self):
+        pilih = self._k()
+        self.tv.delete(*self.tv.get_children())
+        for no, a, b, _ in self.minggu:
+            per = (f"{a:%d/%m} – {b:%d/%m/%Y}" if a and b else "")
+            self.tv.insert("", "end", iid=str(no), values=(bl.ROMAWI[no] if no < len(bl.ROMAWI) else no, per,
+                                                            len(self._foto(no)) or "—"))
+        if pilih and self.tv.exists(str(pilih)):
+            self.tv.selection_set(str(pilih))
+        elif self.minggu:
+            self.tv.selection_set(str(self.minggu[0][0]))
+
+    def _tampil(self):
+        for w in self.grid_foto.winfo_children():
+            w.destroy()
+        self._gambar = []
+        k = self._k()
+        if not k:
+            return
+        foto = self._foto(k)
+        self.lbl.configure(text=f"Minggu ke-{bl.ROMAWI[k]}: {len(foto)} foto" + (" (belum ada)" if not foto else "")
+                           + f" — {self._folder(k)}")
+        for i, p in enumerate(foto[:self.MAKS]):
+            sel = ttk.Frame(self.grid_foto)
+            sel.grid(row=i // 2, column=i % 2, padx=6, pady=6, sticky="nw")
+            try:
+                im = Image.open(p)
+                im.thumbnail((300, 190))
+                ph = ImageTk.PhotoImage(im)
+                self._gambar.append(ph)
+                tk.Label(sel, image=ph, bd=1, relief="solid").pack()
+            except Exception:  # noqa: BLE001
+                tk.Label(sel, text="(tidak bisa ditampilkan)", width=36, height=10, bd=1, relief="solid").pack()
+            ttk.Label(sel, text=os.path.basename(p), style="Kecil.TLabel").pack(anchor="w")
+
+    def _pilih(self):
+        k = self._k()
+        if not k:
+            messagebox.showinfo(self.title(), "Pilih minggu dulu.", parent=self)
+            return
+        pilih = filedialog.askopenfilenames(parent=self, title=f"Foto minggu ke-{bl.ROMAWI[k]} (maks. {self.MAKS})",
+                                            filetypes=[("Gambar", "*.jpg *.jpeg *.png *.bmp")])
+        if not pilih:
+            return
+        if len(pilih) > self.MAKS:
+            messagebox.showwarning(self.title(), f"Dipilih {len(pilih)} foto; hanya {self.MAKS} pertama yang "
+                                   "dipakai.", parent=self)
+            pilih = pilih[:self.MAKS]
+        folder = self._folder(k)
+        if os.path.isdir(folder):
+            shutil.rmtree(folder)
+        os.makedirs(folder, exist_ok=True)
+        for i, p in enumerate(pilih, 1):  # diganti seluruhnya: foto minggu ini = pilihan terakhir
+            shutil.copyfile(p, os.path.join(folder, f"foto_{i}{os.path.splitext(p)[1].lower()}"))
+        self._isi()
+        self._tampil()
+        self.app._muat_paket()
+
+    def _hapus(self):
+        k = self._k()
+        if k and os.path.isdir(self._folder(k)) and messagebox.askyesno(
+                self.title(), f"Hapus semua foto minggu ke-{bl.ROMAWI[k]}?", parent=self):
+            shutil.rmtree(self._folder(k))
+            self._isi()
+            self._tampil()
+            self.app._muat_paket()
+
+
 class JendelaCetak(ui.Jendela):
     def __init__(self, app, arg):
         import laporan_fisik as lf
@@ -2753,8 +2874,8 @@ class App(ctk.CTk):
         atas.pack(fill="x", padx=20, pady=(16, 4))
         ctk.CTkLabel(atas, text="File laporan fisik", font=ui.huruf(16, True), text_color=ui.TEKS,
                      anchor="w").pack(side="left")
-        for teks, cmd in (("Periksa ulang", self._muat_paket), ("Hapus dari daftar", self._hapus_file),
-                          ("+ Tambah file…", self._tambah_file)):
+        for teks, cmd in (("Periksa ulang", self._muat_paket), ("Foto per minggu…", self._foto_minggu),
+                          ("Hapus dari daftar", self._hapus_file), ("+ Tambah file…", self._tambah_file)):
             ttk.Button(atas, text=teks, command=cmd,
                        style="Aksi.TButton" if teks.startswith("+") else "TButton").pack(side="right", padx=(6, 0))
         fm = ttk.Frame(k)
@@ -2766,9 +2887,9 @@ class App(ctk.CTk):
                         value="banyak", variable=self.v_mode, command=self._ganti_mode).pack(side="left", padx=16)
         ctk.CTkLabel(k, text="Sumber laporan = file Excel laporan fisik hasil menu Laporan Fisik (dikenali dari "
                              "sheet Laporan Mingguan). Tiap file = 1 paket / lokasi; centang di kolom Pilih. "
-                             "Gambar & foto (opsional) diletakkan di folder yang sama dengan file: "
-                             "1_denah / 2_tampak / 3_potongan / peta_lokasi (.png/.jpg) dan dokumentasi\\minggu_1 … "
-                             "minggu_N (maks. 4 foto).", font=ui.huruf(12), text_color=ui.REDUP, anchor="w",
+                             "Foto dokumentasi: pilih baris lalu 'Foto per minggu…'. Gambar 1_denah / 2_tampak / "
+                             "3_potongan / peta_lokasi (.png/.jpg, opsional) di folder file atau folder "
+                             "'FOTO - <nama file>'.", font=ui.huruf(12), text_color=ui.REDUP, anchor="w",
                      justify="left", wraplength=1000).pack(fill="x", padx=20)
         kol = ("pilih", "paket", "file", "minggu", "denah", "tampak", "potongan", "peta", "foto")
         self.tv = ttk.Treeview(k, columns=kol, show="headings", height=5, selectmode="browse")
@@ -3070,6 +3191,19 @@ class App(ctk.CTk):
             messagebox.showwarning("Laporan fisik", "Bukan laporan fisik (tidak ada sheet Laporan Mingguan), "
                                    "tidak ditambahkan:\n\n" + "\n".join(salah))
         self._muat_paket()
+
+    def _foto_minggu(self):
+        sel = self.tv.selection()
+        if not sel and len(self.paket) == 1:
+            sel = ("0",)
+        if not sel:
+            messagebox.showinfo("Foto per minggu", "Klik dulu baris file laporan fisik yang fotonya mau diatur.")
+            return
+        p = self.paket[int(sel[0])]
+        if not p["ada"]:
+            messagebox.showerror("Foto per minggu", "File laporan fisik tidak ditemukan.")
+            return
+        JendelaFoto(self, p["path"], p["label"])
 
     def _hapus_file(self):
         sel = self.tv.selection()

@@ -642,6 +642,25 @@ def foto_minggu(folders, k):
     return []
 
 
+ARAHAN_DEVIASI = ("Deviasi {dev}% (terlambat dari jadwal): penyedia jasa diinstruksikan menambah tenaga kerja "
+                  "(tukang & pekerja) dan mengatur ulang waktu kerja (penjadwalan ulang, lembur / shift){lagi}.")
+
+
+def catatan_minggu(d, cfg, k):
+    """Catatan pengawas minggu ke-k: catatan isian (per minggu / default) + arahan bila deviasi negatif."""
+    catatan = cfg.get("catatan_mingguan", {})
+    teks = catatan.get(str(k)) or catatan.get("default") or ""
+    if k - 1 < len(d["real"]):
+        _, renc = jadwal_untuk(d, k)
+        rencana = renc[k - 1] if k - 1 < len(renc) else 100.0
+        dev = d["real"][k - 1]["total"] - rencana
+        if dev < -0.0005 and d["real"][k - 1]["total"] < 99.9995:
+            arahan = ARAHAN_DEVIASI.format(dev=f"{dev:.3f}".replace(".", ","),
+                                           lagi=" serta menyusun rencana percepatan" if dev < -5 else "")
+            teks = (teks + "\n" + arahan).strip()
+    return teks
+
+
 def folder_dokumentasi(src, k):
     base = os.path.join(src, "dokumentasi")
     for nm in (f"minggu_{k}", f"minggu {k}", f"Minggu {k}", f"M{k}", f"M ({k})", str(k), f"minggu_{ROMAWI[k]}"):
@@ -842,7 +861,15 @@ def buat_bulanan(wb, d, cfg, n, catatan, src):
             item += d["real"][i]["dikerjakan"]
         uniq = list(dict.fromkeys(item))
         ws.Range("L39").Value = "\n".join("- " + x for x in uniq[:12]) if uniq else "-"
-        ws.Range("R41").Value = (cfg.get("catatan_bulanan", {}) or {}).get(str(b)) or catatan.get("default") or ""
+        teks_c = (cfg.get("catatan_bulanan", {}) or {}).get(str(b)) or catatan.get("default") or ""
+        renc_b = renc_bulan[i_renc] if i_renc < len(renc_bulan) else 100.0
+        dev_b = akhir_real["total"] - renc_b
+        if dev_b < -0.0005 and akhir_real["total"] < 99.9995:  # arahan bila deviasi bulan ini negatif
+            teks_c = (teks_c + "\n" + ARAHAN_DEVIASI.format(
+                dev=f"{dev_b:.3f}".replace(".", ","),
+                lagi=" serta menyusun rencana percepatan" if dev_b < -5 else "")).strip()
+        ws.Range("R41").Value = teks_c
+        ws.Range("R41").WrapText = True
         # foto: ambil bergiliran dari tiap minggu di bulan itu, maks. 4
         per_minggu = [foto_minggu(src, i + 1) for i in real]
         foto = []
@@ -1053,7 +1080,7 @@ def buat_excel(d, cfg, tpl_xlsm, out_xlsm, src, peringatan, label_paket=""):
             ws = wb.Worksheets(jml + 1)
             if ws.Name != f"M ({k})":
                 ws.Name = f"M ({k})"
-        catatan = cfg.get("catatan_mingguan", {})
+        catatan = cfg.get("catatan_mingguan", {})  # dipakai juga laporan bulanan
         diawasi = cfg.get("pekerjaan_diawasi", {})
         tanpa_foto = []
         for k in range(1, n + 1):
@@ -1074,7 +1101,8 @@ def buat_excel(d, cfg, tpl_xlsm, out_xlsm, src, peringatan, label_paket=""):
                 teks = "\n".join("- " + x for x in uniq[:12]) if uniq else "-"
             ws.Range("L39").Value = teks
             ws.Range("L39").WrapText = True
-            ws.Range("R41").Value = catatan.get(str(k)) or catatan.get("default") or ""
+            ws.Range("R41").Value = catatan_minggu(d, cfg, k)  # + arahan bila deviasi negatif
+            ws.Range("R41").WrapText = True
             if d.get("ts_kontrak"):
                 # paket ber-addendum: bobot & rencana sesuai jadwal yang berlaku pada minggu ini
                 kel, renc = jadwal_untuk(d, k)
@@ -1914,14 +1942,22 @@ def _label_file(path):
     return nm[:60] or "Paket"
 
 
+def folder_foto_file(path):
+    """Folder gambar & foto milik SATU file laporan fisik: '<folder file>/FOTO - <nama file>' (dokumentasi\\minggu_N,
+    1_denah, peta_lokasi, ...) — tidak tercampur bila beberapa laporan fisik ada di folder yang sama."""
+    return os.path.join(os.path.dirname(os.path.abspath(path)),
+                        "FOTO - " + os.path.splitext(os.path.basename(path))[0])
+
+
 def paket_dari_file(files, src_root=None):
-    """Sumber = file laporan fisik yang dipilih langsung (tiap file = 1 paket). Gambar / foto paket dicari di folder
-    file itu (src / FOTO / dokumentasi di sebelahnya), lalu di src bersama."""
+    """Sumber = file laporan fisik yang dipilih langsung (tiap file = 1 paket). Gambar / foto paket dicari di
+    folder foto milik file itu (folder_foto_file), folder src / FOTO di sebelahnya, lalu src bersama."""
     paket = []
     for f in files:
         f = os.path.abspath(f)
         d = os.path.dirname(f)
-        src = [os.path.join(d, x) for x in ("src", "scr", "FOTO") if os.path.isdir(os.path.join(d, x))]
+        src = [x for x in [folder_foto_file(f)] + [os.path.join(d, y) for y in ("src", "scr", "FOTO")]
+               if os.path.isdir(x)]
         label = _label_file(f) if len(files) > 1 else ""
         paket.append({"nama": label, "label": label, "data": f, "src": src + [d, src_root]})
     return paket
