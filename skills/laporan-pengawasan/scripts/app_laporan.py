@@ -55,7 +55,7 @@ def cek():
             hasil.append(f"GAGAL {m}: {e}")
             gagal = True
     for f in ("template/TEMPLATE COVER.docx", "template/TEMPLATE LAPORAN AKHIR.docx", "template/Laporan Pengawasan.xlsm",
-              "template/TEMPLATE HARIAN.xlsx", "template/ahsp_ck_2025.json",
+              "template/TEMPLATE HARIAN.xlsx", "template/ahsp_ck_2025.json", "template/bank_pola_jadwal.json",
               "template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx", "template/TEMPLATE COVER.xlsx",
               "src/logo_perusahaan.png", "src/ikon.ico", "src/ikon.png", "konfigurasi_laporan.json"):
         ada = os.path.exists(os.path.join(buat_laporan.SKILL_DIR, f))
@@ -116,6 +116,7 @@ def uji_mandiri():
     for f in ("TEMPLATE HARIAN.xlsx", "Laporan Pengawasan.xlsm", "TEMPLATE COVER.docx", "TEMPLATE LAPORAN AKHIR.docx"):
         langkah(f"template {f}", lambda f=f: os.path.getsize(os.path.join(ll.SKILL_DIR, "template", f)))
     langkah("AHSP bawaan", lambda: len(ahsp_ck.muat(os.path.join(ll.SKILL_DIR, "template", "ahsp_ck_2025.json"))))
+    langkah("bank pola jadwal", lambda: f"{(__import__('pola_jadwal').muat_bank() or {}).get('n_proyek', 0)} proyek")
     import baca_rab as br
     hasil = {}
     langkah("scan sheet RAB", lambda: [x["nama"] for x in br.daftar_sheet(rab)[1] if x["tabel"]])

@@ -956,6 +956,14 @@ class JendelaKurvaS(ui.Jendela):
             b.pop("mulai", None)
             b.pop("durasi", None)
         self.jd.susun(self.baris, len(self.minggu))
+        try:
+            import pola_jadwal as pj
+            b = pj.muat_bank()
+            if b:
+                self.l_minggu.configure(text=self.l_minggu.cget("text") + f"  •  kurva S dari pengalaman "
+                                                                          f"{b.get('n_proyek', '?')} proyek")
+        except Exception:  # noqa: BLE001
+            pass
         self._isi_tabel()
 
     def _isi_tabel(self):
@@ -993,6 +1001,7 @@ class JendelaKurvaS(ui.Jendela):
             b = self.baris[int(i)]
             if b["jenis"] in ("item", "subitem"):
                 b["mulai"], b["durasi"] = m, d
+                b.pop("porsi", None)  # diubah manual: dibagi rata di minggu-minggunya
         self._isi_tabel()
 
     def _gambar(self):

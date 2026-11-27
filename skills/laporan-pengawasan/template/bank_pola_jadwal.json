@@ -1,0 +1,1412 @@
+{
+ "versi": 1,
+ "keterangan": "Pola jadwal hasil belajar dari laporan fisik yang sudah selesai (anonim, statistik gabungan). mulai/selesai/durasi relatif terhadap durasi proyek (0 = awal, 1 = akhir); bobot dalam %.",
+ "sumber": "laporan fisik pengawasan 2021-2025",
+ "n_proyek": 42,
+ "per_jenis": {
+  "Gedung kantor / umum": 5,
+  "Sekolah": 21,
+  "Pasar / ekonomi": 8
+ },
+ "kategori": {
+  "Bangunan & ornamen tradisional Bali": {
+   "mulai": {
+    "n": 29,
+    "median": 0.464,
+    "rata": 0.487
+   },
+   "selesai": {
+    "n": 29,
+    "median": 0.857,
+    "rata": 0.801
+   },
+   "durasi": {
+    "n": 29,
+    "median": 0.25,
+    "rata": 0.314
+   },
+   "bobot": {
+    "n": 30,
+    "median": 2.769,
+    "rata": 12.645
+   }
+  },
+  "Beton bertulang": {
+   "mulai": {
+    "n": 36,
+    "median": 0.125,
+    "rata": 0.127
+   },
+   "selesai": {
+    "n": 36,
+    "median": 0.846,
+    "rata": 0.723
+   },
+   "durasi": {
+    "n": 36,
+    "median": 0.692,
+    "rata": 0.595
+   },
+   "bobot": {
+    "n": 36,
+    "median": 14.672,
+    "rata": 17.526
+   }
+  },
+  "Galian / urugan tanah": {
+   "mulai": {
+    "n": 20,
+    "median": 0.036,
+    "rata": 0.053
+   },
+   "selesai": {
+    "n": 20,
+    "median": 0.5,
+    "rata": 0.601
+   },
+   "durasi": {
+    "n": 20,
+    "median": 0.5,
+    "rata": 0.548
+   },
+   "bobot": {
+    "n": 20,
+    "median": 2.351,
+    "rata": 6.983
+   }
+  },
+  "Kusen / pintu / jendela": {
+   "mulai": {
+    "n": 29,
+    "median": 0.692,
+    "rata": 0.603
+   },
+   "selesai": {
+    "n": 29,
+    "median": 1.0,
+    "rata": 0.924
+   },
+   "durasi": {
+    "n": 29,
+    "median": 0.286,
+    "rata": 0.322
+   },
+   "bobot": {
+    "n": 30,
+    "median": 8.157,
+    "rata": 9.756
+   }
+  },
+  "Lantai / keramik": {
+   "mulai": {
+    "n": 26,
+    "median": 0.538,
+    "rata": 0.516
+   },
+   "selesai": {
+    "n": 26,
+    "median": 0.923,
+    "rata": 0.827
+   },
+   "durasi": {
+    "n": 26,
+    "median": 0.25,
+    "rata": 0.311
+   },
+   "bobot": {
+    "n": 27,
+    "median": 5.632,
+    "rata": 9.903
+   }
+  },
+  "Listrik / elektrikal": {
+   "mulai": {
+    "n": 28,
+    "median": 0.667,
+    "rata": 0.556
+   },
+   "selesai": {
+    "n": 28,
+    "median": 1.0,
+    "rata": 0.896
+   },
+   "durasi": {
+    "n": 28,
+    "median": 0.273,
+    "rata": 0.34
+   },
+   "bobot": {
+    "n": 29,
+    "median": 2.582,
+    "rata": 6.112
+   }
+  },
+  "Pasangan dinding": {
+   "mulai": {
+    "n": 36,
+    "median": 0.308,
+    "rata": 0.329
+   },
+   "selesai": {
+    "n": 36,
+    "median": 0.923,
+    "rata": 0.885
+   },
+   "durasi": {
+    "n": 36,
+    "median": 0.6,
+    "rata": 0.555
+   },
+   "bobot": {
+    "n": 36,
+    "median": 7.289,
+    "rata": 11.29
+   }
+  },
+  "Pengecatan": {
+   "mulai": {
+    "n": 13,
+    "median": 0.778,
+    "rata": 0.691
+   },
+   "selesai": {
+    "n": 13,
+    "median": 0.893,
+    "rata": 0.866
+   },
+   "durasi": {
+    "n": 13,
+    "median": 0.143,
+    "rata": 0.175
+   },
+   "bobot": {
+    "n": 14,
+    "median": 1.612,
+    "rata": 1.677
+   }
+  },
+  "Penutup atap": {
+   "mulai": {
+    "n": 30,
+    "median": 0.5,
+    "rata": 0.507
+   },
+   "selesai": {
+    "n": 30,
+    "median": 0.778,
+    "rata": 0.797
+   },
+   "durasi": {
+    "n": 30,
+    "median": 0.231,
+    "rata": 0.291
+   },
+   "bobot": {
+    "n": 30,
+    "median": 15.742,
+    "rata": 19.568
+   }
+  },
+  "Persiapan / K3": {
+   "mulai": {
+    "n": 42,
+    "median": 0.0,
+    "rata": 0.0
+   },
+   "selesai": {
+    "n": 42,
+    "median": 1.0,
+    "rata": 0.682
+   },
+   "durasi": {
+    "n": 42,
+    "median": 1.0,
+    "rata": 0.682
+   },
+   "bobot": {
+    "n": 42,
+    "median": 1.795,
+    "rata": 2.51
+   }
+  },
+  "Plafon": {
+   "mulai": {
+    "n": 27,
+    "median": 0.615,
+    "rata": 0.548
+   },
+   "selesai": {
+    "n": 27,
+    "median": 0.889,
+    "rata": 0.866
+   },
+   "durasi": {
+    "n": 27,
+    "median": 0.25,
+    "rata": 0.318
+   },
+   "bobot": {
+    "n": 28,
+    "median": 9.857,
+    "rata": 14.953
+   }
+  },
+  "Plesteran / acian": {
+   "mulai": {
+    "n": 13,
+    "median": 0.5,
+    "rata": 0.453
+   },
+   "selesai": {
+    "n": 13,
+    "median": 0.667,
+    "rata": 0.652
+   },
+   "durasi": {
+    "n": 13,
+    "median": 0.167,
+    "rata": 0.199
+   },
+   "bobot": {
+    "n": 13,
+    "median": 1.08,
+    "rata": 2.817
+   }
+  },
+  "Pondasi": {
+   "mulai": {
+    "n": 20,
+    "median": 0.111,
+    "rata": 0.162
+   },
+   "selesai": {
+    "n": 20,
+    "median": 0.846,
+    "rata": 0.663
+   },
+   "durasi": {
+    "n": 20,
+    "median": 0.533,
+    "rata": 0.501
+   },
+   "bobot": {
+    "n": 20,
+    "median": 5.699,
+    "rata": 5.444
+   }
+  },
+  "Rangka atap / kuda-kuda": {
+   "mulai": {
+    "n": 25,
+    "median": 0.393,
+    "rata": 0.419
+   },
+   "selesai": {
+    "n": 25,
+    "median": 0.643,
+    "rata": 0.665
+   },
+   "durasi": {
+    "n": 25,
+    "median": 0.167,
+    "rata": 0.246
+   },
+   "bobot": {
+    "n": 25,
+    "median": 15.423,
+    "rata": 18.031
+   }
+  },
+  "Sanitasi / plumbing": {
+   "mulai": {
+    "n": 16,
+    "median": 0.5,
+    "rata": 0.561
+   },
+   "selesai": {
+    "n": 16,
+    "median": 1.0,
+    "rata": 0.867
+   },
+   "durasi": {
+    "n": 16,
+    "median": 0.25,
+    "rata": 0.306
+   },
+   "bobot": {
+    "n": 16,
+    "median": 1.366,
+    "rata": 3.009
+   }
+  },
+  "Bongkaran": {
+   "mulai": {
+    "n": 15,
+    "median": 0.0,
+    "rata": 0.112
+   },
+   "selesai": {
+    "n": 15,
+    "median": 0.333,
+    "rata": 0.437
+   },
+   "durasi": {
+    "n": 15,
+    "median": 0.25,
+    "rata": 0.325
+   },
+   "bobot": {
+    "n": 15,
+    "median": 1.699,
+    "rata": 1.779
+   }
+  },
+  "Kunci / penggantung": {
+   "mulai": {
+    "n": 7,
+    "median": 0.833,
+    "rata": 0.669
+   },
+   "selesai": {
+    "n": 7,
+    "median": 0.933,
+    "rata": 0.794
+   },
+   "durasi": {
+    "n": 7,
+    "median": 0.125,
+    "rata": 0.125
+   },
+   "bobot": {
+    "n": 7,
+    "median": 0.307,
+    "rata": 0.391
+   }
+  },
+  "Perlengkapan / interior / signage": {
+   "mulai": {
+    "n": 6,
+    "median": 0.923,
+    "rata": 0.815
+   },
+   "selesai": {
+    "n": 6,
+    "median": 1.0,
+    "rata": 1.0
+   },
+   "durasi": {
+    "n": 6,
+    "median": 0.077,
+    "rata": 0.185
+   },
+   "bobot": {
+    "n": 7,
+    "median": 0.505,
+    "rata": 10.024
+   }
+  },
+  "Servis / perbaikan": {
+   "mulai": {
+    "n": 4,
+    "median": 0.75,
+    "rata": 0.531
+   },
+   "selesai": {
+    "n": 4,
+    "median": 1.0,
+    "rata": 0.75
+   },
+   "durasi": {
+    "n": 4,
+    "median": 0.25,
+    "rata": 0.219
+   },
+   "bobot": {
+    "n": 4,
+    "median": 0.782,
+    "rata": 0.746
+   }
+  }
+ },
+ "jenis_kategori": {
+  "Gedung kantor / umum": {
+   "Beton bertulang": {
+    "mulai": {
+     "n": 5,
+     "median": 0.036,
+     "rata": 0.08
+    },
+    "selesai": {
+     "n": 5,
+     "median": 0.556,
+     "rata": 0.596
+    },
+    "durasi": {
+     "n": 5,
+     "median": 0.333,
+     "rata": 0.515
+    },
+    "bobot": {
+     "n": 5,
+     "median": 11.265,
+     "rata": 19.431
+    }
+   },
+   "Galian / urugan tanah": {
+    "mulai": {
+     "n": 3,
+     "median": 0.111,
+     "rata": 0.097
+    },
+    "selesai": {
+     "n": 3,
+     "median": 0.571,
+     "rata": 0.672
+    },
+    "durasi": {
+     "n": 3,
+     "median": 0.429,
+     "rata": 0.575
+    },
+    "bobot": {
+     "n": 3,
+     "median": 3.949,
+     "rata": 3.606
+    }
+   },
+   "Kusen / pintu / jendela": {
+    "mulai": {
+     "n": 4,
+     "median": 0.556,
+     "rata": 0.507
+    },
+    "selesai": {
+     "n": 4,
+     "median": 0.929,
+     "rata": 0.788
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.333,
+     "rata": 0.281
+    },
+    "bobot": {
+     "n": 4,
+     "median": 14.625,
+     "rata": 12.871
+    }
+   },
+   "Lantai / keramik": {
+    "mulai": {
+     "n": 4,
+     "median": 0.778,
+     "rata": 0.588
+    },
+    "selesai": {
+     "n": 4,
+     "median": 1.0,
+     "rata": 0.805
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.222,
+     "rata": 0.217
+    },
+    "bobot": {
+     "n": 4,
+     "median": 3.607,
+     "rata": 2.506
+    }
+   },
+   "Listrik / elektrikal": {
+    "mulai": {
+     "n": 5,
+     "median": 0.5,
+     "rata": 0.436
+    },
+    "selesai": {
+     "n": 5,
+     "median": 0.889,
+     "rata": 0.804
+    },
+    "durasi": {
+     "n": 5,
+     "median": 0.222,
+     "rata": 0.369
+    },
+    "bobot": {
+     "n": 5,
+     "median": 3.375,
+     "rata": 3.473
+    }
+   },
+   "Pasangan dinding": {
+    "mulai": {
+     "n": 4,
+     "median": 0.333,
+     "rata": 0.36
+    },
+    "selesai": {
+     "n": 4,
+     "median": 1.0,
+     "rata": 0.928
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.667,
+     "rata": 0.569
+    },
+    "bobot": {
+     "n": 4,
+     "median": 19.542,
+     "rata": 26.568
+    }
+   },
+   "Pengecatan": {
+    "mulai": {
+     "n": 4,
+     "median": 0.778,
+     "rata": 0.544
+    },
+    "selesai": {
+     "n": 4,
+     "median": 0.893,
+     "rata": 0.779
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.143,
+     "rata": 0.234
+    },
+    "bobot": {
+     "n": 4,
+     "median": 1.563,
+     "rata": 1.119
+    }
+   },
+   "Penutup atap": {
+    "mulai": {
+     "n": 3,
+     "median": 0.429,
+     "rata": 0.462
+    },
+    "selesai": {
+     "n": 3,
+     "median": 0.679,
+     "rata": 0.686
+    },
+    "durasi": {
+     "n": 3,
+     "median": 0.222,
+     "rata": 0.224
+    },
+    "bobot": {
+     "n": 3,
+     "median": 11.732,
+     "rata": 13.065
+    }
+   },
+   "Persiapan / K3": {
+    "mulai": {
+     "n": 5,
+     "median": 0.0,
+     "rata": 0.0
+    },
+    "selesai": {
+     "n": 5,
+     "median": 0.778,
+     "rata": 0.585
+    },
+    "durasi": {
+     "n": 5,
+     "median": 0.778,
+     "rata": 0.585
+    },
+    "bobot": {
+     "n": 5,
+     "median": 1.905,
+     "rata": 2.766
+    }
+   },
+   "Plafon": {
+    "mulai": {
+     "n": 5,
+     "median": 0.643,
+     "rata": 0.576
+    },
+    "selesai": {
+     "n": 5,
+     "median": 0.889,
+     "rata": 0.809
+    },
+    "durasi": {
+     "n": 5,
+     "median": 0.222,
+     "rata": 0.233
+    },
+    "bobot": {
+     "n": 5,
+     "median": 3.758,
+     "rata": 8.122
+    }
+   },
+   "Pondasi": {
+    "mulai": {
+     "n": 3,
+     "median": 0.111,
+     "rata": 0.097
+    },
+    "selesai": {
+     "n": 3,
+     "median": 1.0,
+     "rata": 0.778
+    },
+    "durasi": {
+     "n": 3,
+     "median": 0.857,
+     "rata": 0.681
+    },
+    "bobot": {
+     "n": 3,
+     "median": 6.042,
+     "rata": 7.602
+    }
+   },
+   "Rangka atap / kuda-kuda": {
+    "mulai": {
+     "n": 3,
+     "median": 0.393,
+     "rata": 0.346
+    },
+    "selesai": {
+     "n": 3,
+     "median": 0.6,
+     "rata": 0.577
+    },
+    "durasi": {
+     "n": 3,
+     "median": 0.222,
+     "rata": 0.231
+    },
+    "bobot": {
+     "n": 3,
+     "median": 8.742,
+     "rata": 18.212
+    }
+   }
+  },
+  "Pasar / ekonomi": {
+   "Beton bertulang": {
+    "mulai": {
+     "n": 6,
+     "median": 0.083,
+     "rata": 0.097
+    },
+    "selesai": {
+     "n": 6,
+     "median": 1.0,
+     "rata": 0.917
+    },
+    "durasi": {
+     "n": 6,
+     "median": 1.0,
+     "rata": 0.82
+    },
+    "bobot": {
+     "n": 6,
+     "median": 45.033,
+     "rata": 36.453
+    }
+   },
+   "Bongkaran": {
+    "mulai": {
+     "n": 5,
+     "median": 0.0,
+     "rata": 0.192
+    },
+    "selesai": {
+     "n": 5,
+     "median": 0.75,
+     "rata": 0.6
+    },
+    "durasi": {
+     "n": 5,
+     "median": 0.333,
+     "rata": 0.408
+    },
+    "bobot": {
+     "n": 5,
+     "median": 0.628,
+     "rata": 1.625
+    }
+   },
+   "Galian / urugan tanah": {
+    "mulai": {
+     "n": 4,
+     "median": 0.0,
+     "rata": 0.042
+    },
+    "selesai": {
+     "n": 4,
+     "median": 0.5,
+     "rata": 0.383
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.333,
+     "rata": 0.342
+    },
+    "bobot": {
+     "n": 4,
+     "median": 0.895,
+     "rata": 1.319
+    }
+   },
+   "Kusen / pintu / jendela": {
+    "mulai": {
+     "n": 4,
+     "median": 0.833,
+     "rata": 0.764
+    },
+    "selesai": {
+     "n": 4,
+     "median": 1.0,
+     "rata": 1.0
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.25,
+     "rata": 0.236
+    },
+    "bobot": {
+     "n": 4,
+     "median": 11.957,
+     "rata": 7.016
+    }
+   },
+   "Penutup atap": {
+    "mulai": {
+     "n": 7,
+     "median": 0.375,
+     "rata": 0.446
+    },
+    "selesai": {
+     "n": 7,
+     "median": 1.0,
+     "rata": 0.923
+    },
+    "durasi": {
+     "n": 7,
+     "median": 0.5,
+     "rata": 0.476
+    },
+    "bobot": {
+     "n": 7,
+     "median": 37.356,
+     "rata": 34.184
+    }
+   },
+   "Persiapan / K3": {
+    "mulai": {
+     "n": 8,
+     "median": 0.0,
+     "rata": 0.0
+    },
+    "selesai": {
+     "n": 8,
+     "median": 1.0,
+     "rata": 0.802
+    },
+    "durasi": {
+     "n": 8,
+     "median": 1.0,
+     "rata": 0.802
+    },
+    "bobot": {
+     "n": 8,
+     "median": 4.979,
+     "rata": 5.134
+    }
+   },
+   "Plesteran / acian": {
+    "mulai": {
+     "n": 4,
+     "median": 0.583,
+     "rata": 0.537
+    },
+    "selesai": {
+     "n": 4,
+     "median": 0.667,
+     "rata": 0.692
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.167,
+     "rata": 0.154
+    },
+    "bobot": {
+     "n": 4,
+     "median": 3.647,
+     "rata": 2.599
+    }
+   },
+   "Pondasi": {
+    "mulai": {
+     "n": 3,
+     "median": 0.083,
+     "rata": 0.25
+    },
+    "selesai": {
+     "n": 3,
+     "median": 0.5,
+     "rata": 0.511
+    },
+    "durasi": {
+     "n": 3,
+     "median": 0.2,
+     "rata": 0.261
+    },
+    "bobot": {
+     "n": 3,
+     "median": 2.321,
+     "rata": 2.454
+    }
+   },
+   "Bangunan & ornamen tradisional Bali": {
+    "mulai": {
+     "n": 4,
+     "median": 0.667,
+     "rata": 0.635
+    },
+    "selesai": {
+     "n": 4,
+     "median": 0.833,
+     "rata": 0.833
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.25,
+     "rata": 0.198
+    },
+    "bobot": {
+     "n": 4,
+     "median": 11.31,
+     "rata": 6.084
+    }
+   },
+   "Pasangan dinding": {
+    "mulai": {
+     "n": 6,
+     "median": 0.0,
+     "rata": 0.118
+    },
+    "selesai": {
+     "n": 6,
+     "median": 1.0,
+     "rata": 0.861
+    },
+    "durasi": {
+     "n": 6,
+     "median": 1.0,
+     "rata": 0.743
+    },
+    "bobot": {
+     "n": 6,
+     "median": 7.687,
+     "rata": 9.386
+    }
+   },
+   "Rangka atap / kuda-kuda": {
+    "mulai": {
+     "n": 4,
+     "median": 0.25,
+     "rata": 0.364
+    },
+    "selesai": {
+     "n": 4,
+     "median": 1.0,
+     "rata": 0.969
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.75,
+     "rata": 0.604
+    },
+    "bobot": {
+     "n": 4,
+     "median": 17.875,
+     "rata": 19.986
+    }
+   },
+   "Servis / perbaikan": {
+    "mulai": {
+     "n": 3,
+     "median": 0.75,
+     "rata": 0.542
+    },
+    "selesai": {
+     "n": 3,
+     "median": 1.0,
+     "rata": 0.792
+    },
+    "durasi": {
+     "n": 3,
+     "median": 0.25,
+     "rata": 0.25
+    },
+    "bobot": {
+     "n": 3,
+     "median": 0.466,
+     "rata": 0.571
+    }
+   },
+   "Sanitasi / plumbing": {
+    "mulai": {
+     "n": 4,
+     "median": 0.5,
+     "rata": 0.558
+    },
+    "selesai": {
+     "n": 4,
+     "median": 1.0,
+     "rata": 0.875
+    },
+    "durasi": {
+     "n": 4,
+     "median": 0.25,
+     "rata": 0.317
+    },
+    "bobot": {
+     "n": 4,
+     "median": 1.88,
+     "rata": 3.221
+    }
+   }
+  },
+  "Sekolah": {
+   "Bangunan & ornamen tradisional Bali": {
+    "mulai": {
+     "n": 18,
+     "median": 0.5,
+     "rata": 0.484
+    },
+    "selesai": {
+     "n": 18,
+     "median": 0.889,
+     "rata": 0.788
+    },
+    "durasi": {
+     "n": 18,
+     "median": 0.25,
+     "rata": 0.303
+    },
+    "bobot": {
+     "n": 19,
+     "median": 2.728,
+     "rata": 9.522
+    }
+   },
+   "Beton bertulang": {
+    "mulai": {
+     "n": 20,
+     "median": 0.143,
+     "rata": 0.147
+    },
+    "selesai": {
+     "n": 20,
+     "median": 0.846,
+     "rata": 0.712
+    },
+    "durasi": {
+     "n": 20,
+     "median": 0.692,
+     "rata": 0.565
+    },
+    "bobot": {
+     "n": 20,
+     "median": 14.672,
+     "rata": 11.697
+    }
+   },
+   "Galian / urugan tanah": {
+    "mulai": {
+     "n": 10,
+     "median": 0.0,
+     "rata": 0.028
+    },
+    "selesai": {
+     "n": 10,
+     "median": 0.5,
+     "rata": 0.568
+    },
+    "durasi": {
+     "n": 10,
+     "median": 0.5,
+     "rata": 0.54
+    },
+    "bobot": {
+     "n": 10,
+     "median": 1.605,
+     "rata": 2.436
+    }
+   },
+   "Kusen / pintu / jendela": {
+    "mulai": {
+     "n": 18,
+     "median": 0.714,
+     "rata": 0.636
+    },
+    "selesai": {
+     "n": 18,
+     "median": 1.0,
+     "rata": 0.949
+    },
+    "durasi": {
+     "n": 18,
+     "median": 0.286,
+     "rata": 0.312
+    },
+    "bobot": {
+     "n": 19,
+     "median": 7.402,
+     "rata": 7.979
+    }
+   },
+   "Lantai / keramik": {
+    "mulai": {
+     "n": 15,
+     "median": 0.625,
+     "rata": 0.564
+    },
+    "selesai": {
+     "n": 15,
+     "median": 0.909,
+     "rata": 0.87
+    },
+    "durasi": {
+     "n": 15,
+     "median": 0.25,
+     "rata": 0.307
+    },
+    "bobot": {
+     "n": 16,
+     "median": 9.772,
+     "rata": 10.601
+    }
+   },
+   "Listrik / elektrikal": {
+    "mulai": {
+     "n": 17,
+     "median": 0.692,
+     "rata": 0.616
+    },
+    "selesai": {
+     "n": 17,
+     "median": 0.929,
+     "rata": 0.886
+    },
+    "durasi": {
+     "n": 17,
+     "median": 0.231,
+     "rata": 0.27
+    },
+    "bobot": {
+     "n": 18,
+     "median": 2.234,
+     "rata": 2.549
+    }
+   },
+   "Pasangan dinding": {
+    "mulai": {
+     "n": 20,
+     "median": 0.308,
+     "rata": 0.359
+    },
+    "selesai": {
+     "n": 20,
+     "median": 0.923,
+     "rata": 0.9
+    },
+    "durasi": {
+     "n": 20,
+     "median": 0.615,
+     "rata": 0.54
+    },
+    "bobot": {
+     "n": 20,
+     "median": 5.878,
+     "rata": 9.673
+    }
+   },
+   "Penutup atap": {
+    "mulai": {
+     "n": 17,
+     "median": 0.5,
+     "rata": 0.497
+    },
+    "selesai": {
+     "n": 17,
+     "median": 0.75,
+     "rata": 0.752
+    },
+    "durasi": {
+     "n": 17,
+     "median": 0.231,
+     "rata": 0.255
+    },
+    "bobot": {
+     "n": 17,
+     "median": 15.621,
+     "rata": 17.888
+    }
+   },
+   "Persiapan / K3": {
+    "mulai": {
+     "n": 21,
+     "median": 0.0,
+     "rata": 0.0
+    },
+    "selesai": {
+     "n": 21,
+     "median": 1.0,
+     "rata": 0.75
+    },
+    "durasi": {
+     "n": 21,
+     "median": 1.0,
+     "rata": 0.75
+    },
+    "bobot": {
+     "n": 21,
+     "median": 1.453,
+     "rata": 1.507
+    }
+   },
+   "Plafon": {
+    "mulai": {
+     "n": 17,
+     "median": 0.615,
+     "rata": 0.567
+    },
+    "selesai": {
+     "n": 17,
+     "median": 0.889,
+     "rata": 0.878
+    },
+    "durasi": {
+     "n": 17,
+     "median": 0.25,
+     "rata": 0.312
+    },
+    "bobot": {
+     "n": 18,
+     "median": 22.855,
+     "rata": 18.887
+    }
+   },
+   "Plesteran / acian": {
+    "mulai": {
+     "n": 6,
+     "median": 0.667,
+     "rata": 0.475
+    },
+    "selesai": {
+     "n": 6,
+     "median": 0.778,
+     "rata": 0.652
+    },
+    "durasi": {
+     "n": 6,
+     "median": 0.143,
+     "rata": 0.177
+    },
+    "bobot": {
+     "n": 6,
+     "median": 0.819,
+     "rata": 2.453
+    }
+   },
+   "Pondasi": {
+    "mulai": {
+     "n": 11,
+     "median": 0.077,
+     "rata": 0.154
+    },
+    "selesai": {
+     "n": 11,
+     "median": 0.846,
+     "rata": 0.6
+    },
+    "durasi": {
+     "n": 11,
+     "median": 0.231,
+     "rata": 0.446
+    },
+    "bobot": {
+     "n": 11,
+     "median": 5.707,
+     "rata": 5.812
+    }
+   },
+   "Rangka atap / kuda-kuda": {
+    "mulai": {
+     "n": 17,
+     "median": 0.429,
+     "rata": 0.417
+    },
+    "selesai": {
+     "n": 17,
+     "median": 0.625,
+     "rata": 0.589
+    },
+    "durasi": {
+     "n": 17,
+     "median": 0.154,
+     "rata": 0.172
+    },
+    "bobot": {
+     "n": 17,
+     "median": 12.351,
+     "rata": 18.468
+    }
+   },
+   "Sanitasi / plumbing": {
+    "mulai": {
+     "n": 6,
+     "median": 0.923,
+     "rata": 0.757
+    },
+    "selesai": {
+     "n": 6,
+     "median": 1.0,
+     "rata": 0.991
+    },
+    "durasi": {
+     "n": 6,
+     "median": 0.167,
+     "rata": 0.234
+    },
+    "bobot": {
+     "n": 6,
+     "median": 0.279,
+     "rata": 0.652
+    }
+   },
+   "Perlengkapan / interior / signage": {
+    "mulai": {
+     "n": 3,
+     "median": 0.923,
+     "rata": 0.925
+    },
+    "selesai": {
+     "n": 3,
+     "median": 1.0,
+     "rata": 1.0
+    },
+    "durasi": {
+     "n": 3,
+     "median": 0.077,
+     "rata": 0.075
+    },
+    "bobot": {
+     "n": 4,
+     "median": 0.223,
+     "rata": 0.291
+    }
+   },
+   "Bongkaran": {
+    "mulai": {
+     "n": 5,
+     "median": 0.0,
+     "rata": 0.082
+    },
+    "selesai": {
+     "n": 5,
+     "median": 0.231,
+     "rata": 0.355
+    },
+    "durasi": {
+     "n": 5,
+     "median": 0.167,
+     "rata": 0.273
+    },
+    "bobot": {
+     "n": 5,
+     "median": 2.469,
+     "rata": 2.022
+    }
+   },
+   "Pengecatan": {
+    "mulai": {
+     "n": 6,
+     "median": 0.778,
+     "rata": 0.785
+    },
+    "selesai": {
+     "n": 6,
+     "median": 0.923,
+     "rata": 0.929
+    },
+    "durasi": {
+     "n": 6,
+     "median": 0.143,
+     "rata": 0.144
+    },
+    "bobot": {
+     "n": 6,
+     "median": 2.108,
+     "rata": 2.368
+    }
+   },
+   "Kunci / penggantung": {
+    "mulai": {
+     "n": 5,
+     "median": 0.833,
+     "rata": 0.719
+    },
+    "selesai": {
+     "n": 5,
+     "median": 1.0,
+     "rata": 0.858
+    },
+    "durasi": {
+     "n": 5,
+     "median": 0.125,
+     "rata": 0.139
+    },
+    "bobot": {
+     "n": 5,
+     "median": 0.368,
+     "rata": 0.456
+    }
+   }
+  }
+ },
+ "kurva_rencana": [
+  0.0,
+  1.41,
+  3.88,
+  8.48,
+  15.73,
+  26.15,
+  39.56,
+  53.19,
+  66.62,
+  77.66,
+  86.28
+ ],
+ "kurva_realisasi": [
+  0.0,
+  2.77,
+  8.88,
+  17.82,
+  27.31,
+  38.97,
+  52.96,
+  67.77,
+  80.12,
+  90.01,
+  99.4
+ ],
+ "deviasi_akhir_median": 4.662
+}

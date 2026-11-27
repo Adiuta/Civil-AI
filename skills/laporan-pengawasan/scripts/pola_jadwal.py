@@ -613,3 +613,132 @@ def gabung(ringkasan_list):
             "per_jenis": per_jenis, "kategori": kategori_stat, "jenis_kategori": jenis_kategori,
             "kurva_rencana": rata_kurva("rencana_kum", bersih), "kurva_realisasi": rata_kurva("realisasi_kum", bersih),
             "deviasi_akhir": stat([r.get("deviasi_akhir") for r in bersih])}
+
+
+# ----------------------------------------------------------------- bank pola bawaan aplikasi
+NAMA_BANK = "bank_pola_jadwal.json"
+MIN_N = 3  # pola dipakai/dirilis hanya bila berasal dari >= 3 proyek (tidak bisa ditelusuri ke satu proyek)
+_BANK = None
+
+
+def path_bank():
+    import os
+    import sys
+    akar = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(akar, "template", NAMA_BANK)
+
+
+def untuk_rilis(bank, sumber=""):
+    """Bank hasil gabung() -> versi yang dibundel di aplikasi: hanya statistik gabungan dari >= MIN_N proyek.
+    Daftar proyek yang dibuang (berisi penanda), jenis/kategori dengan proyek < MIN_N, dan nilai min/maks
+    (bisa berasal dari satu proyek) tidak ikut."""
+    def ringkas(kat):
+        out = {}
+        for k, v in kat.items():
+            if not v.get("mulai") or v["mulai"]["n"] < MIN_N:
+                continue
+            out[k] = {m: {"n": s["n"], "median": s["median"], "rata": s["rata"]} for m, s in v.items() if s}
+        return out
+    jk = {j: ringkas(v) for j, v in bank.get("jenis_kategori", {}).items()
+          if bank.get("per_jenis", {}).get(j, 0) >= MIN_N}
+    return {
+        "versi": VERSI,
+        "keterangan": "Pola jadwal hasil belajar dari laporan fisik yang sudah selesai (anonim, statistik gabungan). "
+                      "mulai/selesai/durasi relatif terhadap durasi proyek (0 = awal, 1 = akhir); bobot dalam %.",
+        "sumber": sumber,
+        "n_proyek": bank["n"],
+        "per_jenis": {j: n for j, n in bank.get("per_jenis", {}).items() if n >= MIN_N},
+        "kategori": ringkas(bank["kategori"]),
+        "jenis_kategori": {j: v for j, v in jk.items() if v},
+        "kurva_rencana": bank.get("kurva_rencana"),
+        "kurva_realisasi": bank.get("kurva_realisasi"),
+        "deviasi_akhir_median": (bank.get("deviasi_akhir") or {}).get("median"),
+    }
+
+
+def muat_bank(path=None):
+    """Bank pola bawaan (template/bank_pola_jadwal.json); None bila tidak ada/rusak (jadwal memakai aturan lama)."""
+    global _BANK
+    import json
+    p = path or path_bank()
+    if path is None and _BANK is not None:
+        return _BANK or None
+    try:
+        with open(p, encoding="utf-8") as f:
+            b = json.load(f)
+    except (OSError, ValueError):
+        b = {}
+    if path is None:
+        _BANK = b
+    return b or None
+
+
+def _stat_kategori(k, jenis=None, bank=None):
+    bank = bank if bank is not None else muat_bank()
+    if not bank:
+        return None
+    if jenis:
+        s = bank.get("jenis_kategori", {}).get(jenis, {}).get(k)
+        if s and s.get("mulai", {}).get("n", 0) >= MIN_N:
+            return s
+    s = bank.get("kategori", {}).get(k)
+    return s if s and s.get("mulai", {}).get("n", 0) >= MIN_N else None
+
+
+def kurva_target(n_minggu, jenis=None, bank=None):
+    """Kurva S (kumulatif %, minggu 1..n) hasil belajar: rata-rata REALISASI proyek yang sudah selesai, diskalakan
+    ke 100 % di minggu terakhir. None bila bank tidak ada. (Kurva per jenis bangunan sudah diuji: tidak lebih
+    akurat dari kurva gabungan dengan data saat ini, jadi `jenis` belum dipakai.)"""
+    bank = bank if bank is not None else muat_bank()
+    if not bank or n_minggu < 2:
+        return None
+    k = bank.get("kurva_realisasi")
+    if not k or len(k) != 11 or not k[-1]:
+        return None
+    k = [v * 100 / k[-1] for v in k]
+    out = []
+    for w in range(1, n_minggu + 1):
+        t = w / n_minggu * 10
+        i = int(t)
+        out.append(k[10] if i >= 10 else k[i] + (k[i + 1] - k[i]) * (t - i))
+    return [round(v, 3) for v in out]
+
+
+def urutan(nama, jenis=None, bank=None, cadangan=None):
+    """Kunci urut lapangan sebuah item (median minggu mulai relatif kategori-nya). Item yang di lapangan biasanya
+    lebih dulu dikerjakan mendapat nilai lebih kecil. `cadangan` dipakai bila nama tak dikenali (mis. nama induk)."""
+    k = kategori(nama)
+    if k == "Lain-lain" and cadangan:
+        k = kategori(cadangan)
+    s = _stat_kategori(k, jenis, bank)
+    return s["mulai"]["median"] if s else 0.5
+
+
+def main():
+    """CLI: belajar dari folder laporan fisik -> bank pola untuk dibundel.
+    python pola_jadwal.py FOLDER [--keluar ../template/bank_pola_jadwal.json]"""
+    import argparse
+    import glob
+    import json
+    import os
+    ap = argparse.ArgumentParser()
+    ap.add_argument("folder")
+    ap.add_argument("--keluar", default=path_bank())
+    a = ap.parse_args()
+    ringkasan = []
+    for f in sorted(glob.glob(os.path.join(a.folder, "**", "*.xls*"), recursive=True)):
+        try:
+            r = ringkas_proyek(baca_untuk_belajar(f))
+            if r:
+                ringkasan.append(r)
+            print("OK  ", os.path.basename(f))
+        except Exception as e:  # noqa: BLE001
+            print("LEWAT", os.path.basename(f), "-", e)
+    b = untuk_rilis(gabung(ringkasan), sumber=f"{len(ringkasan)} laporan terbaca")
+    with open(a.keluar, "w", encoding="utf-8") as f:
+        json.dump(b, f, ensure_ascii=False, indent=1)
+    print(f"bank pola: {b['n_proyek']} proyek -> {a.keluar}")
+
+
+if __name__ == "__main__":
+    main()

@@ -256,9 +256,15 @@ def durasi(bobot, n_minggu):
     return max(1, min(d, n_minggu))
 
 
-def susun(baris, n_minggu):
-    """Isi 'mulai' (minggu ke-, 1-based) & 'durasi' tiap item secara otomatis. Mengubah `baris` di tempat."""
+def susun(baris, n_minggu, jenis=None, pakai_bank=True):
+    """Isi 'mulai' (minggu ke-, 1-based) & 'durasi' tiap item secara otomatis. Mengubah `baris` di tempat.
+    jenis: teks nama paket/kegiatan (untuk memilih pola jenis bangunan: sekolah, pasar, gedung, ...).
+    Bila bank pola bawaan (template/bank_pola_jadwal.json, hasil belajar dari laporan fisik yang sudah selesai)
+    tersedia, urutan item tetap dari aturan tahap tetapi kurva S rencananya dibentuk mengikuti pengalaman itu
+    (bentuk_kurva); tanpa bank -> aturan tahap saja."""
     items = [x for x in baris if x["jenis"] in ("item", "subitem") and (x.get("bobot") or 0) > 0]
+    for x in items:
+        x.pop("porsi", None)  # sebaran lama (bank pola / TS lama) disusun ulang
     N = max(1, n_minggu)
     awal_kerja = 2 if N >= 4 else 1
     # bangunan = grup yang punya item non-persiapan
@@ -301,6 +307,76 @@ def susun(baris, n_minggu):
     for x in items:  # jaga-jaga (mis. tanpa bangunan)
         x.setdefault("mulai", 1)
         x.setdefault("durasi", 1)
+    if pakai_bank:  # bentuk kurva S mengikuti pengalaman (bank pola bawaan), bila ada
+        try:
+            import pola_jadwal as pj
+            target = pj.kurva_target(N, jenis)
+            if target:
+                bentuk_kurva(baris, N, target)
+        except Exception:  # noqa: BLE001
+            pass
+    return baris
+
+
+def _isi_jendela(anggota, ws, Ls):
+    """Item-item satu jendela (minggu ws, panjang Ls): item dominan (>= 50 % bobot) mengisi seluruh jendela, item
+    lain 1-3 minggu (menurut bobot) disebar berurutan di jendela."""
+    for j, x in enumerate(anggota):
+        d = min(durasi(x["bobot"], Ls), Ls)
+        if x["bobot"] >= 0.5 * sum(y["bobot"] for y in anggota):
+            d = Ls
+        m = ws + (j * Ls) // len(anggota)
+        x["mulai"], x["durasi"] = max(ws, min(m, ws + Ls - d)), d
+
+
+AMBANG_SERPIH = 0.15
+
+
+def bentuk_kurva(baris, n_minggu, target):
+    """Sebaran bobot item mengikuti kurva S `target` (kumulatif % per minggu 1..n, hasil belajar dari laporan fisik
+    yang sudah selesai). URUTAN pekerjaan dari jadwal awal tetap; yang diubah hanya 'kecepatan'-nya: tiap potongan
+    bobot di jadwal awal (posisi kumulatif C) dipindah ke minggu yang kumulatif targetnya sama (pemetaan kuantil).
+    Hasil per item disimpan sebagai 'porsi' {minggu: nilai} (dipakai sebaran()); 'mulai'/'durasi' ikut disesuaikan.
+    Item yang kemudian diubah manual (mulai/durasi) kembali dibagi rata (porsi dihapus)."""
+    N = max(1, n_minggu)
+    items = [x for x in baris if x["jenis"] in ("item", "subitem") and x.get("bobot") and x.get("mulai")]
+    if not items or not target or len(target) != N:
+        return baris
+    per_item = [sebaran(x, N) for x in items]
+    per = [sum(d.get(w, 0.0) for d in per_item) for w in range(1, N + 1)]
+    tot = sum(per)
+    if tot <= 0:
+        return baris
+    C = [0.0]
+    for v in per:
+        C.append(C[-1] + v)
+    T = [0.0] + [max(0.0, min(100.0, t)) / 100 * tot for t in target]
+    for i in range(1, len(T)):
+        T[i] = max(T[i], T[i - 1])
+    T[-1] = tot
+    for x, d in zip(items, per_item):
+        baru = {}
+        for w, v in d.items():
+            lebar = C[w] - C[w - 1]
+            if v <= 0 or lebar <= 1e-12:
+                continue
+            for u in range(1, N + 1):
+                ov = min(C[w], T[u]) - max(C[w - 1], T[u - 1])
+                if ov > 1e-12:
+                    baru[u] = baru.get(u, 0.0) + v * ov / lebar
+        if not baru:
+            continue
+        # serpihan (< AMBANG_SERPIH bobot item) di tepi digabung ke minggu sebelahnya: TS tetap rapi seperti buatan
+        # pengawas (tidak ada 0,004 | 0,037 | 0,004)
+        while len(baru) > 1:
+            u0, u1 = min(baru), max(baru)
+            tepi = u0 if baru[u0] <= baru[u1] else u1
+            if baru[tepi] >= AMBANG_SERPIH * x["bobot"]:
+                break
+            tetangga = tepi + 1 if tepi == u0 else tepi - 1
+            baru[tetangga] = baru.get(tetangga, 0.0) + baru.pop(tepi)
+        x["porsi"] = {str(u): round(v, 6) for u, v in sorted(baru.items())}
+        x["mulai"], x["durasi"] = min(baru), max(baru) - min(baru) + 1
     return baris
 
 

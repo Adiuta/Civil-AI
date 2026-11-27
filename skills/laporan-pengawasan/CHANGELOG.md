@@ -21,6 +21,22 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Time Schedule & Laporan Harian belajar dari pengalaman (bank pola)
+- Bawaan aplikasi baru: `template/bank_pola_jadwal.json`, pola jadwal hasil belajar dari 42 laporan fisik yang
+  sudah selesai (sekolah, pasar, gedung, dll). Isinya hanya statistik gabungan anonim (tanpa nama paket,
+  kontraktor, tanggal, nilai; pola dari < 3 proyek tidak disertakan). Semua pengguna mendapat bank yang sama
+  lewat update aplikasi.
+- Time Schedule (MC-0 -> TS, dan tombol Susun di editor jadwal): urutan item tetap dari aturan tahap, tetapi
+  sebaran bobot per minggu dibentuk mengikuti kurva S REALISASI rata-rata proyek nyata. Diuji adil (proyek yang
+  diuji tidak ikut dipelajari, 27 proyek): selisih kurva rencana terhadap realisasi rata-rata 8,1 % (aturan lama
+  11,9 %, TS buatan kontraktor 12,0 %). Serpihan < 15 % bobot item digabung ke minggu sebelahnya supaya TS rapi.
+  Item yang diubah manual (mulai/durasi) kembali dibagi rata. Editor jadwal menampilkan "kurva S dari pengalaman
+  N proyek".
+- Laporan Harian: dalam satu minggu, pekerjaan yang di lapangan biasanya lebih dulu (galian, beton) dijadwalkan
+  di awal minggu, kusen/plafon/cat belakangan; di dalam satu elemen beton tetap besi -> bekisting -> cor.
+- `pola_jadwal.py FOLDER` membangun ulang bank dari folder laporan fisik (pembaca toleran untuk format lama:
+  tanpa sheet Database, sheet Ming/M (1)/lap Minggu 1/WEEK, satu sheet per minggu, file .xls).
+
 ### Laporan Pengawasan: TS dipotong sesuai jumlah minggu, foto di dialog Mingguan/Bulanan
 - Sheet TS (dan TS Add): kolom minggu setelah minggu terakhir proyek disembunyikan (template 14 minggu),
   grafik dipersempit mengikuti tabel, garis rencana & realisasi hanya sampai minggu terakhir; legenda

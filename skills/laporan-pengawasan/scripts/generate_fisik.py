@@ -318,11 +318,20 @@ def jadwal_minggu(pekerjaan, hari_kerja, ambang=0.2):
     D = len(hari_kerja)
     if not D or not pekerjaan:
         return {}, {}
-    # urutkan: urutan baris laporan, tetapi di dalam satu elemen beton: besi -> bekisting -> beton
+    # urutkan: kategori yang di lapangan biasanya lebih dulu dikerjakan lebih dulu (bank pola: pengalaman laporan
+    # fisik selesai, mis. galian/beton sebelum plafon/kusen/cat); di dalam kategori: urutan baris laporan, dan di
+    # dalam satu elemen beton: besi -> bekisting -> beton. Tanpa bank pola: urutan baris laporan saja.
+    try:
+        import pola_jadwal as pj
+        lapangan = (lambda nm: round(pj.urutan(nm), 2)) if pj.muat_bank() else (lambda nm: 0)
+    except Exception:  # noqa: BLE001
+        lapangan = lambda nm: 0  # noqa: E731
+
     def kunci(x):
         urut, nama = x[0], x[1]
         induk = nama.split(" - ", 1)[0] if " - " in nama else None
-        return (min(p[0] for p in pekerjaan if induk and p[1].startswith(induk + " - ")) if induk else urut,
+        return (lapangan(induk or nama),
+                min(p[0] for p in pekerjaan if induk and p[1].startswith(induk + " - ")) if induk else urut,
                 _rank_elemen(nama) if induk else 0, urut)
     pk = sorted(pekerjaan, key=kunci)
     total = sum(max(p[4], 1e-9) for p in pk)
