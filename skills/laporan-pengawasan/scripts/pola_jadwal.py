@@ -27,55 +27,71 @@ KATEGORI = [
     ("Persiapan / K3", r"papan nama|bouwplank|bowplank|direksi ?keet|k3|keselamatan|safety|helm|sepatu|"
                        r"rompi|sarung tangan|spanduk|banner|poster|rambu|p3k|pagar sementara|mobilisasi|"
                        r"pembersihan|dokumentasi|pengukuran|uitzet|sewa|administrasi|papan (proyek|informasi)|"
-                       r"smkk|bpjs|masker|covid|alat pelindung|\bapd\b"),
+                       r"smkk?|bpjs|masker|covid|alat pelindung|\bapd\b|harnes|sanitazer|sanitizer|"
+                       r"identitas pekerja|\bkip\b|pemindahan layanan|asuransi"),
     ("Bongkaran", r"bongkar|pembongkaran|membongkar"),
-    ("Ornamen Bali / batu candi / paras", r"batu candi|paras|karang (manuk|simbar|asti|boma|gajah|tapel)|murda|"
-                                         r"celedu|ukiran|ornamen|patra|pepalihan|candi bentar|arca|tempelan batu"),
+    ("Bangunan & ornamen tradisional Bali", r"batu candi|paras|karang (manuk|simbar|asti|boma|gajah|tapel)|murda|"
+                                            r"celedu|ukiran|ornamen|patra|pepalihan|candi bentar|arca|"
+                                            r"tempelan batu|pelinggih|padma|tugu karang|batu tabas|batu hitam|"
+                                            r"\bsaka\b|\bbale\b|parbha|canggahwang|petaka|waton|grantangan|"
+                                            r"ring ?- ?ring|pemugbug|\bijuk\b|tatab|kamper ekspose"),
     ("Galian / urugan tanah", r"galian|gali |urugan|urug |timbun|pemadatan|tanah|pasir urug|sirtu|buangan"),
-    ("Pondasi", r"pondasi|footplat|foot ?plat|tapak|strauss|bor ?pile|pancang|cerucuk|batu kosong|aanstamping|anstamping"),
+    ("Pondasi", r"pondasi|fondasi|footplat|foot ?plat|tapak|strauss|bor ?pile|pancang|cerucuk|batu kosong|"
+                r"aanstamping|anstamping|batu belah|\bsendi\b"),
     ("Beton bertulang", r"beton|sloof|kolom|balok|ring ?balk|plat lantai|pelat|\bcor\b|pembesian|besi|wire ?mesh|"
-                        r"bekisting|begisting|begesting|fc ?= ?|k-?\d{3}|readymix|ready ?mix|1 ?: ?2 ?: ?3"),
+                        r"bekisting|begisting|begesting|f'?c ?=? ?\d|k-?\d{3}|readymix|ready ?mix|1 ?: ?2 ?: ?3|"
+                        r"pengresek|lantai kerja|praktis"),
     ("Pasangan dinding", r"pas(angan)?\.? ?(bata|batu|dinding|rollag|roster|bata ?ringan|hebel|batako)|dinding|"
-                         r"bata|batako|rollag"),
-    ("Plesteran / acian", r"plester|\baci\b|acian|benangan|sponengan|skoning"),
-    ("Lantai / keramik", r"keramik|granit|tegel|lantai|rabat|screed|flooring|hardener|homogenous|homogeneous|plint"),
-    ("Kusen / pintu / jendela", r"kusen|pintu|jendela|daun pintu|daun jendela|boven|kaca|railing|roster|folding"),
+                         r"bata|batako|rollag|gedeg|tembok"),
+    ("Plesteran / acian", r"plester|\baci\b|acian|benangan|berapen"),
+    ("Lantai / keramik", r"keramik|granit|tegel|lantai|rabat|screed|flooring|hardener|homogenous|homogeneous|plint|"
+                         r"\bubin\b|\bramp\b|\bram\b|karpet|nou?sing"),
+    ("Kusen / pintu / jendela", r"kusen|pintu|jendela|daun pintu|daun jendela|boven|kaca|railing|reiling|roster|"
+                                r"folding|ventilasi|espan?o(g)?le|reil+ing|grill|teralis|over ?spaning|skoneng|sponeng|"
+                                r"rolling door|partisi|^(p|j|pj|bv|f|c|w)\d{1,2}\b"),
     ("Kunci / penggantung", r"kunci|engsel|grendel|hak angin|kait angin|door ?closer|handle|penggantung"),
     ("Rangka atap / kuda-kuda", r"kuda-?kuda|rangka atap|gording|kaso|usuk|\breng\b|baja ringan|truss"),
     ("Penutup atap", r"atap|genteng|spandek|spandeck|\bseng\b|asbes|bubungan|\bnok\b|talang|lisplank|listplank|"
-                     r"lisplang"),
-    ("Plafon", r"plafon|plafond|gypsum|gipsum|grc|kalsiboard|calsiboard|hollow"),
-    ("Pengecatan", r"\bcat\b|pengecatan|mengecat|plamir|plamur|meni|waterproof|coating|polituran|pelitur"),
-    ("Sanitasi / plumbing", r"sanitair|sanitasi|closet|kloset|wastafel|urinoir|kran|keran|pipa|septic|septik|"
-                            r"resapan|\bwc\b|floor ?drain|\bbak\b|air bersih|air kotor"),
+                     r"lisplang|kalsi ?plank"),
+    ("Plafon", r"plafon|plafond|plapon|langit ?- ?langit|\blist\b|gypsum|gipsum|grc|kalsiboard|calsiboard|hollow|peredam"),
+    ("Pengecatan", r"\bcat\b|pengs?ecatan|mengecat|plamir|plamur|meni|waterpro+f|coating|polituran|pelitur|vernis"),
+    ("Sanitasi / plumbing", r"sanitair|sanitasi|closet|kloset|toilet|wastafel|washtafel|urinoir|kran|keran|pipa|"
+                            r"septic|septik|resapan|\bwc\b|floor ?drain|\bbak\b|air bersih|air kotor|air bekas|"
+                            r"air hujan|shower|ember|gayung|dispenser sabun|gasket|instalasi air"),
     ("Listrik / elektrikal", r"listrik|lampu|saklar|sakelar|stop ?kontak|instalasi (titik|listrik)|kabel|mcb|"
-                             r"panel|grounding|penangkal petir|\barde\b|titik |potocell|photocell|\bled\b"),
+                             r"panel|grounding|penangkal petir|\barde\b|titik |potocell|photocell|\bled\b|"
+                             r"kontaktor|volt ?ampere|exh?aust|sound|speaker|speker|testing|commisioning"),
     ("Drainase / saluran luar", r"saluran|drainase|gorong|u-?ditch|uditch|buis|\bgot\b|selokan|bak kontrol"),
     ("Pekerjaan jalan / paving", r"paving|rabat beton jalan|\blpa\b|\blpb\b|agregat|aspal|hotmix|lataston|"
                                  r"prime coat|tack coat|base course|perkerasan|kanstin|kansteen|kanstein|kerb"),
     ("Taman / lansekap", r"taman|rumput|tanaman|lansekap|landscape|planter|pohon|area bermain|wahana|"
                          r"air mancur|play ?ground|skate"),
-    ("Servis / perbaikan", r"servis|service|perbaikan|reparasi|retak|existing"),
+    ("Perlengkapan / interior / signage", r"foto|bingkai|lambang|garuda|tiang bendera|back ?dr?oop|back ?drop|"
+                                          r"pantry|meja|tulisan|huruf timbul|nomenclatur|nomenklatur|pelakat|"
+                                          r"plakat|petunjuk|evakuasi|signage|stoper|furnitur|mebel"),
+    ("Servis / perbaikan", r"servis|service|perbaikan|reparasi|retak|existing|pergantian"),
     ("Finishing / lain-lain", r"finishing|pembersihan akhir|akhir"),
 ]
 _KATEGORI_RE = [(nama, re.compile(pola, re.I)) for nama, pola in KATEGORI]
 
 # Jenis bangunan dari nama paket (hanya untuk mengelompokkan proyek sejenis; nama paket tidak disimpan).
 JENIS_BANGUNAN = [
-    ("Jalan", r"\bjalan\b|ruas|hotmix|aspal|peningkatan jalan|rigid"),
-    ("Jembatan / box culvert", r"jembatan|box culvert|gorong-gorong besar"),
-    ("Drainase / irigasi", r"drainase|irigasi|saluran|normalisasi|senderan|talud|bronjong|embung|bendung"),
-    ("Sekolah", r"sekolah|\bsdn?\b|\bsmpn?\b|\bsman?\b|\bsmkn?\b|\bpaud\b|\btk\b|ruang kelas|\brkb\b|"
-                r"perpustakaan|laboratorium"),
-    ("Kesehatan", r"puskesmas|pustu|posyandu|rumah sakit|\brsud\b|poskesdes|klinik"),
-    ("Taman / ruang publik", r"taman|alun|ruang terbuka|\brth\b|playground|skate ?park"),
-    ("Pagar / gapura", r"\bpagar\b|gapura|candi bentar|penyengker|tembok penyengker"),
-    ("Gedung kantor", r"kantor|gedung|balai|aula|pendopo|rupatama"),
-    ("Ibadah", r"masjid|musholla|mushola|gereja|\bpura\b|vihara|klenteng"),
     ("Pasar / ekonomi", r"pasar|kios|\blos\b|ruko"),
-    ("Rumah / hunian", r"rumah|hunian|rutilahu|rtlh|bedah rumah"),
-    ("Olahraga / umum", r"lapangan|\bgor\b|stadion|tribun|gedung olahraga"),
-    ("Air minum / sanitasi", r"air minum|\bspam\b|\bmck\b|ipal|sumur bor|reservoir|sanitasi"),
+    ("Kesehatan", r"puskesmas|pustu|posyandu|rumah sakit|\brsud\b|poskesdes|klinik|jenazah|jenasah|kesehatan"),
+    ("Sekolah", r"sekolah|\bsdn?\b|\bsmpn?\b|\bsman?\b|\bsmkn?\b|\bpaud\b|\btk\b|ruang kelas|\brkb\b|"
+                r"perpustakaan|laboratorium|pendidikan|satap|korwil"),
+    ("Ibadah", r"masjid|musholla|mushola|gereja|\bpura\b|vihara|klenteng|tempat suci|tempat ibadah|pelinggih"),
+    ("Jalan", r"(peningkatan|pembangunan|rehabilitasi|pemeliharaan|pelebaran|ruas|rekonstruksi) jalan|"
+              r"jalan (lingkungan|desa|usaha tani|setapak|poros)|hotmix|aspal|rigid pavement|lapen"),
+    ("Jembatan / box culvert", r"jembatan|box culvert"),
+    ("Drainase / irigasi", r"drainase|irigasi|saluran|normalisasi|senderan|talud|bronjong|embung|bendung"),
+    ("Taman / ruang publik", r"taman|alun|ruang terbuka|\brth\b|playground|skate ?park"),
+    ("Olahraga", r"lapangan|\bgor\b|stadion|tribun|olahraga|volley|voli"),
+    ("Pagar / gapura", r"\bpagar\b|gapura|candi bentar|penyengker"),
+    ("Rumah / hunian", r"rumah (jabatan|dinas|negara|tinggal|warga)|hunian|rutilahu|rtlh|bedah rumah"),
+    ("Air minum / sanitasi", r"air minum|\bspam\b|\bmck\b|ipal|sumur bor|reservoir"),
+    ("Gedung kantor / umum", r"kantor|gedung|balai|aula|pendopo|rupatama|samsat|arsip|bpkad|distan|dinas|bmn|"
+                      r"tempat kerja"),
 ]
 _JENIS_RE = [(nama, re.compile(pola, re.I)) for nama, pola in JENIS_BANGUNAN]
 
@@ -205,7 +221,11 @@ def _kepala(ws, sampai=20):
     """Label kepala laporan mingguan (kolom B) -> nilai (kolom F / kolom pertama setelah ':')."""
     hasil, terakhir = {}, None
     for r in range(1, sampai + 1):
-        lab = _bersih(ws.cell(r, 2).value).upper()
+        kol_lab = next((c for c in range(1, 5) if isinstance(ws.cell(r, c).value, str)
+                        and _bersih(ws.cell(r, c).value) not in ("", ":")), None)
+        lab = _bersih(ws.cell(r, kol_lab).value).upper().rstrip(" :") if kol_lab else ""
+        if lab in ("NO", "NO.", "NOMOR") or lab.startswith(("URAIAN", "JENIS PEKERJAAN")):
+            break  # sudah masuk tabel
         if not lab:
             lanjut = _bersih(ws.cell(r, 6).value)
             if terakhir and lanjut and isinstance(hasil.get(terakhir), str) and not lanjut.upper().startswith("MINGGU"):
@@ -213,10 +233,10 @@ def _kepala(ws, sampai=20):
             continue
         terakhir = None
         nilai = None
-        for c in range(3, 12):
+        for c in range(kol_lab + 1, kol_lab + 8):
             v = ws.cell(r, c).value
-            if v not in (None, "", ":"):
-                nilai = v
+            if v not in (None, "", ":") and _bersih(v) not in (":",):
+                nilai = re.sub(r"^:\s*", "", v) if isinstance(v, str) else v
                 break
         if nilai is not None and lab not in hasil:
             hasil[lab] = nilai
@@ -229,6 +249,18 @@ def _cari(kepala, *kunci):
         if any(x in k for x in kunci):
             return v
     return None
+
+
+_NOMOR = re.compile(r"^(?:[a-z]{1,2}|\d{1,3}|[ivx]{1,5})[.)]?$|^0$|^-$", re.I)
+
+
+def _nama(c, d_, parent):
+    """Nama item: kolom C, atau kolom D bila C hanya nomor/kosong ('0', 'a.', '-'); sub-item diberi induknya."""
+    tc, td = _bersih(c), _bersih(d_)
+    if (not tc or _NOMOR.match(tc)) and td and not _NOMOR.match(td):
+        td = re.sub(r"^Pek\.\s*", "", td)
+        return f"{parent} - {td}" if parent else td
+    return tc
 
 
 def _kol_bobot(ws, sampai=30):
@@ -263,7 +295,9 @@ def _baca_mingguan(ws):
         if blok:
             break
     if not blok:
-        return {}, []
+        return _baca_mingguan_kolom(ws)
+    if any(blok[j][0] <= blok[j - 1][0] for j in range(1, len(blok))):  # label minggu salah salin (MINGGU I 2x)
+        blok = [(blok[0][0] + j, c) for j, (_, c) in enumerate(blok)]
     r_bobot, kb = _kol_bobot(ws)
     kol_akhir = max(c for _, c in blok) + 3
     hasil = {no: {"dikerjakan": [], "total": None, "rencana": None} for no, _ in blok}
@@ -278,10 +312,10 @@ def _baca_mingguan(ws):
         if not isinstance(bobot, (int, float)) or not bobot or not (_bersih(c3) or _bersih(d_)):
             if bl.is_romawi(b):
                 parent = None
-            elif _bersih(c3) and _bersih(c3) not in ("0", "-"):
+            elif _bersih(c3) and not _NOMOR.match(_bersih(c3)):
                 parent = _bersih(c3)
             continue
-        nm = bl.nama_item(c3, d_, parent)
+        nm = _nama(c3, d_, parent)
         item.append({"jenis": "item", "nama": nm, "bobot": float(bobot)})
         for no, c in blok:
             ini = ws.cell(r, c - 1).value
@@ -301,15 +335,128 @@ def _baca_mingguan(ws):
     return {no: h for no, h in hasil.items() if h["total"] is not None}, item
 
 
+# Nama sheet laporan mingguan yang dijumpai: "Mingguan", "Mingguan add", "Mingguan 1..15", "Ming", "Ming Add",
+# "Ming CCO", "M (1)".."M (9)", "lap Minggu 1", "WEEK", "MINGGUAN MC-1".
+_RX_MINGGUAN = re.compile(r"^(MINGGUAN|MING\b|M ?\(\d+\)$|LAP\.? ?MINGGU|LAPORAN MINGGU|WEEK)")
+
+
+def _urut_sheet(k):
+    """Urutan sheet mingguan: yang bernomor diurutkan menurut angkanya (M (2) sebelum M (10)), sheet lanjutan
+    (ADD / CCO / MC-1) sesudah sheet pokok."""
+    m = re.search(r"(\d+)", k)
+    lanjut = any(x in k for x in ("ADD", "CCO", "MC"))
+    return (lanjut, int(m.group(1)) if m and not lanjut else 0, k)
+
+
+def _angka(v):
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def _baca_mingguan_kolom(ws):
+    """Pembaca cadangan berbasis JUDUL KOLOM untuk susunan lain:
+      - satu sheet per minggu: ... | VOLUME | BOBOT | S/D MINGGU LALU | MINGGU INI | S/D MINGGU INI | ...
+      - blok 'Minggu ke N' berulang: VOLUME MINGGU LALU | VOLUME MINGGU INI | VOLUME S.D. MINGGU INI | ...
+    Realisasi kumulatif dihitung dari item: sum(bobot x min(1, volume s/d minggu ini / volume kontrak))."""
+    import buat_laporan as bl
+    r_b, kb = _kol_bobot(ws)
+    if not r_b:
+        return {}, []
+    maxc = min(ws.max_column, 300)
+    judul = {c: " ".join(_bersih(ws.cell(r, c).value).upper() for r in range(max(1, r_b - 3), r_b + 4))
+             for c in range(1, maxc + 1)}
+    sd = re.compile(r"S\s*[/.]?\s*D\.?\s|S\.D\.?|SAMPAI")
+    ini = [c for c, t in judul.items() if re.search(r"MINGGU\s+INI", t) and not sd.search(t)
+           and "LALU" not in t and c != kb]
+    if not ini:
+        return {}, []
+    kol_sd = {}
+    for c in ini:
+        for cc in range(c + 1, c + 4):
+            if re.search(r"MINGGU\s+INI", judul.get(cc, "")) and sd.search(judul.get(cc, "")):
+                kol_sd[c] = cc
+                break
+    kol_vol = next((c for c, t in sorted(judul.items()) if "VOLUME" in t and c < kb), None)
+    kol_ur = next((c for c, t in sorted(judul.items()) if "URAIAN" in t or "JENIS PEKERJAAN" in t), 3)
+    # nomor minggu: label 'Minggu ke' di atas tiap blok, atau nomor di kepala / nama sheet
+    nomor = []
+    for c in ini:
+        n = None
+        for r in range(1, r_b):
+            for cc in range(max(1, c - 3), c + 3):
+                t = _bersih(ws.cell(r, cc).value).upper()
+                if t.startswith("MINGGU KE"):
+                    sisa = (t[9:] + " " + _bersih(ws.cell(r, cc + 1).value).upper()).strip(" :")
+                    m = re.match(r"(\d+)", sisa)
+                    if m:
+                        n = int(m.group(1))
+                    else:
+                        w = sisa.split(" ")[0] if sisa else ""
+                        n = bl.ROMAWI.index(w) if bl.is_romawi(w) else None
+                if n:
+                    break
+            if n:
+                break
+        nomor.append(n)
+    if len(ini) == 1 and not nomor[0]:
+        m = re.search(r"(\d+)", ws.title)
+        nomor[0] = int(m.group(1)) if m else 1
+    if not all(nomor) or any(nomor[j] <= nomor[j - 1] for j in range(1, len(nomor))):
+        nomor = [(nomor[0] or 1) + j for j in range(len(ini))]
+
+    hasil = {n: {"dikerjakan": [], "total": 0.0, "rencana": None} for n in nomor}
+    item, parent, ada = [], None, False
+    for r in range(r_b + 1, ws.max_row + 1):
+        teks = " ".join(_bersih(ws.cell(r, c).value).upper() for c in range(1, kb + 1))
+        if "JUMLAH" in teks:
+            break
+        bobot = _angka(ws.cell(r, kb).value)
+        nm = next((_bersih(ws.cell(r, c).value) for c in range(kol_ur, kol_ur + 4)
+                   if isinstance(ws.cell(r, c).value, str) and _bersih(ws.cell(r, c).value) not in ("", ":")
+                   and not _NOMOR.match(_bersih(ws.cell(r, c).value))), "")
+        if not bobot or bobot <= 0 or not nm:
+            if nm:
+                parent = nm
+            continue
+        nama = f"{parent} - {nm}" if parent and ws.cell(r, kol_ur).value in (None, "") else nm
+        item.append({"jenis": "item", "nama": nama, "bobot": bobot})
+        vol = _angka(ws.cell(r, kol_vol).value) if kol_vol else None
+        for n, c in zip(nomor, ini):
+            v_ini = _angka(ws.cell(r, c).value)
+            if v_ini and v_ini > 0:
+                hasil[n]["dikerjakan"].append(nama)
+            v_sd = _angka(ws.cell(r, kol_sd[c]).value) if c in kol_sd else None
+            if v_sd is not None and vol:
+                hasil[n]["total"] += bobot * max(0.0, min(1.0, v_sd / vol)); ada = True
+    if not ada:
+        return {}, item
+    # rencana (sheet satu minggu): baris berlabel RENCANA -> angka terakhir di baris itu
+    if len(ini) == 1:
+        for r in range(r, min(r + 15, ws.max_row) + 1):
+            isi = [ws.cell(r, c).value for c in range(1, maxc + 1)]
+            if any(isinstance(v, str) and "RENCANA" in v.upper() for v in isi):
+                angka = [x for x in (_angka(v) for v in isi if not isinstance(v, str)) if x is not None]
+                if angka:
+                    hasil[nomor[0]]["rencana"] = angka[-1]
+                    break
+    for h in hasil.values():
+        h["total"] = round(h["total"], 4)
+    return hasil, item
+
+
 def baca_untuk_belajar(path):
     """Pembaca TOLERAN untuk laporan fisik format lama/baru (dengan atau tanpa sheet Database). Cukup sheet
     'Mingguan*' (realisasi per item per minggu) + sheet TS bila ada (rencana). Hasil berbentuk sama dengan
     buat_laporan.baca_laporan_fisik sejauh yang diperlukan ringkas_proyek()."""
     import openpyxl
     import buat_laporan as bl
-    wb = openpyxl.load_workbook(path, data_only=True)
+    wb = openpyxl.load_workbook(path, data_only=True, keep_links=False)  # tautan eksternal tak diperlukan (& rusak)
     nama = {s.strip().upper(): s for s in wb.sheetnames}
-    mg = sorted(k for k in nama if k.startswith("MINGGUAN"))
+    mg = sorted((k for k in nama if _RX_MINGGUAN.match(k) and "HARIAN" not in k), key=_urut_sheet)
     if not mg:
         raise RuntimeError("tidak ada sheet Laporan Mingguan")
     utama = wb[nama[mg[0]]]
@@ -368,8 +515,11 @@ def baca_untuk_belajar(path):
             if spk:
                 break
     idx = next((j for j, w in enumerate(real) if w["total"] >= 99.999), len(real) - 1)
+    teks_jenis = " ".join(_bersih(v) for k, v in kp.items()
+                          if any(x in k for x in ("PEKERJ", "KEGIATAN", "PAKET", "LOKASI", "PROGRAM"))
+                          and isinstance(v, str))
     return {
-        "pekerjaan": _bersih(_cari(kp, "PEKERJAAN", "KEGIATAN", "PAKET")),
+        "pekerjaan": teks_jenis or _bersih(_cari(kp, "PEKERJ", "KEGIATAN", "PAKET")),
         "nilai": _angka_rupiah(_cari(kp, "NILAI")) or 0.0,
         "waktu": int(m.group()) if m else len(real) * 7,
         "tglspk": spk,
@@ -424,13 +574,35 @@ def gabung(ringkasan_list):
         return {"n": n, "min": round(xs[0], 3), "rata": round(sum(xs) / n, 3),
                 "median": round(xs[n // 2], 3), "maks": round(xs[-1], 3)}
 
-    kat = {}
-    for r in bersih:
-        for p in r["pola"]:
-            d = kat.setdefault(p["kategori"], {"mulai": [], "selesai": [], "durasi": [], "bobot": []})
-            d["mulai"].append(p["mulai_rel"]); d["selesai"].append(p["selesai_rel"])
-            d["durasi"].append(p["durasi_rel"]); d["bobot"].append(p["bobot"])
-    kategori_stat = {k: {m: stat(v[m]) for m in v} for k, v in kat.items()}
+    def kumpul(daftar):
+        kat = {}
+        for r in daftar:
+            for p in r["pola"]:
+                d = kat.setdefault(p["kategori"], {"mulai": [], "selesai": [], "durasi": [], "bobot": []})
+                d["mulai"].append(p["mulai_rel"]); d["selesai"].append(p["selesai_rel"])
+                d["durasi"].append(p["durasi_rel"]); d["bobot"].append(p["bobot"])
+        return {k: {m: stat(v[m]) for m in v} for k, v in kat.items()}
+
+    kategori_stat = kumpul(bersih)
+    jenis_kategori = {j: kumpul([r for r in bersih if r["jenis"] == j]) for j in {r["jenis"] for r in bersih}}
+
+    # bentuk kurva S rata-rata (rencana & realisasi) di 11 titik waktu 0, 10%, ..., 100%
+    def titik(kum):
+        kum = [x for x in kum if x is not None]
+        if len(kum) < 2:
+            return None
+        n, out = len(kum), []
+        for i in range(11):
+            t = i / 10 * n  # minggu ke-t (0..n), interpolasi linear dari 0% di t=0
+            k = int(t)
+            a = kum[k - 1] if k >= 1 else 0.0
+            b = kum[k] if k < n else kum[-1]
+            out.append(a + (b - a) * (t - k) if k < n else kum[-1])
+        return out
+
+    def rata_kurva(kunci, daftar):
+        ks = [x for x in (titik(r.get(kunci) or []) for r in daftar) if x]
+        return [round(sum(k[i] for k in ks) / len(ks), 2) for i in range(11)] if ks else None
 
     per_jenis = {}
     for r in bersih:
@@ -438,4 +610,6 @@ def gabung(ringkasan_list):
         per_jenis[r["jenis"]] += 1
 
     return {"versi": VERSI, "n": len(bersih), "dibuang": dibuang,
-            "per_jenis": per_jenis, "kategori": kategori_stat}
+            "per_jenis": per_jenis, "kategori": kategori_stat, "jenis_kategori": jenis_kategori,
+            "kurva_rencana": rata_kurva("rencana_kum", bersih), "kurva_realisasi": rata_kurva("realisasi_kum", bersih),
+            "deviasi_akhir": stat([r.get("deviasi_akhir") for r in bersih])}
