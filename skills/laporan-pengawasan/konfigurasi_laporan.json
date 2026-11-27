@@ -1,6 +1,6 @@
 {
-  "_petunjuk": "Pengaturan laporan (dipakai semua proyek; salin ke folder proyek untuk pengaturan khusus proyek itu). Data kontrak diisi di 'DATA KONTRAK PENGAWASAN.txt'.",
-  "kota": "Karangasem",
+  "_petunjuk": "Pengaturan laporan (dipakai semua proyek; salin ke folder proyek untuk pengaturan khusus proyek itu). Data kontrak diisi di 'DATA KONTRAK PENGAWASAN.txt'. 'kota' = tempat tanda tangan (kosong = kabupaten/kota dari lokasi).",
+  "kota": "",
   "spk_di_dokumen": "konsultan",
   "tanggal_laporan": "",
   "kendala": [

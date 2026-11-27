@@ -82,10 +82,11 @@ FIELD_KONTRAK = [
     ("Pekerjaan", "pekerjaan", "nama paket jasa pengawasan"),
     ("Lokasi", "lokasi", "kosong = dari laporan fisik"),
     ("Tahun Anggaran", "tahun", "mis. 2026"),
-    ("Konsultan Pengawas", "konsultan", "mis. CV. Anjaya Wiyarta"),
+    ("Konsultan Pengawas", "konsultan", "mis. CV. Nama Konsultan"),
     ("No. SPK", "no_spk", "SPK konsultan"),
     ("Tanggal SPK", "tgl_spk", "format: 05 Juni 2026"),
-    ("Nilai Kontrak", "nilai_spk", "mis. Rp 16.744.000"),
+    ("Nilai Kontrak", "nilai_spk", "mis. Rp 15.000.000"),
+    ("Kota", "kota", "tempat tanda tangan; kosong = kabupaten/kota dari lokasi"),
 ]
 LOGO = [
     ("Logo perusahaan", "logo_perusahaan", "logo konsultan: laporan mingguan & cover PPT"),

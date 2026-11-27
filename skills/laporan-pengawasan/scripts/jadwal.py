@@ -7,7 +7,7 @@ Jadwal pelaksanaan (time schedule) & kurva S rencana dari MC-0.
   (bisa < 7 hari), minggu terakhir s/d akhir kontrak (tgl mulai + waktu - 1).
 - tahap(): tahap kerja item dari namanya (persiapan, bongkar, tanah, pondasi, struktur, dinding, rangka atap,
   penutup atap, kusen, plafon, plester, lantai, instalasi, cat, akhir).
-- susun(): jadwal otomatis meniru pola kurva S buatan pengawas (laporan Bebandem):
+- susun(): jadwal otomatis meniru pola kurva S buatan pengawas:
     * persiapan di minggu 1 (SMKK/K3 2 minggu), pembersihan akhir di minggu terakhir;
     * tiap bangunan (grup RAB) dikerjakan urut tahap, bangunan berikutnya mulai beberapa minggu kemudian
       (tumpang-tindih) dan semuanya selesai di akhir kontrak;

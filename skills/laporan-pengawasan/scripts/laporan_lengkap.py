@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Laporan fisik LENGKAP dari template (salinan laporan fisik Bebandem: Checklist, Database, COVER, RAB, BACKUP MC-0,
+Laporan fisik LENGKAP dari template (format laporan fisik: Checklist, Database, COVER, RAB, BACKUP MC-0,
 MC-0, BACKUP MC-100, MC-100, TS, Real Pel, Bulanan, Mingguan, Harian).
 
 Tahap 1 (sekarang): proyek baru dari file RAB ->

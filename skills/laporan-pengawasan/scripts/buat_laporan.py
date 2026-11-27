@@ -36,17 +36,21 @@ IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".gif")
 
 # Teks yang tertulis di template saat ini (akan diganti dengan data proyek).
 # Jika template diganti dengan proyek lain, cukup sesuaikan nilai di sini.
+# Penanda di template Word (dicari lalu diganti data kontrak). Template TIDAK berisi data kontrak nyata (nama paket,
+# dinas, kontraktor, konsultan, nomor/nilai SPK, nama orang): semuanya penanda [[...]].
 TPL = {
-    "pekerjaan": "Belanja Pemeliharaan Bangunan Gedung - Bangunan Gedung Tempat Kerja - "
-                 "Bangunan Gedung Pertokoan/Koperasi/Pasar - Pemeliharaan Pasar Hewan bebandem",
-    "opd": "Dinas Koperasi, Usaha Kecil dan Menengah, Perindustrian dan Perdagangan Kabupaten Karangasem",
-    "nospk": "000.4.2/1776/DAG/Diskopperindag",
-    "tglspk": "05 Juni 2026",
-    "nilai": "Rp99.575.000,00",
-    "kontraktor": "CV. Sari Indah Karya",
-    "konsultan": "CV. Anjaya Wiyarta",
-    "kecamatan": "Kecamatan Bebandem, Kabupaten Karangasem",
-    "tempat_tgl": "Karangasem, September 2026",
+    "pekerjaan": "[[PEKERJAAN]]",
+    "pekerjaan_tanpa_belanja": "[[PEKERJAAN TANPA BELANJA]]",
+    "pekerjaan_pengawasan": "[[PEKERJAAN PENGAWASAN]]",
+    "opd": "[[PEMBERI TUGAS]]",
+    "nospk": "[[NO SPK]]",
+    "tglspk": "[[TANGGAL SPK]]",
+    "nilai": "[[NILAI SPK]]",
+    "kontraktor": "[[KONTRAKTOR]]",
+    "konsultan": "[[KONSULTAN]]",
+    "konsultan_kapital": "[[KONSULTAN KAPITAL]]",
+    "kecamatan": "[[LOKASI]]",
+    "tempat_tgl": "[[KOTA, BULAN TAHUN]]",
     "bulan_mobilisasi": "bulan September 2026",
     "nama_direktur": "Nama Direktur",
     "ttd": ["Tanda Tanan Direktur", "Tanda Tangan Direktur"],
@@ -60,7 +64,7 @@ TPL = {
 
 KONFIG_DEFAULT = {
     "_petunjuk": "Isi data yang tidak ada di LAPORAN FISIK.xlsx. Kosongkan jika tidak tahu.",
-    "kota": "Karangasem",
+    "kota": "",
     "informasi_umum": {"pemberi_tugas": "", "pekerjaan": "", "lokasi": "", "tahun": "", "konsultan": ""},
     "spk_konsultan": {"nomor": "", "tanggal": "", "nilai": ""},
     "no_spmk": "",
@@ -136,6 +140,7 @@ FORM_LABEL = {
     "NILAI SPK": ("spk_konsultan", "nilai"),
     "NILAI KONTRAK": ("spk_konsultan", "nilai"),
     "NO. SPMK": (None, "no_spmk"),
+    "KOTA": (None, "kota"),
 }
 
 
@@ -1493,9 +1498,9 @@ def pasangan_paket(paket):
     if not multi:
         return pas
     # Kata Pengantar: daftar paket pekerjaan fisik
-    pas.append((f"Paket Pekerjaan {TPL['pekerjaan']} pada Dinas",
+    pas.append((f"Paket Pekerjaan {TPL['pekerjaan']} pada {TPL['opd']}",
                 "Paket Pekerjaan " + "; ".join(f"{HURUF[i]}) {d['pekerjaan']}" for i, (lb, d) in enumerate(paket))
-                + " pada Dinas"))
+                + f" pada {TPL['opd']}"))
     # Bab I 1.1: paket + penyedia masing-masing
     pas.append((f"{TPL['pekerjaan']} yang dilaksanakan oleh Penyedia {TPL['kontraktor']}",
                 "; ".join(f"{HURUF[i]}) {d['pekerjaan']} yang dilaksanakan oleh Penyedia {d.get('kontraktor', '')}"
@@ -1534,31 +1539,39 @@ def pasangan_spk(d, cfg, nama_dok):
     return pas
 
 
+def kota_dari(d, cfg):
+    """Kota tempat penandatanganan: pengaturan 'kota', atau kabupaten/kota dari lokasi kontrak; '' bila tak ada."""
+    if cfg.get("kota"):
+        return cfg["kota"].strip()
+    m = re.search(r"(?:Kabupaten|Kab\.|Kota)\s+([A-Za-z][A-Za-z .'-]*?)\s*(?:,|$|\(|Provinsi|Prov\.)",
+                  txt(d.get("lokasi")), re.I)
+    return m.group(1).strip().title() if m else ""
+
+
 def pasangan_umum(d, cfg):
     pek = d["pekerjaan"]
     pek_tanpa_belanja = re.sub(r"^Belanja\s+", "", pek)
-    tpl_tanpa = re.sub(r"^Belanja\s+", "", TPL["pekerjaan"])
-    kota = cfg.get("kota") or "Karangasem"
+    kota = kota_dari(d, cfg)
     tl = d["tgl_laporan"]
     # Dua nama pekerjaan:
     #  - FISIK (konstruksi yang diawasi)  -> LAPORAN FISIK.xlsx, sheet Database "PEKERJAAN"
     #  - PENGAWASAN (kontrak konsultan)   -> konfigurasi_laporan.json, informasi_umum.pekerjaan
     pek_awas = re.sub(r"\s*\n\s*", "", (cfg.get("informasi_umum") or {}).get("pekerjaan") or "").strip()
-    awal = []
-    if pek_awas:
-        # Kesimpulan butir 1 menyebut pekerjaan PENGAWASAN ("Seluruh pekerjaan Pengawasan ...")
-        awal.append(("Pengawasan " + tpl_tanpa, pek_awas))
-    return awal + [
+    # Kesimpulan butir 1 menyebut pekerjaan PENGAWASAN ("Seluruh pekerjaan Pengawasan ...")
+    konsultan = d.get("konsultan", "")
+    return [
+        (TPL["pekerjaan_pengawasan"], pek_awas or ("Pengawasan " + pek_tanpa_belanja)),
         (TPL["pekerjaan"], pek),
-        (tpl_tanpa, pek_tanpa_belanja),
-        (TPL["opd"], d.get("opd", TPL["opd"])),
+        (TPL["pekerjaan_tanpa_belanja"], pek_tanpa_belanja),
+        (TPL["opd"], d.get("opd") or ""),
         (TPL["nospk"], txt(d.get("nospk"))),
         (TPL["tglspk"], tgl_id(d["tglspk"])),
         (TPL["nilai"], rupiah(d["nilai"])),
         (TPL["kontraktor"], d.get("kontraktor", "")),
-        (TPL["konsultan"], d.get("konsultan", "")),
+        (TPL["konsultan"], konsultan),
+        (TPL["konsultan_kapital"], konsultan.upper()),
         (TPL["kecamatan"], txt(d.get("lokasi"))),
-        (TPL["tempat_tgl"], f"{kota}, {BULAN[tl.month-1]} {tl.year}"),
+        (TPL["tempat_tgl"], (f"{kota}, " if kota else "") + f"{BULAN[tl.month-1]} {tl.year}"),
         (TPL["bulan_mobilisasi"], f"bulan {BULAN[d['tgl_akhir'].month-1]} {d['tgl_akhir'].year}"),
         (TPL["nama_direktur"], d["konsultan_tim"].get("DIREKTUR", TPL["nama_direktur"])),
         (TPL["periode_selesai"], d["periode_selesai"]),
@@ -1649,6 +1662,38 @@ def ganti_kop(doc, logo_opd):
     return n
 
 
+def ganti_logo_konsultan(doc, logo):
+    """Logo konsultan di bagian bawah cover/pembatas (template: gambar kosong seukuran kotak logo) diganti logo
+    perusahaan dari app, dipasang sebesar mungkin di kotak yang sama (rasio dijaga). -> jumlah yang diganti."""
+    if not logo:
+        return 0
+    rasio = rasio_gambar(logo)
+    n = 0
+    for s in list(doc.Shapes):
+        try:
+            if not (s.Type == 13 and s.Top > 450 and s.Width > 150):
+                continue
+            kiri, atas, lebar, tinggi = s.Left, s.Top, s.Width, s.Height
+            w, h = lebar, lebar / rasio
+            if h > tinggi:
+                h, w = tinggi, tinggi * rasio
+            rng = s.Anchor
+            rng.Collapse(1)
+            pic = rng.InlineShapes.AddPicture(os.path.abspath(logo), False, True).ConvertToShape()
+            pic.LockAspectRatio = 0
+            pic.Width, pic.Height = w, h
+            pic.WrapFormat.Type = 3
+            pic.RelativeHorizontalPosition = s.RelativeHorizontalPosition
+            pic.RelativeVerticalPosition = s.RelativeVerticalPosition
+            pic.Left = kiri + (lebar - w) / 2
+            pic.Top = atas + (tinggi - h) / 2
+            s.Delete()
+            n += 1
+        except Exception:
+            continue
+    return n
+
+
 def pecah_label(teks, maks=12):
     """Pecah label panjang menjadi maks. 2 baris yang seimbang."""
     kata = teks.split()
@@ -1664,7 +1709,7 @@ def pecah_label(teks, maks=12):
 
 
 def atur_break(doc, label):
-    """Halaman pembatas: satu halaman per label (mis. ["LAMPIRAN", "PASAR HEWAN BEBANDEM", ...]).
+    """Halaman pembatas: satu halaman per label (mis. ["LAMPIRAN", "<NAMA PAKET 1>", ...]).
     Template BREAK dipakai sebagai contoh halaman (kotak teks besar 'BULAN ...')."""
     n = len(label)
     def kotak_bulan():
@@ -1771,6 +1816,11 @@ def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, p
                     atur_break(doc, [label_ini])
                 if cfg.get("ganti_kop_cover", True) and (nama == "COVER.docx" or label_ini is not None):
                     ganti_kop(doc, cari_gambar_di(src, "logo_opd"))
+                if nama == "COVER.docx" or label_ini is not None:
+                    try:
+                        ganti_logo_konsultan(doc, cari_gambar_di(src, "logo_perusahaan"))
+                    except Exception as e:  # noqa: BLE001
+                        peringatan.append(f"Logo konsultan di {nama} tidak bisa dipasang ({e}).")
                 pas.append((TPL["tahun"], tahun))
                 word_replace(doc, pas)
             doc.Save()

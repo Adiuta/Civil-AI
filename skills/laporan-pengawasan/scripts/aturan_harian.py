@@ -86,7 +86,7 @@ def tenaga_hari(pekerjaan, ahsp_data=None):
 # ----------------------------------------------------------------- 5. alat sesuai pekerjaan (penalaran aturan)
 # (kata kunci pekerjaan, [(nama alat, satuan, dasar jumlah)])  dasar: angka tetap, atau nama tenaga
 # ("Tukang Batu" = 1 per tukang batu, "Pekerja/2" = 1 per 2 pekerja)
-# Pola alat dipelajari dari laporan harian Bebandem yang diisi manual (AI_LAPORAN/LAPORAN FISIK.xlsx, sheet Harian):
+# Pola alat dipelajari dari laporan harian yang diisi manual (AI_LAPORAN/LAPORAN FISIK.xlsx, sheet Harian):
 # nama alat & jumlah mengikuti isian itu. Jenis pekerjaan yang tidak ada di isian (keramik, galian, pipa, …)
 # memakai gaya yang sama. Urutan penting: yang lebih spesifik di atas (satu kelompok alat per item).
 ALAT_ATURAN = (

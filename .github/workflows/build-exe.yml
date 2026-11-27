@@ -42,6 +42,9 @@ jobs:
             ConvertTo-Json | Set-Content -Encoding utf8NoBOM INFO_BUILD.json
           Get-Content INFO_BUILD.json
 
+      - name: Cek privasi file bawaan (tanpa data kontrak / identitas)
+        run: python scripts/cek_privasi.py
+
       - name: Build exe
         run: python build_exe.py
 

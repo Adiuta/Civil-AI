@@ -21,6 +21,21 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Privasi: template & bank pola tanpa data kontrak
+- Template Word/Excel bawaan dibersihkan dari data kontrak nyata: nama paket, dinas/OPD, kontraktor, konsultan,
+  nama personil, nomor/nilai/tanggal SPK, lokasi, kop & logo instansi/perusahaan (diganti gambar kosong), nama
+  pembuat dokumen, komentar bertanda nama, path folder pengguna, 5.668 nama range rusak. Teks yang diganti script
+  kini berupa penanda `[[PEKERJAAN]]`, `[[KONSULTAN]]`, `[[NO SPK]]`, dst.
+- Perbaikan yang ikut terbawa: footer Laporan Akhir dulu selalu menampilkan nama konsultan template (pencarian
+  peka huruf besar) -> kini nama konsultan dari data; logo konsultan di bawah Cover/Pembatas kini memakai logo
+  perusahaan yang diatur di app (dulu selalu logo bawaan template).
+- Logo bawaan (`src/logo_opd.png`, `src/logo_perusahaan.png`) tidak lagi ikut di exe: atur logo sendiri di tab
+  Data kontrak & logo.
+- Kota tanda tangan tidak lagi bawaan; isian baru **Kota** di form data kontrak (kosong = kabupaten/kota dari
+  lokasi kontrak).
+- `scripts/cek_privasi.py` dijalankan setiap build exe: build gagal bila file bawaan berisi pola data kontrak/
+  identitas (nama CV/PT, NIP, wilayah/instansi bernama, nomor SPK, nilai rupiah, path pengguna, pembuat dokumen).
+
 ### Time Schedule & Laporan Harian belajar dari pengalaman (bank pola)
 - Bawaan aplikasi baru: `template/bank_pola_jadwal.json`, pola jadwal hasil belajar dari 42 laporan fisik yang
   sudah selesai (sekolah, pasar, gedung, dll). Isinya hanya statistik gabungan anonim (tanpa nama paket,
@@ -120,7 +135,7 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 ### Laporan Mingguan: item bernomor 'A.1' dkk & centang Mingguan Add
 - Perbaikan: baris pekerjaan yang nomornya berpola kepala sub-pekerjaan (mis. 'A.1', 'D.II.B.1') tapi punya volume
   / bobot dulu terbaca sebagai judul, sehingga volume & bobotnya tidak masuk Mingguan (dan item di bawahnya bisa
-  hilang). Sekarang baris bervolume / berbobot selalu dibaca sebagai pekerjaan (TS & Mingguan). Uji SDN 2 Sebudi:
+  hilang). Sekarang baris bervolume / berbobot selalu dibaca sebagai pekerjaan (TS & Mingguan). Uji contoh sekolah:
   87/87 item masuk Mingguan.
 - Centang *Mingguan Add* selalu bisa diklik (dulu terkunci bila file belum punya TS Add) dan tidak tercentang
   sendiri; keterangan di bawahnya menunjukkan apakah sheet TS Add (RE - SCHEDULE) sudah ada. Bila dicentang tanpa
@@ -140,7 +155,7 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Sheet RAB & MC-0 sekarang menyalin **susunan baris RAB masukan persis**: tiap baris kosong di RAB masukan (juga
   di dalam grup) jadi baris kosong di RAB/MC-0, dan tidak ada lagi baris 'Jumlah' per grup tambahan template
   (yang membuat 2 baris kosong di MC-0). REAL COST RAB = jumlah semua item. TS, Mingguan, Real Pel, Bulanan ikut
-  (berantai). Uji SDN 2 Sebudi: pola baris RAB/MC-0/TS/Mingguan = RAB masukan, REAL COST sama.
+  (berantai). Uji contoh sekolah: pola baris RAB/MC-0/TS/Mingguan = RAB masukan, REAL COST sama.
 
 ### Format baris berantai RAB → MC-0 → TS → Mingguan
 - Isian nomor, uraian, volume, satuan, bobot (dan harga/jumlah di RAB & MC-0) mengikuti format baris sumbernya:
@@ -356,7 +371,7 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 ### Buat Kurva S (`scripts/kurva_s.py`, `scripts/jadwal.py`)
 - Tombol **Buat Kurva S** aktif: pilih file berisi MC-0 → Scan → pilih sheet MC-0 (MC O disarankan otomatis) → tgl SPMK & waktu terisi dari sheet Database (bisa diubah) → **jadwal otomatis** → koreksi di tabel app (mulai minggu & durasi, bisa banyak baris sekaligus) dengan pratinjau kurva S → Generate.
 - Minggu = minggu kalender **Senin–Minggu** (minggu I dari tgl SPMK s/d hari Minggu pertama, minggu terakhir s/d akhir kontrak), sama dengan laporan mingguan/harian.
-- Jadwal otomatis meniru kurva S Bebandem: tahap kerja dikenali dari nama item (persiapan, bongkar, tanah, pondasi, struktur, dinding, rangka atap, penutup atap, kusen, plafon, plester, lantai, instalasi, cat, akhir); persiapan di minggu 1 (SMKK 2 minggu); tiap bangunan (grup RAB) urut tahap, bangunan berikutnya mulai beberapa minggu kemudian; jendela tiap tahap bersambung tanpa minggu kosong.
+- Jadwal otomatis meniru kurva S contoh: tahap kerja dikenali dari nama item (persiapan, bongkar, tanah, pondasi, struktur, dinding, rangka atap, penutup atap, kusen, plafon, plester, lantai, instalasi, cat, akhir); persiapan di minggu 1 (SMKK 2 minggu); tiap bangunan (grup RAB) urut tahap, bangunan berikutnya mulai beberapa minggu kemudian; jendela tiap tahap bersambung tanpa minggu kosong.
 - Sheet **TS** dari template: baris mengikuti MC-0, kolom minggu disisip/dihapus sesuai jumlah minggu (rumus rencana/kumulatif, grafik kurva S & batang masa pemeliharaan ikut menyesuaikan), teks SPK / akhir SPK / masa pemeliharaan dari data, kolom NILAI (dulu #REF!) diisi, bobot total tepat 100. Bobot per minggu = angka biasa (bisa diedit di Excel). Kop & tanda tangan dibekukan jadi nilai sehingga TS bisa disimpan sebagai file baru atau ditambahkan ke file MC-0.
 - Baca MC-0: judul KONTRAK / MC.O / PERHITUNGAN TAMBAH KURANG / JMLH dikenali; volume & jumlah diambil dari kelompok MC.O (bukan kontrak).
 - Perbaikan: baris "II.1 Pekerjaan …" kini sub-grup (dulu terbaca grup karena diawali kata PEKERJAAN); "Tambahkan ke file yang sama" lewat LibreOffice kini membawa pengaturan halaman (kertas, muat 1 halaman); objek template tidak lagi tergandakan saat baris pola disalin; error unduhan di jendela Update kini tampil dengan benar.
@@ -366,7 +381,7 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Jendela pilih sheet menampilkan **Kolom harga yang dipakai** + total tiap kelompok (bawaan: paling kanan = hasil akhir). Yang dipakai: harga satuan & jumlah **sebelum pajak**; tarif PPN dibaca dari judul kolom Pajak (0,11 / 11,00).
 - Judul kolom tidak baku dikenali: "H,SATUAN", "SATUA/N" (terpotong 2 baris), "NO,", "TOTAL", "sblm pajak", sel judul gabungan. "Penyedia : …" di kop → data kontraktor.
 - Tanpa sheet bernama RAB, sheet terlihat pertama yang bertabel dipakai otomatis. CLI: `--kelompok n`.
-- Perbaikan: kop RAB hasil tidak lagi menyisakan teks proyek contoh template (Bebandem) bila data kontrak kosong.
+- Perbaikan: kop RAB hasil tidak lagi menyisakan teks proyek contoh template (contoh) bila data kontrak kosong.
 
 ### Buat MC-0: pilih sheet RAB, isi hasil Database + RAB + MC-0
 - Alur: pilih file Excel → **Scan** (semua sheet diperiksa) → app **menanyakan sheet mana yang dipakai sebagai RAB** (sheet bertabel volume/satuan/harga diberi ✓, pilihan otomatis ditandai hijau, sheet tersembunyi bisa ditampilkan) → isi RAB ditampilkan (kuning) → Generate.
@@ -385,7 +400,7 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Panel *Proses* selalu terlihat walau layar laptop pendek; kartu dashboard Laporan Fisik disusun 4 kolom.
 
 **Laporan fisik lengkap — tahap 1** (`scripts/laporan_lengkap.py`, `baca_rab.py`, `kantor.py`,
-`template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx`): template = salinan laporan fisik Bebandem (dibersihkan dari
+`template/TEMPLATE LAPORAN FISIK LENGKAP.xlsx`): template = salinan laporan fisik contoh (dibersihkan dari
 5.751 nama range rusak & 221 link file luar sehingga terbuka dalam detik; kop kontraktor & data kontrak dikosongkan).
 Dialog GUI "Laporan fisik lengkap": file RAB (+ analisa opsional), **Scan RAB** — item yang harganya tidak merujuk
 sheet REKAP ANALISA/analisa, rujukannya #REF!, atau jumlah harganya tidak sama dengan volume × harga ditandai
@@ -421,7 +436,7 @@ cetak PDF) ditandai "segera hadir" (kodenya tetap ada). Aturan laporan harian (`
    **Output harian:** 1 sheet per minggu ("Harian M VII", "Harian M VIII", …) + sheet noted. Di noted, nama item dan
    kolom "Lihat di laporan" adalah link ke sel item pada hari pertama dikerjakan (+N hari); catatan per hari
    (bahan > 10 jenis, tenaga tidak muat) juga link ke blok hari itu.
-   **Belajar dari laporan harian manual (Bebandem, AI_LAPORAN/LAPORAN FISIK.xlsx):** alat mengikuti nama & jumlah
+   **Belajar dari laporan harian manual (contoh, AI_LAPORAN/LAPORAN FISIK.xlsx):** alat mengikuti nama & jumlah
    di isian itu (Meteran 5 M, Gergaji, Linggis, Palu, Gunting Besi, Tang Kakatua, Cetok, Roskam, Kavi, Bak Cat, Kuas,
    Kuas Roll, Gunting Baja, Molen, Bak Adukan, …); material = total per item dalam periode (AHSP x volume), datang
    sekaligus H-1 sebelum item mulai, ditulis dalam satuan beli (semen → sak 50 kg, pasir/split → m3, air tidak
@@ -450,7 +465,7 @@ cetak PDF) ditandai "segera hadir" (kodenya tetap ada). Aturan laporan harian (`
     **bulanan** dan **kurva S** dibuat dari sheet laporan fisik itu sendiri sebagai template (format, sel gabung,
     lebar kolom, tinggi baris, pengaturan cetak). Pilih minggu/bulan (7, 5-7, 1,3,5, terakhir, semua), output
     **digabung** (1 file, 1 sheet per laporan) atau **dipisah** (1 file per jenis), Excel + PDF.
-  - Laporan fisik tanpa sheet **Harian** (mis. Bebandem) memakai template harian bawaan
+  - Laporan fisik tanpa sheet **Harian** (mis. contoh) memakai template harian bawaan
     `template/TEMPLATE HARIAN.xlsx` (diambil dari format Harian Menanga); kop & tanda tangan diisi dari
     sheet Database paket itu (nama range `pekerjaan`, `lokasi`, `nospk`, … atau labelnya).
     Harian:

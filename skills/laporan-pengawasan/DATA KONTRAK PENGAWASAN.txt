@@ -13,7 +13,7 @@ Petunjuk:
 - Teks panjang boleh dilanjutkan ke baris berikutnya, asalkan baris lanjutan
   diawali spasi.
 - Tanggal ditulis seperti: 05 Juni 2026
-- Nilai ditulis seperti  : Rp 16.744.000 (titik, koma dan "Rp" boleh ada)
+- Nilai ditulis seperti  : Rp 15.000.000 (titik, koma dan "Rp" boleh ada)
 - Biarkan kosong jika belum tahu. No. SPK, Nilai SPK dan No. SPMK yang kosong
   tampil "-". Pemberi Tugas, Pekerjaan, Lokasi, Tahun dan Konsultan yang
   kosong diambil dari laporan fisik.
@@ -29,5 +29,6 @@ No. SPK            :
 Tanggal SPK        :
 Nilai SPK          :
 No. SPMK           :
+Kota               :
 
 ================================================================================

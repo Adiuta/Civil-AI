@@ -52,7 +52,7 @@ laporan-pengawasan/
 ```
 <folder proyek>/
 ├── DATA FISIK/                    <- laporan fisik kontraktor
-│   ├── PASAR BEBANDEM/            <- satu subfolder per lokasi/paket fisik
+│   ├── PAKET A/            <- satu subfolder per lokasi/paket fisik
 │   │   ├── LAPORAN FISIK.xlsx     (nama file .xlsx bebas)
 │   │   ├── 1_denah.png, 2_tampak.png, 3_potongan.png, peta_lokasi.png
 │   │   └── dokumentasi/minggu_1/ … minggu_N/   (maks. 4 foto per minggu)
@@ -116,7 +116,7 @@ python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --daftar              # m
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan terakhir
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 5-7          # 3 file: ke-V, ke-VI, ke-VII
-python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --bulanan 2 --paket MENANGA --paket BEBANDEM
+python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --bulanan 2 --paket "PAKET A" --paket "PAKET B"
 python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7 --ai ollama --model qwen3:4b-instruct
 ```
 
@@ -124,7 +124,7 @@ python "<skill>/scripts/buat_ppt.py" "<folder proyek>" --mingguan 7 --ai ollama 
 - Periode: `7` / `VII`, rentang `5-7`, daftar `1,3,5`, `terakhir`, `semua` (sampai minggu/bulan realisasi terakhir). Satu file PPT per periode. `--paket` boleh diulang (default semua paket dalam satu file).
 - Hasil: `<proyek>/LAPORAN PENGAWASAN/PRESENTASI/Presentasi Mingguan ke-VII.pptx` (`--output` untuk folder lain).
 - Isi slide: Cover (kop OPD + logo konsultan) → Ringkasan semua paket (bila >1 paket) → per paket: Informasi paket + peta, Progres (rencana/realisasi/deviasi/progres periode/waktu + uraian), **Kurva S** (chart PowerPoint asli, bisa diedit; paket ber-addendum menampilkan garis kontrak awal dan addendum), Progres per kelompok (tabel + grafik), Kegiatan & catatan pengawas, Dokumentasi (maks. 4 foto) → Kesimpulan & tindak lanjut.
-- **Angka di PPT = angka di sheet M (n) / B (n)** (memakai `hitung()`, `jadwal_untuk()` dan aturan bulanan yang sama). Contoh teruji: Bebandem M (7) rencana 24,090 / realisasi 65,462 / deviasi +41,372; B (2) 41,590 / 92,416, rencana Bulan III 95,811.
+- **Angka di PPT = angka di sheet M (n) / B (n)** (memakai `hitung()`, `jadwal_untuk()` dan aturan bulanan yang sama). Contoh teruji: M (7) rencana 24,090 / realisasi 65,462 / deviasi +41,372; B (2) 41,590 / 92,416, rencana Bulan III 95,811.
 - Minggu/bulan setelah paket selesai: slide menampilkan kondisi akhir 100% dan kalimat "telah selesai pada Minggu ke-…".
 - Jika `template/TEMPLATE PRESENTASI.pptx` ada, master slide-nya dipakai (layout "Blank").
 - Setelah membuat, **render ke PNG** (LibreOffice `soffice --headless --convert-to pdf`, lalu pdftoppm/pymupdf) dan periksa: teks tidak keluar kotak, kurva S benar, foto tidak terpotong. Laporkan peringatan (mis. foto belum ada).
@@ -180,18 +180,18 @@ Format `Label : isi`. Kolom: Pemberi Tugas, Pekerjaan, Lokasi, Tahun Anggaran, K
 
 | Kunci | Fungsi |
 |---|---|
-| `kota` | Kota di baris "Karangasem, September 2026" |
+| `kota` | Kota tempat tanda tangan ("<Kota>, September 2026"); juga isian **Kota** di form data kontrak. Kosong = kabupaten/kota dari lokasi kontrak, atau tanpa kota |
 | `spk_di_dokumen` | `"konsultan"` (default bila No. SPK di form terisi): Cover memakai SPK & pekerjaan pengawasan, Bab I "SPK Konsultan Pengawas Nomor … untuk pengawasan Paket Pekerjaan". `"kontraktor"`: memakai SPK kontraktor. |
 | `tanggal_laporan` | Tanggal laporan akhir (default: akhir kontrak) |
 | `kendala` | Daftar kendala di Bab IV dan slide catatan/kesimpulan |
 | `catatan_mingguan` | `"default"` atau `"3": "..."` per minggu (juga dipakai PPT) |
 | `catatan_bulanan` | `"2": "..."` per bulan (default memakai catatan mingguan default) |
 | `pekerjaan_diawasi` | Menimpa teks "Pekerjaan yang diawasi" per minggu (juga dipakai PPT) |
-| `ganti_kop_cover` | `true`: kop di Cover/Break diganti `logo_opd.png` (kop bawaan template tertulis Pemprov Bali/Bapenda) |
+| `ganti_kop_cover` | `true`: kop di Cover/Break diganti `logo_opd.png` (kop bawaan template kosong). Logo konsultan di bawah Cover/Break diganti `logo_perusahaan.png` |
 
 ## Penting (buat_laporan.py)
 
-- Template Word berisi teks proyek Pasar Hewan Bebandem. Script mencari teks itu lalu menggantinya (kamus `TPL` di `scripts/buat_laporan.py`). Jika template diganti, sesuaikan `TPL`.
+- Template Word/Excel **tidak boleh berisi data kontrak nyata** (nama paket, dinas, kontraktor, konsultan, nama orang/NIP, nomor/nilai SPK, path/pembuat dokumen). Teks yang diganti script memakai penanda `[[PEKERJAAN]]`, `[[KONSULTAN]]`, `[[NO SPK]]`, dst. (kamus `TPL` di `scripts/buat_laporan.py`). Build exe menjalankan `scripts/cek_privasi.py` dan gagal bila ada temuan.
 - **Halaman Break:** tiap label dibuat dari `TEMPLATE BREAK.docx` yang dipangkas jadi 1 halaman (`atur_break`). Label panjang dipecah maks. 2 baris dan hurufnya dikecilkan. Teks kotak diganti lewat range milik kotak teks itu (`TextFrame.TextRange…Duplicate`), bukan `doc.Range(start, end)`.
 - **Kurva S harus tepat pada garis tabel** (`ratakan_kurva`): titik minggu 0 di garis kiri kolom Minggu I, titik minggu terakhir di garis kanan kolom minggu terakhir; 0% di garis bawah area tabel (bawah baris 22), 100% di garis atas (atas baris 11). Sumbu dimunculkan lalu disembunyikan, skala dikunci 0–100, `AxisBetweenCategories = False`, area plot ditempatkan ke kotak F11:<kolom akhir>22 di ruang tambatan. Label "100%" di T11 (rata atas), "0%" di T22 (rata bawah). Saat memeriksa, perbesar sudut kiri bawah dan kanan atas di PDF.
 - Sheet `M (n)` harus bernama `M (1)`, `M (2)`, … karena TS!F27 membacanya lewat INDIRECT. Sheet bulanan bernama `B (n)`.
