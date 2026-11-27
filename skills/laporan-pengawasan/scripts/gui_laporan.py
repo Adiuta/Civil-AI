@@ -2907,37 +2907,10 @@ class App(ctk.CTk):
         self.lbl_fisik = ttk.Label(k, text="", style="Sub.TLabel")
         self.lbl_fisik.pack(anchor="w", padx=20, pady=(0, 14))
 
-        bawah = ctk.CTkFrame(f, fg_color="transparent")
-        bawah.pack(fill="x")
-        ko = ui.Kartu(bawah)
-        ko.pack(side="left", fill="both", expand=True, padx=(0, 5))
-        ctk.CTkLabel(ko, text="Folder hasil", font=ui.huruf(14, True), text_color=ui.TEKS, anchor="w").pack(
-            fill="x", padx=20, pady=(14, 4))
-        bo = ttk.Frame(ko)
-        bo.pack(fill="x", padx=20)
-        self.v_output = tk.StringVar()
-        ttk.Entry(bo, textvariable=self.v_output).pack(side="left", fill="x", expand=True)
-        ttk.Button(bo, text="Pilih…", command=lambda: self.pilih_folder(self.v_output, "Folder hasil")).pack(
-            side="left", padx=(6, 0))
-        ttk.Label(ko, text="kosong = folder LAPORAN PENGAWASAN di sebelah file laporan fisik pertama",
-                  style="Kecil.TLabel").pack(anchor="w", padx=20, pady=(2, 14))
-        kp = ui.Kartu(bawah)
-        kp.pack(side="left", fill="both", expand=True, padx=(5, 0))
-        ctk.CTkLabel(kp, text="Periode", font=ui.huruf(14, True), text_color=ui.TEKS, anchor="w").pack(
-            fill="x", padx=20, pady=(14, 4))
-        fp = ttk.Frame(kp)
-        fp.pack(fill="x", padx=20)
+        self.v_output = tk.StringVar()  # tidak ditampilkan: hasil di LAPORAN PENGAWASAN sebelah laporan fisik
         self.v_minggu, self.v_bulan = tk.StringVar(value="terakhir"), tk.StringVar(value="terakhir")
-        for i, (lbl, var) in enumerate((("Minggu ke-", self.v_minggu), ("Bulan ke-", self.v_bulan))):
-            ttk.Label(fp, text=lbl).grid(row=i, column=0, sticky="w", pady=3)
-            ttk.Combobox(fp, textvariable=var, width=14, values=["terakhir", "semua"]).grid(
-                row=i, column=1, sticky="w", padx=6, pady=3)
-        ttk.Button(fp, text="Lihat minggu/bulan tersedia", command=self.lihat_daftar).grid(
-            row=0, column=2, rowspan=2, sticky="w", padx=(12, 0))
-        ttk.Label(kp, text="Tulis: 7 · 5-7 · 1,3,5 · terakhir · semua — PPT: satu file per minggu/bulan.",
-                  style="Kecil.TLabel").pack(anchor="w", padx=20, pady=(2, 0))
-        self.lbl_paket = ttk.Label(kp, text="", style="Sub.TLabel")
-        self.lbl_paket.pack(anchor="w", padx=20, pady=(4, 14))
+        self.lbl_paket = ttk.Label(k, text="", style="Sub.TLabel")
+        self.lbl_paket.pack(anchor="w", padx=20, pady=(0, 14))
         self.paket = []
 
     # ------------------------------------------------------------ tab 3: buat laporan
@@ -3050,7 +3023,7 @@ class App(ctk.CTk):
                                    if os.path.exists(x["data"]) and bl.adalah_laporan_fisik(x["data"])]
             except Exception:  # noqa: BLE001
                 c["fisik_file"] = []
-        self.v_output.set(c.get("output", ""))
+        self.v_output.set("")
         self.v_fisik2.set(c.get("fisik2") or self.v_fisik.get())
         self.v_out2.set(c.get("output2", ""))
         self.v_model.set(c.get("model", MODEL_SARAN[0]))
@@ -3255,7 +3228,7 @@ class App(ctk.CTk):
         if not daftar:
             t = "Belum ada file. Klik '+ Tambah file…' lalu pilih Excel laporan fisik (hasil menu Laporan Fisik)."
         else:
-            t = (f"{len(daftar)} file. Hasil: {self.folder_output()}"
+            t = (f"{len(daftar)} file. Hasil disimpan di: {self.folder_output()}"
                  + (f"   •   {kurang} paket belum lengkap gambar/foto (boleh menyusul)" if kurang else ""))
         self.lbl_fisik.configure(text=t)
         self._ingat_pilihan()
@@ -3389,15 +3362,71 @@ class App(ctk.CTk):
             a += ["--file", p]
         return a
 
-    def _periode(self, var, nama):
-        spec = var.get().strip() or "terakhir"
+    def _tersedia(self, jenis):
+        """[(nomor, label)] minggu / bulan yang punya realisasi pada file laporan fisik terpilih (gabungan)."""
+        hasil = {}
+        self.configure(cursor="watch")
+        self.update_idletasks()
         try:
-            bl.pilih_periode(spec, range(1, len(bl.ROMAWI)))
-        except SystemExit as e:
-            messagebox.showerror("Periode", str(e))
-            self.nb.select(0)
-            return None
-        return spec
+            for path in self.paket_terpilih():
+                try:
+                    d = bl.hitung(bl.baca_laporan_fisik(path), dict(bl.KONFIG_DEFAULT))
+                except Exception as e:  # noqa: BLE001
+                    messagebox.showerror("Periode", f"Gagal membaca {os.path.basename(path)}:\n{e}")
+                    return []
+                n = len(d["real"])
+                if jenis == "mingguan":
+                    for k in range(1, n + 1):
+                        w = d["minggu"][k - 1]
+                        hasil.setdefault(k, f"Minggu ke-{bl.ROMAWI[k]}   {bl.periode(w['mulai'], w['sampai'])}"
+                                            f"   — realisasi {d['real'][k - 1]['total']:.3f}%".replace(".", ","))
+                else:
+                    for b, info, _, real in bl.minggu_per_bulan(d, n):
+                        hasil.setdefault(b, f"Bulan ke-{bl.ROMAWI[b]}   {bl.periode(info['mulai'], info['sampai'])}"
+                                            f"   — minggu {real[0] + 1}–{real[-1] + 1}")
+        finally:
+            self.configure(cursor="")
+        return sorted(hasil.items())
+
+    def _pilih_periode(self, jenis, lanjut):
+        """Dialog centang minggu / bulan yang dibuat; lanjut(spec '1,3,5') dipanggil bila OK."""
+        daftar = self._tersedia(jenis)
+        if not daftar:
+            messagebox.showwarning("Periode", f"Belum ada {'minggu' if jenis == 'mingguan' else 'bulan'} dengan "
+                                   "realisasi di laporan fisik terpilih.")
+            return
+        nama = "minggu" if jenis == "mingguan" else "bulan"
+        d = ui.Jendela(self)
+        d.title(f"Pilih {nama} yang dibuat")
+        d.transient(self)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=f"Centang {nama} yang dibuat laporannya:", font=("Segoe UI", 10, "bold"),
+                  foreground="#1F3864").pack(anchor="w")
+        lalu = set(str(self.cfg.get(f"pilih_{jenis}", "")).split(","))
+        v = {}
+        kotak = ctk.CTkScrollableFrame(f, fg_color="transparent", height=min(360, 30 * len(daftar) + 10), width=520)
+        kotak.pack(fill="both", expand=True, pady=6)
+        for no, lbl in daftar:
+            v[no] = tk.BooleanVar(value=(str(no) in lalu) if lalu - {""} else no == daftar[-1][0])
+            ttk.Checkbutton(kotak, text=lbl, variable=v[no]).pack(anchor="w", pady=1)
+        bb = ttk.Frame(f)
+        bb.pack(fill="x", pady=(6, 0))
+        ttk.Button(bb, text="Semua", command=lambda: [x.set(True) for x in v.values()]).pack(side="left")
+        ttk.Button(bb, text="Kosongkan", command=lambda: [x.set(False) for x in v.values()]).pack(side="left", padx=6)
+        ttk.Button(bb, text="Terakhir saja",
+                   command=lambda: [x.set(no == daftar[-1][0]) for no, x in v.items()]).pack(side="left")
+
+        def ok():
+            pilih = [str(no) for no, x in v.items() if x.get()]
+            if not pilih:
+                messagebox.showerror("Periode", f"Centang minimal satu {nama}.", parent=d)
+                return
+            self.cfg[f"pilih_{jenis}"] = ",".join(pilih)
+            d.destroy()
+            lanjut(",".join(pilih))
+        ttk.Button(bb, text="Batal", command=d.destroy).pack(side="right")
+        ttk.Button(bb, text="Buat  →", style="Aksi.TButton", command=ok).pack(side="right", padx=6)
 
     def laporan(self, jenis):
         if not self._siap():
@@ -3405,18 +3434,16 @@ class App(ctk.CTk):
         if not IS_WIN:
             messagebox.showwarning("Butuh Windows", "Laporan Excel/Word/PDF butuh Windows + Microsoft Excel & Word.")
             return
+        if jenis in ("mingguan", "bulanan"):
+            self._pilih_periode(jenis, lambda spec: self._laporan(jenis, spec))
+        else:
+            self._laporan(jenis, None)
+
+    def _laporan(self, jenis, spec):
         args = [os.path.join(HERE, "buat_laporan.py")] + self._arg() + ["--output", self.folder_output(),
                                                                        "--jenis", jenis]
-        if jenis == "mingguan":
-            spec = self._periode(self.v_minggu, "minggu")
-            if spec is None:
-                return
-            args += ["--minggu", spec]
-        elif jenis == "bulanan":
-            spec = self._periode(self.v_bulan, "bulan")
-            if spec is None:
-                return
-            args += ["--bulan", spec]
+        if spec:
+            args += ["--minggu" if jenis == "mingguan" else "--bulan", spec]
         if self.v_tanpa_pdf.get():
             args.append("--tanpa-pdf")
         if not messagebox.askokcancel(f"Laporan {jenis}", "Tutup dulu file Excel/Word hasil sebelumnya yang masih "
@@ -3428,24 +3455,20 @@ class App(ctk.CTk):
     def _ppt(self, jenis):
         if not self._siap():
             return
-        spec = self._periode(self.v_minggu if jenis == "mingguan" else self.v_bulan, jenis)
-        if spec is None:
-            return
-        m = self.v_model.get().strip()
-        ai = ["--ai", "tanpa"] if (not m or m == TANPA_AI) else ["--ai", "ollama", "--model", m]
-        args = ([os.path.join(HERE, "buat_ppt.py")] + self._arg() + [f"--{jenis}", spec] + ai
-                + ["--output", os.path.join(self.folder_output(), "PRESENTASI")])
-        self.jalankan(args, f"PPT {jenis}")
+
+        def lanjut(spec):
+            m = self.v_model.get().strip()
+            ai = ["--ai", "tanpa"] if (not m or m == TANPA_AI) else ["--ai", "ollama", "--model", m]
+            args = ([os.path.join(HERE, "buat_ppt.py")] + self._arg() + [f"--{jenis}", spec] + ai
+                    + ["--output", os.path.join(self.folder_output(), "PRESENTASI")])
+            self.jalankan(args, f"PPT {jenis}")
+        self._pilih_periode(jenis, lanjut)
 
     def ppt_mingguan(self):
         self._ppt("mingguan")
 
     def ppt_bulanan(self):
         self._ppt("bulanan")
-
-    def lihat_daftar(self):
-        if self._siap():
-            self.jalankan([os.path.join(HERE, "buat_ppt.py")] + self._arg() + ["--daftar"], "Daftar periode")
 
     # ------------------------------------------------------------ proses
     def jalankan(self, args, judul, hasil=None, exe=None):

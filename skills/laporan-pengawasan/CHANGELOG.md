@@ -28,6 +28,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Laporan Pengawasan: periode dipilih saat membuat laporan
+- Kartu *Folder hasil* & *Periode* dihapus dari tab Sumber; hasil selalu di folder 'LAPORAN PENGAWASAN' di sebelah
+  file laporan fisik (tombol *Buka folder hasil* di tab Buat laporan).
+- Klik **Laporan Mingguan / PPT Mingguan** → jendela daftar minggu yang sudah ada realisasinya (periode tanggal &
+  realisasi %) untuk dicentang (Semua / Kosongkan / Terakhir saja); **Bulanan / PPT Bulanan** sama dengan daftar
+  bulan. Pilihan terakhir diingat.
+
 ### Laporan Pengawasan: arahan deviasi minus di Excel, foto per minggu
 - Laporan **Mingguan & Bulanan (Excel)**: bila deviasi minggu / bulan itu negatif, catatan pengawas ditambah
   arahan: penyedia jasa diinstruksikan menambah tenaga kerja (tukang & pekerja) dan mengatur ulang waktu kerja
