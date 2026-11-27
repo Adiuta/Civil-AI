@@ -21,6 +21,20 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Time Schedule belajar dari TS buatan pengawas
+- Bank pola bawaan kini memuat `ts_aturan`: cara menyusun TS yang dipelajari dari TS buatan pengawas (4 contoh;
+  hanya parameter umum): K3/persiapan cukup minggu 1, item 1 minggu dan 2 minggu bila bobot >= 12 % (diskalakan
+  untuk proyek lebih panjang), jeda antarbangunan & pembagian jendela tahap disetel otomatis, item kecil tetap utuh
+  di satu minggu (tidak terbelah oleh pembentukan kurva).
+- RAB per JENIS PEKERJAAN (grup Beton, Kusen, Atap, Plafon, Cat, Listrik) dikenali otomatis dan dijadwalkan sebagai
+  satu rangkaian tahap (dulu tiap grup dianggap bangunan terpisah sehingga cat/kusen jatuh di minggu awal).
+- Tahap yang sering salah kenal: "Batu Kosong" = pondasi; "Ring-ring / Tatab / Grantangan" = rangka atap.
+- Uji adil (belajar dari 3 TS, uji di TS ke-4): bobot di minggu yang sama dengan TS pengawas 41 % -> 45 %; akurasi
+  kurva terhadap realisasi 27 proyek tetap jauh lebih baik dari aturan lama (8,9 % vs 11,9 %).
+- `pola_jadwal.py - --ts FILE...` mempelajari ulang dari contoh TS baru (sheet TS + MC-0).
+- Perbaikan format: sel minggu TS yang formatnya tercecer di template (mis. minggu ke-4 baris sub-item tanpa 0,000 /
+  garis bawah) kini disamakan dengan minggu 1.
+
 ### Bobot MC-0: total tepat 100,000
 - Kolom bobot MC-0 (V, dipakai TS / Mingguan / Bulanan) dibulatkan 3 desimal lalu selisih total dikoreksi: bila
   jumlah pembulatan kurang/lebih (mis. 99,999 / 100,001), item yang selisih pembulatannya paling dekat 0,0005

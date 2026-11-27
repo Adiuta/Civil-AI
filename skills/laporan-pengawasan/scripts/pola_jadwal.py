@@ -653,6 +653,7 @@ def untuk_rilis(bank, sumber=""):
         "kurva_rencana": bank.get("kurva_rencana"),
         "kurva_realisasi": bank.get("kurva_realisasi"),
         "deviasi_akhir_median": (bank.get("deviasi_akhir") or {}).get("median"),
+        **({"ts_aturan": bank["ts_aturan"]} if bank.get("ts_aturan") else {}),
     }
 
 
@@ -714,9 +715,88 @@ def urutan(nama, jenis=None, bank=None, cadangan=None):
     return s["mulai"]["median"] if s else 0.5
 
 
+# ----------------------------------------------------------------- belajar dari Time Schedule buatan pengawas
+SHEET_MC0 = ("MC O", "MC-0", "MC0", "MC 0", "MC.O", "MC.0")
+
+
+def _contoh_ts(path):
+    """(rencana per item TS, baris MC-0 untuk disusun ulang, jumlah minggu) dari satu file laporan fisik."""
+    import openpyxl
+    import baca_rab as br
+    import jadwal as jd
+    ts = jd.baca_ts(path)
+    wb = openpyxl.load_workbook(path, read_only=True)
+    nama = next((n for n in wb.sheetnames if n.strip().upper() in SHEET_MC0), None)
+    wb.close()
+    if not nama:
+        raise RuntimeError("sheet MC-0 tidak ada")
+    rab = br.baca(path, sheet=nama)
+    it = [b for b in ts["baris"] if b.get("jenis") in ("item", "subitem") and b.get("bobot") and any(b["mg"])]
+    return it, rab, len(ts["minggu"])
+
+
+def _kecocokan(contoh, aturan):
+    """% bobot yang jatuh di minggu yang sama dengan TS contoh (rata-rata antarproyek)."""
+    import jadwal as jd
+    hasil = []
+    for it, rab, N in contoh:
+        b = jd.susun(jd.baris_dari_rab(rab), N, pakai_bank=False, aturan=aturan)
+        gen = [x for x in b if x["jenis"] in ("item", "subitem") and x.get("bobot")]
+        if len(gen) != len(it):
+            continue
+        hasil.append(sum(sum(min(jd.sebaran(g, N).get(w + 1, 0), u["mg"][w] or 0) for w in range(N))
+                         for g, u in zip(gen, it)))
+    return sum(hasil) / len(hasil) if hasil else 0.0
+
+
+def belajar_ts(paths, log=print):
+    """Pelajari cara pengawas menyusun Time Schedule dari file laporan fisik (sheet TS + MC-0). -> aturan susun
+    {k3_mgg, ambang_2mgg, maks_mgg, n_acuan, jeda/campur bangunan & dagang} atau None bila contoh < MIN_N.
+    Hanya parameter umum yang disimpan (tanpa nama/isi proyek)."""
+    import itertools
+    import re as _re
+    import statistics as st
+    import jadwal as jd
+    contoh = []
+    for p in paths:
+        try:
+            contoh.append(_contoh_ts(p))
+        except Exception as e:  # noqa: BLE001
+            log(f"  lewati {p}: {e}")
+    if len(contoh) < MIN_N:
+        log(f"  contoh TS {len(contoh)} (< {MIN_N}): tidak dipelajari")
+        return None
+    k3 = [sum(1 for v in u["mg"] if v) for it, _, _ in contoh for u in it
+          if _re.search(r"SMKK|\bK3\b|KESELAMATAN|SAFETY|APD|HELM|ROMPI|SEPATU", u["uraian"].upper())]
+    dasar = {"k3_mgg": int(st.median(k3)) if k3 else 1, "maks_mgg": 2,
+             "n_acuan": int(st.median(N for _, _, N in contoh))}
+    dagang = [c for c in contoh if jd.per_dagang([x for x in jd.baris_dari_rab(c[1]) if x["jenis"] in
+                                                  ("item", "subitem") and x.get("bobot")])]
+    bangunan = [c for c in contoh if c not in dagang]
+    terbaik = dict(dasar, ambang_2mgg=12, jeda_bangunan=0.2, campur_bangunan=0.3, jeda_dagang=0.1, campur_dagang=0.7)
+    for ambang in (8, 12, 16, 24):
+        for kel, kj, kc in ((bangunan, "jeda_bangunan", "campur_bangunan"), (dagang, "jeda_dagang", "campur_dagang")):
+            if not kel:
+                continue
+            calon = []
+            for jf, cp in itertools.product((0.1, 0.2, 0.3, 0.4), (0.1, 0.3, 0.5, 0.7, 0.9)):
+                a = dict(terbaik, ambang_2mgg=ambang, **{kj: jf, kc: cp})
+                calon.append((_kecocokan(kel, a), jf, cp))
+            skor, jf, cp = max(calon)
+            terbaik_kel = dict(terbaik, ambang_2mgg=ambang, **{kj: jf, kc: cp})
+            if _kecocokan(contoh, terbaik_kel) >= _kecocokan(contoh, terbaik):
+                terbaik = terbaik_kel
+    skor = _kecocokan(contoh, terbaik)
+    log(f"  belajar dari {len(contoh)} TS ({len(bangunan)} per bangunan, {len(dagang)} per jenis pekerjaan): "
+        f"bobot di minggu yang sama dengan TS contoh {skor:.0f}%")
+    return dict(terbaik, n_ts=len(contoh), cocok=round(skor, 1))
+
+
 def main():
     """CLI: belajar dari folder laporan fisik -> bank pola untuk dibundel.
-    python pola_jadwal.py FOLDER [--keluar ../template/bank_pola_jadwal.json]"""
+    python pola_jadwal.py FOLDER [--keluar ../template/bank_pola_jadwal.json]
+        [--ts FILE ...]   file laporan fisik berisi TS buatan pengawas (sheet TS + MC-0) -> aturan susun jadwal
+    FOLDER '-' = pakai bank yang ada, hanya perbarui aturan TS."""
     import argparse
     import glob
     import json
@@ -724,7 +804,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")
     ap.add_argument("--keluar", default=path_bank())
+    ap.add_argument("--ts", nargs="*", default=[])
     a = ap.parse_args()
+    if a.folder == "-":
+        b = muat_bank(a.keluar) or {}
+        if a.ts:
+            b["ts_aturan"] = belajar_ts(a.ts) or b.get("ts_aturan")
+        with open(a.keluar, "w", encoding="utf-8") as f:
+            json.dump(b, f, ensure_ascii=False, indent=1)
+        print(f"aturan TS diperbarui -> {a.keluar}")
+        return
     ringkasan = []
     for f in sorted(glob.glob(os.path.join(a.folder, "**", "*.xls*"), recursive=True)):
         try:
@@ -734,7 +823,10 @@ def main():
             print("OK  ", os.path.basename(f))
         except Exception as e:  # noqa: BLE001
             print("LEWAT", os.path.basename(f), "-", e)
-    b = untuk_rilis(gabung(ringkasan), sumber=f"{len(ringkasan)} laporan terbaca")
+    g = gabung(ringkasan)
+    if a.ts:
+        g["ts_aturan"] = belajar_ts(a.ts)
+    b = untuk_rilis(g, sumber=f"{len(ringkasan)} laporan terbaca")
     with open(a.keluar, "w", encoding="utf-8") as f:
         json.dump(b, f, ensure_ascii=False, indent=1)
     print(f"bank pola: {b['n_proyek']} proyek -> {a.keluar}")

@@ -1,6 +1,6 @@
 {
  "versi": 1,
- "keterangan": "Pola jadwal hasil belajar dari laporan fisik yang sudah selesai (anonim, statistik gabungan). mulai/selesai/durasi relatif terhadap durasi proyek (0 = awal, 1 = akhir); bobot dalam %.",
+ "keterangan": "Pola jadwal hasil belajar dari laporan fisik yang sudah selesai (anonim, statistik gabungan). mulai/selesai/durasi relatif terhadap durasi proyek (0 = awal, 1 = akhir); bobot dalam %. ts_aturan: cara menyusun Time Schedule yang dipelajari dari TS buatan pengawas (parameter umum saja).",
  "sumber": "laporan fisik pengawasan 2021-2025",
  "n_proyek": 42,
  "per_jenis": {
@@ -1408,5 +1408,17 @@
   90.01,
   99.4
  ],
- "deviasi_akhir_median": 4.662
+ "deviasi_akhir_median": 4.662,
+ "ts_aturan": {
+  "k3_mgg": 1,
+  "maks_mgg": 2,
+  "n_acuan": 6,
+  "ambang_2mgg": 12,
+  "jeda_bangunan": 0.1,
+  "campur_bangunan": 0.5,
+  "jeda_dagang": 0.4,
+  "campur_dagang": 0.9,
+  "n_ts": 4,
+  "cocok": 49.7
+ }
 }

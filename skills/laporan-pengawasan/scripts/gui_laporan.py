@@ -961,8 +961,9 @@ class JendelaKurvaS(ui.Jendela):
             import pola_jadwal as pj
             b = pj.muat_bank()
             if b:
+                ts = (b.get("ts_aturan") or {}).get("n_ts")
                 self.l_minggu.configure(text=self.l_minggu.cget("text") + f"  •  kurva S dari pengalaman "
-                                                                          f"{b.get('n_proyek', '?')} proyek")
+                                        f"{b.get('n_proyek', '?')} proyek" + (f", pola TS dari {ts} contoh" if ts else ""))
         except Exception:  # noqa: BLE001
             pass
         self._isi_tabel()

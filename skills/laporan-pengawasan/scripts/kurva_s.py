@@ -271,6 +271,10 @@ def _buat(jdw, path_out, template, mesin, log, logo_opd, logo_konsultan, kop_kon
         urut = ["grup", "subgrup", "induk", "item", "subitem"]
         for i, j in enumerate(urut):
             k.salin_baris(SHEET, pola.get(j, pola["item"]), "_pola", i + 1)
+            # template punya sel minggu yang formatnya tercecer (mis. minggu ke-4 tanpa format 0,000 / garis bawah):
+            # format minggu 1 dipakai untuk semua kolom minggu baris pola (isi ditimpa saat baris ditulis)
+            for c in range(KOL_MINGGU + 1, kol_akhir + 1):
+                k.salin_blok("_pola", i + 1, KOL_MINGGU, i + 1, KOL_MINGGU, "_pola", i + 1, c)
         # 4. ukuran blok baris
         if d > 0:
             k.sisip_baris(SHEET, i_awal + 2, d)

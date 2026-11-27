@@ -269,12 +269,54 @@ def baris_dari_rab(rab):
     return hasil
 
 
-def durasi(bobot, n_minggu):
-    d = 1 if bobot < 12 else 2 if bobot < 24 else 3
+def durasi(bobot, n_minggu, aturan=None):
+    """Lama item (minggu). Bawaan: 1 / 2 / 3 minggu untuk bobot < 12 / < 24 / >= 24 %. Dengan aturan hasil belajar
+    (TS buatan pengawas): 1 minggu, 2 minggu bila bobot >= ambang, diskalakan dengan durasi proyek (pola dari proyek
+    'n_acuan' minggu)."""
+    if not aturan:
+        d = 1 if bobot < 12 else 2 if bobot < 24 else 3
+    else:
+        d = 1 if bobot < aturan.get("ambang_2mgg", 12) else aturan.get("maks_mgg", 2)
+        d = round(d * max(1.0, n_minggu / (aturan.get("n_acuan") or n_minggu)))
     return max(1, min(d, n_minggu))
 
 
-def susun(baris, n_minggu, jenis=None, pakai_bank=True):
+# aturan penyusunan bawaan (sebelum belajar); bank pola 'ts_aturan' (dipelajari dari TS buatan pengawas) menimpanya
+ATURAN_BAWAAN = {"k3_mgg": 2, "jeda_bangunan": 0.4, "campur_bangunan": 0.5, "jeda_dagang": 0.4, "campur_dagang": 0.5,
+                 "dagang": False}
+POLA_TAHAP_TAMBAHAN = (("pondasi", r"BATU KOSONG"), ("rangka atap", r"RING ?- ?RING|TATAB|GRANTANGAN"))
+
+
+def aturan_susun(pakai_bank=True):
+    a = dict(ATURAN_BAWAAN)
+    if pakai_bank:
+        try:
+            import pola_jadwal as pj
+            b = (pj.muat_bank() or {}).get("ts_aturan")
+            if b:
+                a.update(b)
+                a["belajar"] = True
+        except Exception:  # noqa: BLE001
+            pass
+    return a
+
+
+def per_dagang(items, ambang=0.7):
+    """True bila grup RAB = JENIS PEKERJAAN (grup Beton, Kusen, Atap, Plafon, Cat, ...: tiap grup didominasi satu
+    tahap), bukan per BANGUNAN (angkul-angkul, pagar depan, ...: tiap grup campuran tahap)."""
+    gr = {}
+    for x in items:
+        if x["tahap"] in ("persiapan", "akhir"):
+            continue
+        gr.setdefault(x["grup"], {}).setdefault(x["tahap"], 0.0)
+        gr[x["grup"]][x["tahap"]] += x["bobot"]
+    if len(gr) < 3:
+        return False
+    dom = [max(v.values()) / (sum(v.values()) or 1) for v in gr.values()]
+    return sum(dom) / len(dom) >= ambang
+
+
+def susun(baris, n_minggu, jenis=None, pakai_bank=True, aturan=None):
     """Isi 'mulai' (minggu ke-, 1-based) & 'durasi' tiap item secara otomatis. Mengubah `baris` di tempat.
     jenis: teks nama paket/kegiatan (untuk memilih pola jenis bangunan: sekolah, pasar, gedung, ...).
     Bila bank pola bawaan (template/bank_pola_jadwal.json, hasil belajar dari laporan fisik yang sudah selesai)
@@ -284,31 +326,43 @@ def susun(baris, n_minggu, jenis=None, pakai_bank=True):
     for x in items:
         x.pop("porsi", None)  # sebaran lama (bank pola / TS lama) disusun ulang
     N = max(1, n_minggu)
+    at = dict(ATURAN_BAWAAN, **aturan, belajar=True) if aturan else aturan_susun(pakai_bank)
+    belajar = at.get("belajar")
+    if belajar:  # tahap yang sering salah kenal (batu kosong = pondasi; ring-ring / tatab = rangka atap Bali)
+        for x in items:
+            for t, pola in POLA_TAHAP_TAMBAHAN:
+                if re.search(pola, x["uraian"].upper()):
+                    x["tahap"] = t
+    dagang = belajar and per_dagang(items)
+    jeda_f = at["jeda_dagang"] if dagang else at["jeda_bangunan"]
+    campur = at["campur_dagang"] if dagang else at["campur_bangunan"]
     awal_kerja = 2 if N >= 4 else 1
-    # bangunan = grup yang punya item non-persiapan
+    # bangunan = grup yang punya item non-persiapan. RAB per JENIS PEKERJAAN (grup Beton, Atap, Cat, ...): seluruh
+    # pekerjaan dianggap satu bangunan supaya tahapnya berurutan di sepanjang proyek (bukan grup demi grup).
+    kunci_grup = (lambda x: 0) if dagang else (lambda x: x["grup"])
     bangunan = []
     for x in items:
-        if x["tahap"] not in ("persiapan", "akhir") and x["grup"] not in bangunan:
-            bangunan.append(x["grup"])
+        if x["tahap"] not in ("persiapan", "akhir") and kunci_grup(x) not in bangunan:
+            bangunan.append(kunci_grup(x))
     G = max(1, len(bangunan))
     rentang = N - awal_kerja + 1
-    jeda = int(rentang * 0.4 / (G - 1)) if G > 1 else 0
+    jeda = int(rentang * jeda_f / (G - 1)) if G > 1 else 0
     for x in items:
         if x["tahap"] == "persiapan":
-            x["mulai"], x["durasi"] = 1, (min(2, N) if re.search(r"SMKK|\bK3\b|KESELAMATAN", x["uraian"].upper())
-                                          else 1)
+            x["mulai"], x["durasi"] = 1, (min(at["k3_mgg"], N) if re.search(r"SMKK|\bK3\b|KESELAMATAN",
+                                                                            x["uraian"].upper()) else 1)
         elif x["tahap"] == "akhir":
             x["mulai"], x["durasi"] = N, 1
     for i, g in enumerate(bangunan):
         mulai_g = min(awal_kerja + i * jeda, N)
         L = N - mulai_g + 1
-        isi = [x for x in items if x["grup"] == g and x["tahap"] not in ("persiapan", "akhir")]
+        isi = [x for x in items if kunci_grup(x) == g and x["tahap"] not in ("persiapan", "akhir")]
         # jendela tiap tahap: bersambung tanpa celah, panjang ~ campuran bobot & jumlah item
         ada = [t for t in TAHAP if any(x["tahap"] == t for x in isi)]
         T = sum(x["bobot"] for x in isi) or 1
         n = len(isi) or 1
-        berat = {t: 0.5 * sum(x["bobot"] for x in isi if x["tahap"] == t) / T +
-                 0.5 * sum(1 for x in isi if x["tahap"] == t) / n for t in ada}
+        berat = {t: campur * sum(x["bobot"] for x in isi if x["tahap"] == t) / T +
+                 (1 - campur) * sum(1 for x in isi if x["tahap"] == t) / n for t in ada}
         kum = 0.0
         for t in ada:
             a0 = int(kum * L)
@@ -317,7 +371,7 @@ def susun(baris, n_minggu, jenis=None, pakai_bank=True):
             ws, Ls = mulai_g + a0, a1 - a0 + 1
             anggota = [x for x in isi if x["tahap"] == t]
             for j, x in enumerate(anggota):
-                d = min(durasi(x["bobot"], Ls), Ls)
+                d = min(durasi(x["bobot"], N, at if belajar else None), Ls)
                 if x["bobot"] >= 0.5 * sum(y["bobot"] for y in anggota):
                     d = Ls  # item dominan di tahapnya mengisi seluruh jendela tahap
                 m = ws + (j * Ls) // len(anggota)
@@ -325,12 +379,12 @@ def susun(baris, n_minggu, jenis=None, pakai_bank=True):
     for x in items:  # jaga-jaga (mis. tanpa bangunan)
         x.setdefault("mulai", 1)
         x.setdefault("durasi", 1)
-    if pakai_bank:  # bentuk kurva S mengikuti pengalaman (bank pola bawaan), bila ada
+    if pakai_bank and not aturan:  # bentuk kurva S mengikuti pengalaman (bank pola bawaan), bila ada
         try:
             import pola_jadwal as pj
             target = pj.kurva_target(N, jenis)
             if target:
-                bentuk_kurva(baris, N, target)
+                bentuk_kurva(baris, N, target, at.get("ambang_2mgg") if belajar else None)
         except Exception:  # noqa: BLE001
             pass
     return baris
@@ -350,7 +404,7 @@ def _isi_jendela(anggota, ws, Ls):
 AMBANG_SERPIH = 0.15
 
 
-def bentuk_kurva(baris, n_minggu, target):
+def bentuk_kurva(baris, n_minggu, target, utuh_di_bawah=None):
     """Sebaran bobot item mengikuti kurva S `target` (kumulatif % per minggu 1..n, hasil belajar dari laporan fisik
     yang sudah selesai). URUTAN pekerjaan dari jadwal awal tetap; yang diubah hanya 'kecepatan'-nya: tiap potongan
     bobot di jadwal awal (posisi kumulatif C) dipindah ke minggu yang kumulatif targetnya sama (pemetaan kuantil).
@@ -393,6 +447,9 @@ def bentuk_kurva(baris, n_minggu, target):
                 break
             tetangga = tepi + 1 if tepi == u0 else tepi - 1
             baru[tetangga] = baru.get(tetangga, 0.0) + baru.pop(tepi)
+        # pola TS pengawas: item kecil (bobot < ambang 2 minggu) utuh di SATU minggu (minggu dengan bagian terbesar)
+        if utuh_di_bawah and x["bobot"] < utuh_di_bawah and len(baru) > 1:
+            baru = {max(baru, key=baru.get): sum(baru.values())}
         x["porsi"] = {str(u): round(v, 6) for u, v in sorted(baru.items())}
         x["mulai"], x["durasi"] = min(baru), max(baru) - min(baru) + 1
     return baris
