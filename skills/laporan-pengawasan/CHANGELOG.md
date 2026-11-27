@@ -28,6 +28,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Laporan CEK RAB yang gagal disimpan tidak lagi menghentikan pembuatan MC-0.
 - Pesan "langkah sebelumnya sudah tersimpan" tidak muncul lagi bila yang gagal langkah pertama.
 
+### Template laporan mingguan / bulanan: header tanpa warna
+- Header kop (logo konsultan, judul laporan, kop dinas — baris 3–10 sheet M (1), juga dipakai laporan bulanan)
+  kini **tanpa isian warna (no fill)**, sehingga gambar kop tidak tampak beda warna dengan latarnya. Judul bagian
+  (Informasi Umum, Illustrasi Bangunan, Progres Report) tetap berwarna; garis, gambar & macro template tidak berubah.
+
 ### Laporan Pengawasan: periode dipilih saat membuat laporan
 - Kartu *Folder hasil* & *Periode* dihapus dari tab Sumber; hasil selalu di folder 'LAPORAN PENGAWASAN' di sebelah
   file laporan fisik (tombol *Buka folder hasil* di tab Buat laporan).
