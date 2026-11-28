@@ -789,9 +789,9 @@ def buat_satu(a, no, mingguan, paket, cfg, tpl_dir, src_root, ai, out_dir):
                             maks_kalimat=5)
     slide_penutup(deck, data, kendala, kes, sumber)
 
-    nama_f = f"Presentasi {jenis} ke-{ROMAWI[no]}"
+    nama_f = bl.nama_hasil(f"Presentasi {jenis.title()} {ROMAWI[no]}", out_dir, "")
     if a.paket and len(data) == 1:
-        nama_f += f" - {data[0][0]}"
+        nama_f += f" {data[0][0]}"
     keluar = os.path.join(out_dir, nama_f + ".pptx")
     try:
         deck.simpan(keluar)

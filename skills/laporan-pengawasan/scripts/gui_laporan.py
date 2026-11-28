@@ -97,18 +97,9 @@ GAMBAR_PAKET = [("1_denah", "Denah"), ("2_tampak", "Tampak"), ("3_potongan", "Po
 
 
 # ------------------------------------------------------------------ util
-FOLDER_UMUM = {"LAPORAN FISIK", "LAPORAN PENGAWASAN", "HASIL", "OUTPUT", "LAPORAN MINGGUAN DAN BULANAN"}
-
-
 def nama_hasil(jenis, folder):
     """Nama file hasil: '<jenis> <nama folder hasil>.xlsx', mis. 'MC0 SDN 2 Sangkan Gunung.xlsx'."""
-    folder = os.path.normpath(folder or "")
-    nm = os.path.basename(folder)
-    if nm.upper() in FOLDER_UMUM:  # subfolder hasil bawaan -> nama folder proyek di atasnya
-        nm = os.path.basename(os.path.dirname(folder))
-    nm = nm or "PROYEK"
-    nm = re.sub(r'[\\/:*?"<>|]+', " ", nm).strip()
-    return f"{jenis} {nm}.xlsx"
+    return bl.nama_hasil(jenis, folder)
 
 
 def muat_cfg():
@@ -3514,7 +3505,8 @@ class App(ctk.CTk):
         if not messagebox.askokcancel(f"Laporan {jenis}", "Tutup dulu file Excel/Word hasil sebelumnya yang masih "
                                                          "terbuka.\n\nLanjut?"):
             return
-        hasil = os.path.join(self.folder_output(), "LAPORAN PENGAWASAN.pdf") if jenis == "lengkap" else None
+        hasil = os.path.join(self.folder_output(), bl.nama_hasil("Laporan Pengawasan", self.folder_output(), ".pdf")) \
+            if jenis == "lengkap" else None
         self.jalankan(args, f"Laporan {jenis}", hasil)
 
     def _ppt(self, jenis):

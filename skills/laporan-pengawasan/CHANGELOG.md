@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Pengawasan: nama file seragam <jenis> <nama folder>
+- Excel `Laporan Pengawasan <folder>.xlsx`; PDF `Laporan Pengawasan <folder>.pdf` (lengkap), `Laporan Akhir
+  <folder>.pdf`, `Pengawasan Mingguan I-III <folder>.pdf` / `Pengawasan Bulanan II <folder>.pdf`; Word `Cover`,
+  `Laporan Akhir`, `Pembatas <label>`, `Belakang` + ` <folder>.docx`; PPT `Presentasi Mingguan V <folder>.pptx`.
+- Nama folder = folder proyek (subfolder bawaan LAPORAN PENGAWASAN / PRESENTASI / LAPORAN FISIK dilewati); satu
+  fungsi `nama_hasil()` dipakai bersama Laporan Fisik, Laporan Pengawasan & PPT.
+
 ### Nama file hasil: <jenis> <nama folder>
 - File hasil Laporan Fisik kini bernama `<jenis> <nama folder hasil>.xlsx`, mis. `MC0 SDN 2 Sangkan Gunung.xlsx`,
   `TS ...`, `Re-Schedule ...`, `Laporan Fisik ...`, `CCO I ...`, `Mingguan ...`, `Mingguan Add ...`, `Bulanan ...`,

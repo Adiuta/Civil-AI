@@ -81,6 +81,24 @@ KONFIG_DEFAULT = {
 
 
 # ----------------------------------------------------------------- util
+# subfolder hasil bawaan: nama file memakai nama folder proyek di atasnya
+FOLDER_UMUM = {"LAPORAN FISIK", "LAPORAN PENGAWASAN", "HASIL", "OUTPUT", "LAPORAN MINGGUAN DAN BULANAN", "PRESENTASI"}
+
+
+def nama_folder(folder):
+    """Nama folder proyek untuk nama file hasil (subfolder bawaan seperti 'LAPORAN PENGAWASAN' dilewati)."""
+    folder = os.path.normpath(os.path.abspath(folder or "."))
+    while os.path.basename(folder).upper() in FOLDER_UMUM and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    nm = re.sub(r'[\\/:*?"<>|]+', " ", os.path.basename(folder)).strip()
+    return nm or "PROYEK"
+
+
+def nama_hasil(jenis, folder, ext=".xlsx"):
+    """Nama file hasil seragam: '<jenis> <nama folder>', mis. 'MC0 SDN 2 Sangkan Gunung.xlsx'."""
+    return f"{jenis} {nama_folder(folder)}{ext}"
+
+
 def log(msg):
     print(msg, flush=True)
 
@@ -1765,6 +1783,15 @@ def atur_break(doc, label):
             s.Height = s.Height * 1.9
 
 
+def nama_word(nama, out_dir):
+    """Nama file Word hasil: 'Cover <folder>.docx', 'Laporan Akhir <folder>.docx', 'Pembatas <label> <folder>.docx',
+    'Belakang <folder>.docx' (kunci internal tetap 'COVER.docx' dst.)."""
+    jenis = {"COVER.docx": "Cover", "LAPORAN AKHIR.docx": "Laporan Akhir", "BELAKANG.docx": "Belakang"}.get(nama)
+    if jenis is None and nama.startswith("BREAK - "):
+        jenis = "Pembatas " + nama[len("BREAK - "):-len(".docx")]
+    return nama_hasil(jenis or os.path.splitext(nama)[0], out_dir, ".docx")
+
+
 def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, paket=None):
     paket = paket or [("", d)]
     tahun = d["tahun"]
@@ -1792,7 +1819,7 @@ def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, p
             if not os.path.exists(p_src):
                 peringatan.append(f"Template {sumber} tidak ada, dilewati.")
                 continue
-            p_out = os.path.join(out_dir, nama)
+            p_out = os.path.join(out_dir, nama_word(nama, out_dir))
             shutil.copyfile(p_src, p_out)
             doc = wd.Documents.Open(os.path.abspath(p_out))
             pas = pasangan_spk(d, cfg, nama) + list(umum)
@@ -2228,7 +2255,7 @@ def main():
                     continue
                 terpilih += no
                 log(f"    {pk['label'] or 'paket'}: {', '.join(lembar)}")
-            nama = f"Laporan Pengawasan - {pk['label']}" if multi else "Laporan Pengawasan"
+            nama = f"Laporan Pengawasan {pk['label']}" if multi else nama_hasil("Laporan Pengawasan", out_dir, "")
             lbl = f"[{pk['label']}] " if multi else ""
             folder_x = os.path.join(out_dir, pk["label"] if multi else "LAPORAN MINGGUAN DAN BULANAN")
             os.makedirs(folder_x, exist_ok=True)
@@ -2268,16 +2295,17 @@ def main():
                     urutan.append((word_pdf["BREAK"][i], None))
                 urutan += [(p, None) for p in pk["pdf"]]
             urutan.append((word_pdf["BELAKANG.docx"], None))
-            nama_pdf = "LAPORAN PENGAWASAN.pdf"
+            nama_pdf = nama_hasil("Laporan Pengawasan", out_dir, ".pdf")
         elif jenis == "akhir":
             urutan = [(word_pdf[n], None) for n in ("COVER.docx", "LAPORAN AKHIR.docx", "BELAKANG.docx")
                       if n in word_pdf]
-            nama_pdf = "LAPORAN AKHIR.pdf"
+            nama_pdf = nama_hasil("Laporan Akhir", out_dir, ".pdf")
         else:
             urutan = [(p, None) for pk in paket for p in pk["pdf"]]
-            nama_pdf = f"LAPORAN {jenis.upper()} {teks_periode(sorted(set(terpilih)))}.pdf"
+            per = teks_periode(sorted(set(terpilih)))
+            nama_pdf = nama_hasil(f"Pengawasan {jenis.title()} {per}", out_dir, ".pdf")
         if len(paket) == 1 and multi and jenis != "lengkap":
-            nama_pdf = nama_pdf[:-4] + f" - {paket[0]['label']}.pdf"
+            nama_pdf = nama_pdf[:-4] + f" {paket[0]['label']}.pdf"
         keluar = os.path.join(out_dir, nama_pdf)
         try:
             hal = gabung_pdf(urutan, keluar)
