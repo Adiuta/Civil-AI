@@ -1666,7 +1666,8 @@ class JendelaLengkap(ui.Jendela):
                    "mulai": mulai.isoformat(), "ke": self.v_ke_add.get().strip() or "I"}
         out = self.v_out.get().strip() or os.path.dirname(self.v_rab.get().strip())
         data = {k: v.get().strip() for k, v in self.v.items()}
-        hasil = os.path.join(out, nama_hasil("Laporan Fisik", out))
+        # laporan lengkap (MC-0 + laporan lain) = 'Laporan Fisik <folder>'; hanya MC-0 = 'MC0 <folder>'
+        hasil = os.path.join(out, nama_hasil("MC0" if langkah == ["mc0"] else "Laporan Fisik", out))
         if os.path.exists(hasil) and not messagebox.askyesno(
                 self.title(), f"File sudah ada:\n{hasil}\n\nTimpa (dibuat ulang dari awal)?", parent=self):
             return
