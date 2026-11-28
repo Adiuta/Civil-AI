@@ -154,6 +154,13 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
             kanan = [None] * (N * LEBAR)
             if j in ("item", "subitem"):
                 vol_mg = volume_draf(b, N) if isi == "draf" else [None] * N
+                if isi == "draf" and link and not b.get("awal") and len(ts.get("kol_mg") or []) >= N:
+                    # draf = RUMUS dari rencana TS (volume x bobot minggu itu / bobot item): bobot minggu yang digeser
+                    # manual di sheet TS ikut menggeser draf Mingguan (lalu Bulanan & Realisasi Pelaksanaan)
+                    kt = ts.get("kol") or {}
+                    tv, tb = ll.sel(ts["sheet"], kt.get("vol", "G"), b["r"]), ll.sel(ts["sheet"], kt.get("bobot", "J"), b["r"])
+                    vol_mg = [(lambda tw: f'=IF(OR(N({tw})=0,N({tb})=0),"",ROUND(N({tv})*N({tw})/N({tb}),3))')(
+                        ll.sel(ts["sheet"], L(ts["kol_mg"][w]), b["r"])) for w in range(N)]
                 for w in range(N):
                     c = K0 + w * LEBAR
                     C = [L(c + x) for x in range(LEBAR)]
@@ -162,7 +169,7 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
                     kanan[w * LEBAR + 2] = f'=IF(N({C[0]}{r})+N({C[1]}{r})=0," ",N({C[0]}{r})+N({C[1]}{r}))'
                     kanan[w * LEBAR + 3] = f"=IFERROR({C[2]}{r}/$H{r}*100,\" \")"
                     kanan[w * LEBAR + 4] = f"=IFERROR({C[3]}{r}*$J{r}/100,\" \")"
-                    n_isi += 1 if vol_mg[w] else 0
+                    n_isi += 1 if vol_mg[w] not in (None, "", 0) else 0
             k.tulis_baris(SHEET, r, K0, kanan)
         k.tampilkan_baris(SHEET, i_awal, i_akhir2 + 1)
         k.hapus_sheet("_pola")

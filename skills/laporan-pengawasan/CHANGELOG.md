@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### TS digeser manual -> Mingguan, Bulanan, Realisasi ikut
+- Draf "dalam minggu ini" di Laporan Mingguan (isian "draf dari rencana kurva S", di file yang sama dengan TS) kini
+  RUMUS: volume x bobot minggu itu di TS / bobot item. Bobot rencana yang digeser manual di sheet TS langsung
+  menggeser draf Mingguan, lalu Bulanan (rekap dari Mingguan) dan Realisasi Pelaksanaan. Rencana kumulatif
+  Mingguan/Bulanan dan rencana per item Real Pel memang sudah rumus ke TS. Mingguan Add (addendum) tetap nilai.
+  Diuji: item dipindah minggu 2 -> 3 di TS; TS per minggu & kumulatif, Mingguan (RENCANA & draf), Real Pel ikut.
+
 ### Time Schedule: kurva S baku (naik lalu turun simetris)
 - Rencana PER MINGGU kini berpola 1, 2, 3, ..., puncak, ..., 3, 2, 1 (mis. 6 minggu: 8,3 / 16,7 / 25 / 25 / 16,7 /
   8,3 %), sehingga kumulatifnya berbentuk S. Item diurutkan menurut jadwal (tahap, baris RAB) lalu dideret di
