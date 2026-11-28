@@ -320,8 +320,9 @@ def susun(baris, n_minggu, jenis=None, pakai_bank=True, aturan=None):
     """Isi 'mulai' (minggu ke-, 1-based) & 'durasi' tiap item secara otomatis. Mengubah `baris` di tempat.
     jenis: teks nama paket/kegiatan (untuk memilih pola jenis bangunan: sekolah, pasar, gedung, ...).
     Bila bank pola bawaan (template/bank_pola_jadwal.json, hasil belajar dari laporan fisik yang sudah selesai)
-    tersedia, urutan item tetap dari aturan tahap tetapi kurva S rencananya dibentuk mengikuti pengalaman itu
-    (bentuk_kurva); tanpa bank -> aturan tahap saja."""
+    tersedia, aturan susun hasil belajar (TS pengawas) dipakai. Sebaran bobot lalu dibentuk menjadi kurva S baku:
+    rencana per minggu naik lalu turun simetris 1,2,3,..,puncak,..,3,2,1 (bentuk_s); pakai_bank=False -> aturan
+    tahap saja, bobot dibagi rata."""
     items = [x for x in baris if x["jenis"] in ("item", "subitem") and (x.get("bobot") or 0) > 0]
     for x in items:
         x.pop("porsi", None)  # sebaran lama (bank pola / TS lama) disusun ulang
@@ -379,14 +380,9 @@ def susun(baris, n_minggu, jenis=None, pakai_bank=True, aturan=None):
     for x in items:  # jaga-jaga (mis. tanpa bangunan)
         x.setdefault("mulai", 1)
         x.setdefault("durasi", 1)
-    if pakai_bank and not aturan:  # bentuk kurva S mengikuti pengalaman (bank pola bawaan), bila ada
-        try:
-            import pola_jadwal as pj
-            target = pj.kurva_target(N, jenis)
-            if target:
-                bentuk_kurva(baris, N, target, at.get("ambang_2mgg") if belajar else None)
-        except Exception:  # noqa: BLE001
-            pass
+    if pakai_bank and not aturan:
+        # kurva S baku: rencana per minggu naik lalu turun simetris (1,2,3,..,puncak,..,3,2,1)
+        bentuk_s(baris, N, kurva_segitiga(N), at.get("ambang_2mgg", 12) if belajar else 12)
     return baris
 
 
@@ -404,55 +400,139 @@ def _isi_jendela(anggota, ws, Ls):
 AMBANG_SERPIH = 0.15
 
 
-def bentuk_kurva(baris, n_minggu, target, utuh_di_bawah=None):
-    """Sebaran bobot item mengikuti kurva S `target` (kumulatif % per minggu 1..n, hasil belajar dari laporan fisik
-    yang sudah selesai). URUTAN pekerjaan dari jadwal awal tetap; yang diubah hanya 'kecepatan'-nya: tiap potongan
-    bobot di jadwal awal (posisi kumulatif C) dipindah ke minggu yang kumulatif targetnya sama (pemetaan kuantil).
-    Hasil per item disimpan sebagai 'porsi' {minggu: nilai} (dipakai sebaran()); 'mulai'/'durasi' ikut disesuaikan.
-    Item yang kemudian diubah manual (mulai/durasi) kembali dibagi rata (porsi dihapus)."""
+def kurva_segitiga(n_minggu):
+    """Kurva S rencana baku: bobot PER MINGGU naik lalu turun simetris (1, 2, 3, ..., puncak, ..., 3, 2, 1),
+    sehingga kumulatifnya berbentuk S. -> kumulatif % minggu 1..n."""
     N = max(1, n_minggu)
+    w = [min(i, N + 1 - i) for i in range(1, N + 1)]
+    t, k, out = sum(w), 0, []
+    for x in w:
+        k += x
+        out.append(k / t * 100)
+    return out
+
+
+def bentuk_s(baris, n_minggu, target=None, ambang_utuh=12.0):
+    """Sebar bobot item supaya rencana PER MINGGU mengikuti `target` (kumulatif %, bawaan kurva_segitiga: naik lalu
+    turun simetris). Item diurutkan menurut jadwal awal (minggu mulai, lalu urutan baris) dan dideret di sumbu
+    kumulatif 0..100; posisi tiap item dipetakan ke minggu lewat target. Item kecil (bobot < ambang_utuh) utuh di
+    minggu tempat titik tengahnya jatuh; item besar dibagi ke minggu-minggu yang dilaluinya (serpihan tepi
+    < AMBANG_SERPIH digabung). Hasil: 'porsi' {minggu: nilai} + mulai/durasi."""
+    N = max(1, n_minggu)
+    target = target or kurva_segitiga(N)
     items = [x for x in baris if x["jenis"] in ("item", "subitem") and x.get("bobot") and x.get("mulai")]
-    if not items or not target or len(target) != N:
+    if not items or len(target) != N:
         return baris
-    per_item = [sebaran(x, N) for x in items]
-    per = [sum(d.get(w, 0.0) for d in per_item) for w in range(1, N + 1)]
-    tot = sum(per)
-    if tot <= 0:
-        return baris
-    C = [0.0]
-    for v in per:
-        C.append(C[-1] + v)
+    tot = sum(x["bobot"] for x in items)
     T = [0.0] + [max(0.0, min(100.0, t)) / 100 * tot for t in target]
     for i in range(1, len(T)):
         T[i] = max(T[i], T[i - 1])
     T[-1] = tot
-    for x, d in zip(items, per_item):
-        baru = {}
-        for w, v in d.items():
-            lebar = C[w] - C[w - 1]
-            if v <= 0 or lebar <= 1e-12:
-                continue
-            for u in range(1, N + 1):
-                ov = min(C[w], T[u]) - max(C[w - 1], T[u - 1])
+
+    def minggu_di(p):  # minggu (1..N) tempat posisi kumulatif p jatuh
+        for w in range(1, N + 1):
+            if p <= T[w] + 1e-9:
+                return w
+        return N
+    urut = sorted(range(len(items)), key=lambda i: (items[i]["mulai"], i))
+    c = 0.0
+    for i in urut:
+        x = items[i]
+        c0, c1 = c, c + x["bobot"]
+        c = c1
+        wt = minggu_di((c0 + c1) / 2)
+        if x["bobot"] < ambang_utuh and x["bobot"] <= 0.5 * (T[wt] - T[wt - 1]):
+            baru = {wt: x["bobot"]}
+        else:
+            baru = {}
+            for w in range(1, N + 1):
+                ov = min(c1, T[w]) - max(c0, T[w - 1])
                 if ov > 1e-12:
-                    baru[u] = baru.get(u, 0.0) + v * ov / lebar
-        if not baru:
-            continue
-        # serpihan (< AMBANG_SERPIH bobot item) di tepi digabung ke minggu sebelahnya: TS tetap rapi seperti buatan
-        # pengawas (tidak ada 0,004 | 0,037 | 0,004)
-        while len(baru) > 1:
-            u0, u1 = min(baru), max(baru)
-            tepi = u0 if baru[u0] <= baru[u1] else u1
-            if baru[tepi] >= AMBANG_SERPIH * x["bobot"]:
-                break
-            tetangga = tepi + 1 if tepi == u0 else tepi - 1
-            baru[tetangga] = baru.get(tetangga, 0.0) + baru.pop(tepi)
-        # pola TS pengawas: item kecil (bobot < ambang 2 minggu) utuh di SATU minggu (minggu dengan bagian terbesar)
-        if utuh_di_bawah and x["bobot"] < utuh_di_bawah and len(baru) > 1:
-            baru = {max(baru, key=baru.get): sum(baru.values())}
+                    baru[w] = baru.get(w, 0.0) + ov
+            while len(baru) > 1:
+                u0, u1 = min(baru), max(baru)
+                tepi = u0 if baru[u0] <= baru[u1] else u1
+                # serpihan tepi digabung hanya bila memang kecil (< 15 % item DAN < 1 % bobot total), supaya item
+                # besar tetap mengikuti kurva (tidak menumpuk di satu minggu)
+                if baru[tepi] >= min(AMBANG_SERPIH * x["bobot"], 0.01 * tot):
+                    break
+                tetangga = tepi + 1 if tepi == u0 else tepi - 1
+                baru[tetangga] = baru.get(tetangga, 0.0) + baru.pop(tepi)
+        x["_porsi"] = baru
+    _rapikan_s(items, [T[w] - T[w - 1] for w in range(1, N + 1)])
+    for x in items:
+        baru = {w: v for w, v in x.pop("_porsi").items() if v > 1e-6}
         x["porsi"] = {str(u): round(v, 6) for u, v in sorted(baru.items())}
         x["mulai"], x["durasi"] = min(baru), max(baru) - min(baru) + 1
     return baris
+
+
+def _rapikan_s(items, sasaran, putaran=300):
+    """Perhalus: geser item satu-minggu ke minggu tetangga bila mengurangi selisih terhadap sasaran per minggu dan
+    pelanggaran pola naik-lalu-turun (urutan pekerjaan bergeser paling banyak 2 minggu)."""
+    N = len(sasaran)
+    puncak = max(range(N), key=lambda i: sasaran[i])
+
+    def skor(P):
+        sel = sum(abs(a - b) for a, b in zip(P, sasaran))
+        langgar = sum(max(0.0, P[i] - P[i + 1]) for i in range(min(puncak, N - 1))) + \
+            sum(max(0.0, P[i + 1] - P[i]) for i in range(puncak, N - 1))
+        return sel + 3 * langgar
+    P = [0.0] * N
+    for x in items:
+        for w, v in x["_porsi"].items():
+            P[w - 1] += v
+    satu = [x for x in items if len(x["_porsi"]) == 1]
+    asal = {id(x): next(iter(x["_porsi"])) for x in satu}
+    kini = skor(P)
+    for _ in range(putaran):
+        maju = False
+        for x in sorted(satu, key=lambda x: -sum(x["_porsi"].values())):  # item besar dulu
+            if len(x["_porsi"]) != 1:  # sudah dibagi ke tetangga
+                continue
+            (w, v), = x["_porsi"].items()
+            for u in (w - 1, w + 1):
+                if not 1 <= u <= N or abs(u - asal[id(x)]) > 2:
+                    continue
+                P[w - 1] -= v
+                P[u - 1] += v
+                sk = skor(P)
+                if sk < kini - 1e-9:
+                    kini, x["_porsi"], maju = sk, {u: v}, True
+                    break
+                P[u - 1] -= v
+                P[w - 1] += v
+            if maju:
+                break
+        if not maju:  # item yang terbagi ke minggu bersebelahan: geser porsinya di antara minggu-minggu itu
+            for x in items:
+                ws_ = sorted(x["_porsi"])
+                if len(ws_) == 1:  # item satu-minggu yang besar (> separuh sasaran minggunya) boleh dibagi ke tetangga
+                    w = ws_[0]
+                    if x["_porsi"][w] > 0.5 * sasaran[w - 1]:
+                        for u in (w - 1, w + 1):
+                            if 1 <= u <= N and P[u - 1] < sasaran[u - 1] and P[w - 1] > sasaran[w - 1]:
+                                x["_porsi"].setdefault(u, 0.0)
+                        ws_ = sorted(x["_porsi"])
+                for w, u in zip(ws_, ws_[1:]):
+                    if u != w + 1:
+                        continue
+                    a_, b_ = x["_porsi"][w], x["_porsi"][u]
+                    d = ((P[w - 1] - sasaran[w - 1]) - (P[u - 1] - sasaran[u - 1])) / 2  # + = pindah w -> u
+                    d = max(-b_ * 0.9, min(a_ * 0.9, d))  # tiap minggu item tetap berisi
+                    if abs(d) < 1e-6:
+                        continue
+                    P[w - 1] -= d
+                    P[u - 1] += d
+                    sk = skor(P)
+                    if sk < kini - 1e-9:
+                        kini, maju = sk, True
+                        x["_porsi"][w], x["_porsi"][u] = a_ - d, b_ + d
+                    else:
+                        P[w - 1] += d
+                        P[u - 1] -= d
+            if not maju:
+                break
 
 
 def bagi(bobot, mulai, d, n_minggu):

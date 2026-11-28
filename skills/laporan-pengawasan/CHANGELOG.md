@@ -21,6 +21,15 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Time Schedule: kurva S baku (naik lalu turun simetris)
+- Rencana PER MINGGU kini berpola 1, 2, 3, ..., puncak, ..., 3, 2, 1 (mis. 6 minggu: 8,3 / 16,7 / 25 / 25 / 16,7 /
+  8,3 %), sehingga kumulatifnya berbentuk S. Item diurutkan menurut jadwal (tahap, baris RAB) lalu dideret di
+  kurva itu: item kecil tetap utuh 1 minggu; item besar (> separuh sasaran minggunya / >= 12 %) dibagi ke minggu
+  yang dilaluinya; tahap perhalusan menggeser item ke minggu tetangga (maks. 2 minggu) bila membuat pola lebih
+  mulus. Uji 12 proyek (6-18 minggu): semuanya naik-lalu-turun, selisih rata-rata 0,08 % per minggu dari pola
+  ideal; tanpa minggu kosong. Menggantikan pembentukan kurva dari rata-rata realisasi.
+- Waktu susun tetap instan (+/- 0,02 dtk untuk 136 item / 18 minggu).
+
 ### Laporan Pengawasan: nama file seragam <jenis> <nama folder>
 - Excel `Laporan Pengawasan <folder>.xlsx`; PDF `Laporan Pengawasan <folder>.pdf` (lengkap), `Laporan Akhir
   <folder>.pdf`, `Pengawasan Mingguan I-III <folder>.pdf` / `Pengawasan Bulanan II <folder>.pdf`; Word `Cover`,
