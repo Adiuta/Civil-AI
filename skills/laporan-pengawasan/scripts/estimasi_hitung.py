@@ -9,6 +9,8 @@ Alur:  HARGA -> DETAIL AHSP (koef x harga) -> HARGA SATUAN (+ Overhead & Profit,
 Data proyek (dict, disimpan di proyek.json):
   "setting":  identitas, ppn, oh, bulat, nodok, dana, jenis, kota_tgl, pengesahan [6 pihak],
               rap {fupah, fbahan, falat, flain, ohp, risk, target}, jadwal {mulai, unit, periode}
+              daerah (nama daftar harga daerah di database; kosong = harga dasar)
+  "harga":    {kode_harga: harga}  — harga khusus proyek ini (menimpa harga daerah & harga dasar)
   "rab":      [{"uraian", "kode", "volume", "manual"}]  — baris tanpa kode & tanpa harga manual = judul kelompok
   "jadwal":   {judul kelompok: {"mulai": n, "durasi": n}}  (opsional; kosong = otomatis)
   "progres":  {judul kelompok: {"<periode>": persen 0-100}} (kumulatif; kosong = ikut periode sebelumnya)
@@ -19,9 +21,11 @@ Pembulatan meniru Excel (ROUND setengah menjauhi nol). Komponen analisa yang mer
 import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
 
+from estimasi_db import peta_harga
+
 SETTING_BAWAAN = {
     "nama": "", "lokasi": "", "pemilik": "", "pelaksana": "", "tahun": "", "ppn": 0.11, "oh": 0.10, "bulat": 100,
-    "mata_uang": "Rp", "nodok": "", "dana": "", "jenis": "", "kota_tgl": "",
+    "mata_uang": "Rp", "daerah": "", "nodok": "", "dana": "", "jenis": "", "kota_tgl": "",
     "pengesahan": [{"tampil": i < 3, "jabatan": j, "nama": "", "instansi": "", "nip": ""}
                    for i, j in enumerate(("Dibuat oleh,", "Diperiksa oleh,", "Disetujui oleh,", "Mengetahui,", "", ""))],
     "rap": {"fupah": 0.95, "fbahan": 0.93, "falat": 0.95, "flain": 1.0, "ohp": 0.05, "risk": 0.02, "target": 0.07},
@@ -98,13 +102,19 @@ class Estimasi:
         self.s = setting_lengkap(proyek.get("setting"))
         self.H = {h["kode"]: h for h in db.get("harga", [])}
         self.A = {a["kode"]: a for a in db.get("analisa", [])}
+        daerah = str(self.s.get("daerah") or "")
+        self.daerah = daerah if daerah in (db.get("daerah") or {}) else ""
+        self.HB = peta_harga(db, self.daerah, proyek.get("harga"))
         self._bl = {}
         self.hitung()
 
     # ------------------------------------------------------------ analisa
     def harga_komp(self, kode):
-        h = self.H.get(kode)
-        return float(h.get("harga") or 0) if h else 0.0
+        """Harga komponen yang berlaku di proyek ini (khusus proyek > daerah > dasar)."""
+        return self.HB.get(kode, (0.0, ""))[0]
+
+    def sumber_harga(self, kode):
+        return self.HB.get(kode, (0.0, ""))[1]
 
     def biaya_langsung(self, kode, _jejak=()):
         """{'Upah','Bahan','Alat','jumlah','rinci': [(kode_harga, nama, kat, sat, koef, harga, jumlah)]} per 1 satuan."""
@@ -259,7 +269,7 @@ class Estimasi:
         hasil = []
         for pos, h in enumerate(self.db.get("harga", [])):
             if need.get(h["kode"], 0) > 0:
-                hrg = float(h.get("harga") or 0)
+                hrg = self.harga_komp(h["kode"])
                 hasil.append({"kode": h["kode"], "nama": h["nama"], "kategori": h["kategori"], "satuan": h["satuan"],
                               "kebutuhan": need[h["kode"]], "harga": hrg, "jumlah": rnd(need[h["kode"]] * hrg, 2),
                               "_u": (urut.get(h["kategori"], 3), pos)})

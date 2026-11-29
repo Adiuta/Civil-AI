@@ -5,7 +5,8 @@ Halaman "Estimasi RAB" di Civil AI Workspace: RAB berbasis AHSP, rekap, RAP, keb
 progres lapangan — semua dihitung langsung di aplikasi (estimasi_hitung) dan bisa diekspor ke Excel / PDF.
 
 Penyimpanan (folder data aplikasi, AppData):
-  <data>/estimasi/database_ahsp.json            database AHSP (harga + analisa) — diisi sekali lewat tab Database
+  <data>/estimasi/database_ahsp.json            database AHSP (harga + analisa + daftar harga per daerah) — diisi
+                                                sekali lewat tab Database
   <data>/estimasi/proyek/<id>/proyek.json       satu proyek: nama, setting, baris RAB, jadwal, progres,
                                                 folder hasil, riwayat ekspor. Logo hanya dirujuk path-nya.
 File hasil (Excel / PDF) disimpan di folder pilihan pengguna.
@@ -30,6 +31,10 @@ KOLOM_RAB = (("no", "NO", 44, "center"), ("uraian", "URAIAN PEKERJAAN", 330, "w"
              ("sat", "SAT", 54, "center"), ("vol", "VOLUME", 84, "e"), ("harga", "HARGA SATUAN", 110, "e"),
              ("jumlah", "JUMLAH (Rp)", 130, "e"), ("manual", "HARGA MANUAL", 104, "e"))
 BISA_EDIT_RAB = ("uraian", "kode", "sat", "vol", "manual")
+LAPIS_DASAR = "Harga dasar (semua proyek)"
+LAPIS_PROYEK = "Khusus proyek ini"
+AWAL_DAERAH = "Daerah: "
+TANPA_DAERAH = "(Harga dasar)"
 
 
 def rp(x, des=0):
@@ -63,6 +68,14 @@ def angka_id(teks):
         return float(t)
     except ValueError:
         return None
+
+
+def harga_id(teks):
+    """Seperti angka_id, tetapi '1.500' / '300.000' dibaca sebagai ribuan (isian harga rupiah)."""
+    t = str(teks or "").strip().replace(" ", "").replace("Rp", "")
+    if re.fullmatch(r"-?\d{1,3}(\.\d{3})+(,\d*)?", t):
+        t = t.replace(".", "")
+    return angka_id(t)
 
 
 def warna(w):
@@ -276,6 +289,7 @@ class HalamanEstimasi:
         self.e = None
         self._tunda = None
         self._tab_aktif = None
+        self.lapis = LAPIS_DASAR  # daftar harga yang sedang diedit di tab Database / editor analisa
         self.induk = induk
         self._bar(induk)
         self.nb = ttk.Notebook(induk)
@@ -343,6 +357,7 @@ class HalamanEstimasi:
         self.pid, self.p = pid, d
         self.app.cfg.setdefault("estimasi", {})["aktif"] = pid
         self.hitung()
+        self._lapis_awal()
         self._isi_setting()
         self._segarkan_tab(paksa=True)
 
@@ -464,7 +479,7 @@ class HalamanEstimasi:
             src = self.gudang.baca(pid)
             nama = self._tanya("Duplikat proyek", "Nama proyek baru:", (src.get("nama", "") + " (salinan)"))
             if nama:
-                isi_ = {k: v for k, v in src.items() if k in ("setting", "rab", "jadwal")}
+                isi_ = {k: v for k, v in src.items() if k in ("setting", "rab", "jadwal", "harga")}
                 self.gudang.baru(nama, json.loads(json.dumps(isi_)))
                 isi()
 
@@ -570,7 +585,9 @@ class HalamanEstimasi:
         self._kartu_angka(g, "Kebutuhan sumber daya", [
             ("Nilai kebutuhan upah", rp(d["kebutuhan"]["Upah"]), False),
             ("Nilai kebutuhan bahan", rp(d["kebutuhan"]["Bahan"]), False),
-            ("Nilai kebutuhan alat", rp(d["kebutuhan"]["Alat"]), False)], (1, 0))
+            ("Nilai kebutuhan alat", rp(d["kebutuhan"]["Alat"]), False),
+            ("Daftar harga dipakai", (e.daerah or "Harga dasar") + (
+                f" + {len(self.p.get('harga'))} harga khusus proyek" if self.p.get("harga") else ""), False)], (1, 0))
         self._kartu_angka(g, "Jadwal & realisasi", [
             ("Lama pelaksanaan", d["periode"], False), ("Kumulatif rencana akhir", pct(d["rencana_akhir"]), False),
             (f"Realisasi kumulatif (periode {e.p_lapor or '-'})", pct(d["progres"]["realisasi"]), True),
@@ -647,16 +664,22 @@ class HalamanEstimasi:
         ttk.Label(kanan, text="Pembulatan harga satuan (Rp)", width=26).grid(row=2, column=0, sticky="w", pady=2)
         self.v_set["bulat"] = tk.StringVar()
         ttk.Entry(kanan, textvariable=self.v_set["bulat"], width=10).grid(row=2, column=1, sticky="w", pady=2)
-        ttk.Label(kanan, text="Harga satuan = biaya langsung × (1 + O&P), dibulatkan ke kelipatan di atas.",
-                  style="Kecil.TLabel", wraplength=340).grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 8))
-        ttk.Label(kanan, text="PARAMETER RAP", style="Kecil.TLabel").grid(row=4, column=0, sticky="w")
-        for i, (k, lab, ket) in enumerate(self.RAP_F, 5):
+        ttk.Label(kanan, text="Daerah harga", width=26).grid(row=3, column=0, sticky="w", pady=2)
+        self.v_set["daerah"] = tk.StringVar(value=TANPA_DAERAH)
+        self.cb_daerah = ttk.Combobox(kanan, textvariable=self.v_set["daerah"], values=[TANPA_DAERAH], width=24,
+                                      state="readonly")
+        self.cb_daerah.grid(row=3, column=1, columnspan=2, sticky="w", pady=2)
+        ttk.Label(kanan, text="Harga satuan = biaya langsung × (1 + O&P), dibulatkan ke kelipatan di atas. Harga "
+                              "komponen: khusus proyek > daerah harga > harga dasar (atur di tab Database).",
+                  style="Kecil.TLabel", wraplength=420).grid(row=4, column=0, columnspan=3, sticky="w", pady=(2, 8))
+        ttk.Label(kanan, text="PARAMETER RAP", style="Kecil.TLabel").grid(row=5, column=0, sticky="w")
+        for i, (k, lab, ket) in enumerate(self.RAP_F, 6):
             ttk.Label(kanan, text=lab, width=26).grid(row=i, column=0, sticky="w", pady=1)
             v = tk.StringVar()
             ttk.Entry(kanan, textvariable=v, width=10).grid(row=i, column=1, sticky="w", pady=1)
             ttk.Label(kanan, text=ket, style="Kecil.TLabel").grid(row=i, column=2, sticky="w", padx=6)
             self.v_set["rap." + k] = v
-        r = 5 + len(self.RAP_F)
+        r = 6 + len(self.RAP_F)
         ttk.Label(kanan, text="PARAMETER JADWAL", style="Kecil.TLabel").grid(row=r, column=0, sticky="w", pady=(8, 0))
         ttk.Label(kanan, text="Tanggal mulai (dd/mm/yyyy)", width=26).grid(row=r + 1, column=0, sticky="w", pady=1)
         self.v_set["jadwal.mulai"] = tk.StringVar()
@@ -707,6 +730,8 @@ class HalamanEstimasi:
         for k, _ in self.PERSEN_F:
             self.v_set[k].set(f"{float(s.get(k) or 0) * 100:g}".replace(".", ","))
         self.v_set["bulat"].set(f"{float(s.get('bulat') or 1):g}")
+        self.cb_daerah.configure(values=[TANPA_DAERAH] + edb.daftar_daerah(self.db))
+        self.v_set["daerah"].set(s.get("daerah") if s.get("daerah") in (self.db.get("daerah") or {}) else TANPA_DAERAH)
         for k, _, _ in self.RAP_F:
             self.v_set["rap." + k].set(f"{float(s['rap'].get(k) or 0) * 100:g}".replace(".", ","))
         tg = eh.tanggal(s["jadwal"].get("mulai"))
@@ -730,9 +755,13 @@ class HalamanEstimasi:
             v = angka_id(self.v_set[k].get())
             if v is not None:
                 s[k] = v / 100
-        v = angka_id(self.v_set["bulat"].get())
+        v = harga_id(self.v_set["bulat"].get())
         if v is not None and v > 0:
             s["bulat"] = v
+        dae = self.v_set["daerah"].get()
+        dae = "" if dae == TANPA_DAERAH else dae
+        ganti_daerah = dae != (s.get("daerah") or "")
+        s["daerah"] = dae
         rap = s.setdefault("rap", {})
         for k, _, _ in self.RAP_F:
             v = angka_id(self.v_set["rap." + k].get())
@@ -751,6 +780,8 @@ class HalamanEstimasi:
         if s.get("nama") and s["nama"] != self.p.get("nama") and not self.p.get("nama_manual"):
             pass
         self.ubah(segarkan=False)
+        if ganti_daerah:
+            self._lapis_awal()
 
     # ------------------------------------------------------------ RAB
     def _tab_rab(self, f):
@@ -858,7 +889,7 @@ class HalamanEstimasi:
         elif kol == "sat":
             b["satuan"] = teks
         elif kol == "manual":
-            b["manual"] = angka_id(teks) if teks else None
+            b["manual"] = harga_id(teks) if teks else None
         self.ubah()
 
     def _tambah_ls(self):
@@ -1283,7 +1314,7 @@ class HalamanEstimasi:
         b = ttk.Frame(atas)
         b.pack(fill="x", pady=(6, 0))
         ttk.Button(b, text="Impor database AHSP (Excel)…", style="Aksi.TButton", command=self._impor_db).pack(side="left")
-        ttk.Button(b, text="Impor harga saja…", command=self._impor_harga).pack(side="left", padx=6)
+        ttk.Button(b, text="Impor harga (ke daftar terpilih)…", command=self._impor_harga).pack(side="left", padx=6)
         ttk.Button(b, text="Ekspor database ke Excel…", command=self._ekspor_db).pack(side="left")
         ttk.Button(b, text="Template kosong…", command=self._template_db).pack(side="left", padx=6)
         ttk.Label(atas, text="Format impor: workbook dengan tabel HARGA (KODE, KATEGORI, NAMA KOMPONEN, SATUAN, HARGA), "
@@ -1297,6 +1328,20 @@ class HalamanEstimasi:
         self.nb_db.add(fa, text=" Daftar analisa ")
         self.nb_db._seg.configure(command=lambda n: (self.nb_db._pilih_nama(n), self._isi_database()))
         # --- harga
+        lp = ttk.Frame(fh)
+        lp.pack(fill="x", pady=(0, 6))
+        ttk.Label(lp, text="Daftar harga").pack(side="left")
+        self.v_lapis = tk.StringVar(value=LAPIS_DASAR)
+        self.cb_lapis = ttk.Combobox(lp, textvariable=self.v_lapis, values=[LAPIS_DASAR, LAPIS_PROYEK], width=34,
+                                     state="readonly")
+        self.cb_lapis.pack(side="left", padx=6)
+        self.cb_lapis.bind("<<ComboboxSelected>>", lambda e: self._pilih_lapis(self.v_lapis.get()))
+        ttk.Button(lp, text="+ Daerah baru…", command=self._daerah_baru).pack(side="left", padx=(6, 0))
+        ttk.Button(lp, text="Ganti nama…", command=self._ganti_nama_daerah).pack(side="left", padx=(6, 0))
+        ttk.Button(lp, text="Hapus daerah", command=self._hapus_daerah).pack(side="left", padx=(6, 0))
+        ttk.Button(lp, text="Kosongkan isian…", command=self._kosongkan_lapis).pack(side="left", padx=(6, 0))
+        self.lbl_lapis = ttk.Label(fh, text="", style="Kecil.TLabel", wraplength=1100, justify="left")
+        self.lbl_lapis.pack(anchor="w", pady=(0, 4))
         tengah = ttk.Frame(fh)
         tengah.pack(fill="x", pady=(0, 4))
         ttk.Label(tengah, text="Cari").pack(side="left")
@@ -1309,7 +1354,8 @@ class HalamanEstimasi:
         self.v_filter_h = tk.StringVar(value="Semua komponen")
         cb2 = ttk.Combobox(tengah, textvariable=self.v_filter_h, values=["Semua komponen", "Dipakai proyek ini",
                                                                         "Belum berharga (dipakai proyek)",
-                                                                        "Buatan sendiri"],
+                                                                        "Buatan sendiri",
+                                                                        "Beda dari harga dasar"],
                            width=26, state="readonly")
         cb2.pack(side="left", padx=6)
         for w in (cb, cb2):
@@ -1318,11 +1364,15 @@ class HalamanEstimasi:
         ttk.Button(tengah, text="Hapus", command=self._hapus_harga).pack(side="right")
         ttk.Button(tengah, text="+ Komponen baru…", style="Aksi.TButton",
                    command=lambda: KomponenBaru(self, lambda k: self._isi_database())).pack(side="right", padx=6)
-        ttk.Label(fh, text="Klik dua kali sel untuk mengubah KATEGORI, NAMA, SATUAN atau HARGA. Berlaku untuk semua "
-                           "proyek.", style="Kecil.TLabel").pack(anchor="w", pady=(0, 4))
+        ttk.Label(fh, text="Klik dua kali sel untuk mengubah KATEGORI, NAMA, SATUAN (semua proyek) atau HARGA (di daftar "
+                           "harga terpilih; di daerah / proyek, kosongkan sel = kembali ke harga dasar). Kolom BERLAKU = "
+                           "harga yang dipakai proyek yang sedang dibuka.", style="Kecil.TLabel",
+                  wraplength=1100).pack(anchor="w", pady=(0, 4))
         bk, self.tv_h = tabel(fh, [("kode", "KODE", 80, "w"), ("kat", "KATEGORI", 80, "center"),
-                                   ("nama", "NAMA KOMPONEN", 440, "w"), ("sat", "SATUAN", 70, "center"),
-                                   ("harga", "HARGA (Rp)", 130, "e"), ("pakai", "DIPAKAI DI", 90, "e")], tinggi=13)
+                                   ("nama", "NAMA KOMPONEN", 300, "w"), ("sat", "SATUAN", 66, "center"),
+                                   ("dasar", "HARGA DASAR", 110, "e"), ("harga", "HARGA (Rp)", 118, "e"),
+                                   ("laku", "BERLAKU", 110, "e"), ("pakai", "DIPAKAI", 66, "e")], tinggi=13)
+        self.tv_h.tag_configure("timpa", foreground="#1F6FEB")
         bk.pack(fill="both", expand=True)
         self.ed_h = EditorSel(self.tv_h, ("kat", "nama", "sat", "harga"), self._simpan_harga)
         # --- analisa
@@ -1352,10 +1402,12 @@ class HalamanEstimasi:
         if not r["analisa"]:
             return "Database AHSP masih KOSONG. Klik 'Impor database AHSP (Excel)…' lalu pilih workbook AHSP Anda."
         return (f"{r['analisa']:,} analisa  ·  {r['harga']:,} komponen harga  ·  {r['tanpa_harga']:,} komponen dipakai "
-                f"analisa belum berharga\nSumber: {r['sumber']}  ·  diimpor {r['diimpor']}").replace(",", ".")
+                f"analisa belum berharga  ·  {r['daerah']} daftar harga daerah\nSumber: {r['sumber']}  ·  diimpor "
+                f"{r['diimpor']}").replace(",", ".")
 
     def _isi_database(self):
         self.lbl_db.configure(text=self._info_db())
+        self._info_lapis()
         tv = self.tv_h
         tv.delete(*tv.get_children())
         cari = self.v_cari_h.get().strip().lower()
@@ -1374,15 +1426,206 @@ class HalamanEstimasi:
                 continue
             if filt.startswith("Buatan") and not h.get("buatan"):
                 continue
-            tv.insert("", "end", iid=h["kode"], values=(h["kode"], h["kategori"], h["nama"], h["satuan"],
-                                                        rp(h.get("harga")) if h.get("harga") else "",
-                                                        f"{h.get('dipakai', 0)}×"),
-                      tags=("merah",) if (h["kode"] in pakai and not h.get("harga")) else ())
+            if filt.startswith("Beda") and self.harga_lapis(h["kode"]) is None and (
+                    not self.e or self.e.sumber_harga(h["kode"]) == "dasar"):
+                continue
+            tv.insert("", "end", iid=h["kode"], values=self._nilai_h(h),
+                      tags=self._tag_h(h, pakai))
             n += 1
             if n >= 3000:
                 break
         if self.nb_db.index() == 1:
             self._isi_daftar_analisa()
+
+    # --- daftar harga (dasar / daerah / khusus proyek)
+    def _nilai_h(self, h):
+        lap = self.harga_lapis(h["kode"])
+        laku = self.e.harga_komp(h["kode"]) if self.e else float(h.get("harga") or 0)
+        return (h["kode"], h["kategori"], h["nama"], h["satuan"], rp(h.get("harga")) if h.get("harga") else "",
+                rp(lap) if lap is not None else "", rp(laku) if laku else "", f"{h.get('dipakai', 0)}×")
+
+    def _tag_h(self, h, pakai):
+        if self.e and h["kode"] in pakai and not self.e.harga_komp(h["kode"]):
+            return ("merah",)
+        return ("timpa",) if (self.e and self.e.sumber_harga(h["kode"]) != "dasar") else ()
+
+    def _daerah_lapis(self):
+        return self.lapis[len(AWAL_DAERAH):] if self.lapis.startswith(AWAL_DAERAH) else None
+
+    def harga_lapis(self, kode):
+        """Harga di daftar harga terpilih (None = tidak diisi / ikut harga di bawahnya)."""
+        if self.lapis == LAPIS_PROYEK:
+            v = (self.p or {}).get("harga", {}).get(kode)
+        elif self._daerah_lapis() is not None:
+            v = (self.db.get("daerah") or {}).get(self._daerah_lapis(), {}).get(kode)
+        else:
+            h = next((x for x in self.db["harga"] if x["kode"] == kode), None)
+            v = h.get("harga") if h else None
+        return float(v) if v not in (None, "") else None
+
+    def set_harga(self, kode, v):
+        """Simpan harga komponen ke daftar harga terpilih; v None = hapus isian (daerah / proyek)."""
+        dae = self._daerah_lapis()
+        if self.lapis == LAPIS_PROYEK:
+            if not self.p:
+                return
+            hp = self.p.setdefault("harga", {})
+            if v is None:
+                hp.pop(kode, None)
+            else:
+                hp[kode] = v
+            self.ubah(segarkan=False)
+        elif dae is not None:
+            edb.set_harga_daerah(self.db, dae, kode, v)
+            self._simpan_db()
+        else:
+            h = next((x for x in self.db["harga"] if x["kode"] == kode), None)
+            if h is None:
+                return
+            h["harga"] = v or 0.0
+            h["diubah"] = True
+            self._simpan_db()
+
+    def nama_lapis(self):
+        return ("harga dasar (semua proyek)" if self.lapis == LAPIS_DASAR else
+                "harga khusus proyek ini" if self.lapis == LAPIS_PROYEK else f"harga daerah {self._daerah_lapis()}")
+
+    def _lapis_awal(self):
+        """Saat proyek dibuka / daerahnya diganti: daftar harga yang diedit = daerah proyek (bila ada)."""
+        dae = self.e.daerah if self.e else ""
+        self._pilih_lapis(AWAL_DAERAH + dae if dae else LAPIS_DASAR, isi=False)
+
+    def _pilih_lapis(self, nilai, isi=True):
+        nilai = nilai if (nilai in (LAPIS_DASAR, LAPIS_PROYEK) or (nilai.startswith(AWAL_DAERAH) and nilai[
+            len(AWAL_DAERAH):] in (self.db.get("daerah") or {}))) else LAPIS_DASAR
+        self.lapis = nilai
+        try:
+            self.cb_lapis.configure(values=[LAPIS_DASAR] + [AWAL_DAERAH + d for d in edb.daftar_daerah(self.db)] +
+                                    [LAPIS_PROYEK])
+            self.v_lapis.set(nilai)
+            self.tv_h.heading("harga", text=("HARGA DASAR" if nilai == LAPIS_DASAR else "HARGA PROYEK" if
+                                             nilai == LAPIS_PROYEK else "HARGA DAERAH")[:16])
+            self._info_lapis()
+        except (AttributeError, tk.TclError):
+            pass
+        if isi:
+            self._isi_database()
+
+    def _info_lapis(self):
+        dae = self._daerah_lapis()
+        e = self.e
+        pakai = f"Proyek terbuka memakai: {e.daerah or 'harga dasar'}" + (
+            f" + {len(self.p.get('harga') or {})} harga khusus proyek" if self.p and self.p.get("harga") else "") \
+            if e else ""
+        if self.lapis == LAPIS_DASAR:
+            t = "Mengedit HARGA DASAR — berlaku untuk semua proyek, kecuali yang ditimpa harga daerah / khusus proyek."
+        elif self.lapis == LAPIS_PROYEK:
+            t = (f"Mengedit HARGA KHUSUS PROYEK '{(self.p or {}).get('nama', '')}' — menimpa harga daerah & harga "
+                 f"dasar hanya di proyek ini ({len((self.p or {}).get('harga') or {})} komponen diisi).")
+        else:
+            n = len((self.db.get("daerah") or {}).get(dae) or {})
+            t = (f"Mengedit HARGA DAERAH '{dae}' ({n} komponen diisi; sisanya ikut harga dasar). Dipakai proyek yang "
+                 "memilih daerah ini di tab Setting.")
+            if e and e.daerah != dae:
+                t += "  (Proyek yang sedang dibuka TIDAK memakai daerah ini.)"
+        self.lbl_lapis.configure(text=f"{t}\n{pakai}")
+
+    def _daerah_baru(self):
+        if not self.db.get("harga"):
+            messagebox.showwarning("Daerah", "Impor database AHSP dulu.", parent=self.app)
+            return
+        nama = self._tanya("Daerah baru", "Nama daerah / daftar harga (mis. 'Kab. X 2026'):")
+        if not nama:
+            return
+        salin = self._daerah_lapis()
+        if salin and not messagebox.askyesno("Daerah baru", f"Salin isian harga dari daerah '{salin}'?\n\n"
+                                             "Tidak = mulai kosong (semua ikut harga dasar).", parent=self.app):
+            salin = None
+        dibuat = edb.daerah_baru(self.db, nama, salin)
+        if not dibuat:
+            messagebox.showwarning("Daerah", "Nama kosong atau sudah dipakai.", parent=self.app)
+            return
+        edb.simpan(self.folder, self.db)
+        self._isi_setting()
+        self._pilih_lapis(AWAL_DAERAH + dibuat)
+        if self.p and not (self.p.get("setting") or {}).get("daerah") and messagebox.askyesno(
+                "Daerah baru", f"Pakai daerah '{dibuat}' untuk proyek yang sedang dibuka?", parent=self.app):
+            self.p.setdefault("setting", {})["daerah"] = dibuat
+            self._isi_setting()
+            self.ubah()
+            self._pilih_lapis(AWAL_DAERAH + dibuat)
+
+    def _ganti_nama_daerah(self):
+        dae = self._daerah_lapis()
+        if dae is None:
+            messagebox.showinfo("Daerah", "Pilih daftar harga daerah dulu.", parent=self.app)
+            return
+        baru = self._tanya("Ganti nama daerah", "Nama baru:", dae)
+        if not baru or baru == dae:
+            return
+        if not edb.ganti_nama_daerah(self.db, dae, baru):
+            messagebox.showwarning("Daerah", "Nama kosong atau sudah dipakai.", parent=self.app)
+            return
+        baru = " ".join(baru.split())
+        edb.simpan(self.folder, self.db)
+        n = self._ganti_daerah_proyek(dae, baru)
+        self._isi_setting()
+        self.hitung()
+        self._pilih_lapis(AWAL_DAERAH + baru)
+        if n:
+            messagebox.showinfo("Daerah", f"{n} proyek ikut memakai nama daerah baru.", parent=self.app)
+
+    def _ganti_daerah_proyek(self, lama, baru):
+        """Perbarui setting 'daerah' di semua proyek yang memakai daerah lama. -> jumlah proyek."""
+        n = 0
+        for x in self.gudang.daftar():
+            d = self.p if x["id"] == self.pid else self.gudang.baca(x["id"])
+            if d and (d.get("setting") or {}).get("daerah") == lama:
+                d["setting"]["daerah"] = baru
+                if x["id"] != self.pid:
+                    self.gudang.tulis(x["id"], d)
+                n += 1
+        if self.pid:
+            self.simpan_sekarang()
+        return n
+
+    def _hapus_daerah(self):
+        dae = self._daerah_lapis()
+        if dae is None:
+            messagebox.showinfo("Daerah", "Pilih daftar harga daerah dulu.", parent=self.app)
+            return
+        pakai = [x["nama"] for x in self.gudang.daftar() if
+                 ((self.p if x["id"] == self.pid else self.gudang.baca(x["id"])) or {}).get("setting", {}).get(
+                     "daerah") == dae]
+        teks = f"Hapus daftar harga daerah '{dae}'?"
+        if pakai:
+            teks += (f"\n\nDipakai {len(pakai)} proyek ({', '.join(pakai[:4])}); proyek tersebut kembali memakai "
+                     "harga dasar.")
+        if not messagebox.askyesno("Hapus daerah", teks, icon="warning", parent=self.app):
+            return
+        edb.hapus_daerah(self.db, dae)
+        edb.simpan(self.folder, self.db)
+        self._ganti_daerah_proyek(dae, "")
+        self._isi_setting()
+        self.hitung()
+        self._pilih_lapis(LAPIS_DASAR)
+
+    def _kosongkan_lapis(self):
+        dae = self._daerah_lapis()
+        if self.lapis == LAPIS_DASAR:
+            messagebox.showinfo("Kosongkan", "Harga dasar tidak bisa dikosongkan sekaligus. Pilih daftar harga daerah "
+                                "atau 'Khusus proyek ini'.", parent=self.app)
+            return
+        if not messagebox.askyesno("Kosongkan", f"Hapus semua isian {self.nama_lapis()}? Semua komponen kembali ke "
+                                   "harga di bawahnya (daerah / dasar).", icon="warning", parent=self.app):
+            return
+        if dae is not None:
+            self.db["daerah"][dae] = {}
+            self._simpan_db()
+        elif self.p is not None:
+            self.p["harga"] = {}
+            self.ubah(segarkan=False)
+        self._pilih_lapis(self.lapis)
 
     def _simpan_harga(self, iid, kol, teks):
         h = next((x for x in self.db["harga"] if x["kode"] == iid), None)
@@ -1390,7 +1633,15 @@ class HalamanEstimasi:
             return
         teks = teks.strip()
         if kol == "harga":
-            h["harga"] = angka_id(teks) or 0.0
+            v = harga_id(teks)
+            if self.lapis != LAPIS_DASAR and (v is None or v <= 0):
+                v = None  # kosong / 0 di daerah / proyek = ikut harga dasar
+            self.set_harga(iid, v)
+            pakai = {z["kode"] for z in self.e.kebutuhan} if self.e else set()
+            self.tv_h.item(iid, values=self._nilai_h(h), tags=self._tag_h(h, pakai))
+            self._info_lapis()
+            self._label()
+            return
         elif kol == "kat":
             k = edb.kategori(teks)
             if not k:
@@ -1403,8 +1654,7 @@ class HalamanEstimasi:
             h["satuan"] = teks
         h["diubah"] = True
         self._simpan_db()
-        self.tv_h.item(iid, values=(h["kode"], h["kategori"], h["nama"], h["satuan"],
-                                    rp(h.get("harga")) if h.get("harga") else "", f"{h.get('dipakai', 0)}×"))
+        self.tv_h.item(iid, values=self._nilai_h(h))
 
     def _simpan_db(self):
         """Simpan database, perbarui nama/kategori komponen di rincian analisa, hitung ulang proyek."""
@@ -1474,6 +1724,8 @@ class HalamanEstimasi:
         self.db = db
         edb.simpan(self.folder, db)
         self.hitung()
+        self._isi_setting()
+        self._pilih_lapis(self.lapis, isi=False)
         self._segarkan_tab(paksa=True)
         messagebox.showinfo("Database AHSP", pesan, parent=self.app)
 
@@ -1502,12 +1754,22 @@ class HalamanEstimasi:
         if not self.db.get("analisa"):
             messagebox.showwarning("Impor harga", "Impor database AHSP dulu.", parent=self.app)
             return
-        p = filedialog.askopenfilename(title="Pilih workbook berisi tabel HARGA (KODE, NAMA, HARGA)",
+        dae = self._daerah_lapis()
+        if self.lapis == LAPIS_PROYEK:
+            messagebox.showinfo("Impor harga", "Impor harga hanya ke harga dasar atau daftar harga daerah. Pilih salah "
+                                "satu di 'Daftar harga' (tab Database → Harga).", parent=self.app)
+            return
+        p = filedialog.askopenfilename(title=f"Impor tabel HARGA (KODE, NAMA, HARGA) ke {self.nama_lapis()}",
                                        filetypes=[("Excel", "*.xlsx *.xlsm")])
         if not p:
             return
 
         def selesai(baru):
+            if dae is not None:
+                n = edb.gabung_harga_daerah(self.db, dae, baru)
+                self._set_db(self.db, f"{n} harga daerah '{dae}' diisi dari {os.path.basename(p)}. Harga dasar & "
+                                      "analisa tidak berubah. (Komponen yang belum ada di database dilewati.)")
+                return
             n = edb.gabung_harga(self.db, baru)
             self._set_db(self.db, f"{n} harga diperbarui dari {os.path.basename(p)}. Analisa tidak berubah.")
         self._jalan_latar(lambda: edb.baca_excel(p), selesai, "Membaca harga…")
@@ -1628,7 +1890,7 @@ class KomponenBaru(ui.Jendela):
             messagebox.showwarning("Komponen", f"Kode {kode} sudah dipakai komponen lain.", parent=self)
             return
         db["harga"].append({"kode": kode, "kategori": kat, "nama": nama, "satuan": self.v["satuan"].get().strip(),
-                            "harga": angka_id(self.v["harga"].get()) or 0.0, "dipakai": 0, "buatan": True})
+                            "harga": harga_id(self.v["harga"].get()) or 0.0, "dipakai": 0, "buatan": True})
         self.h._simpan_db()
         self.destroy()
         if self.callback:
@@ -1679,8 +1941,9 @@ class PilihHarga(ui.Jendela):
                 continue
             if cari and cari not in x["nama"].lower() and cari not in x["kode"].lower():
                 continue
+            hg = self.h.e.harga_komp(x["kode"]) if self.h.e else float(x.get("harga") or 0)
             self.tv.insert("", "end", iid=x["kode"], values=(x["kode"], x["kategori"], x["nama"], x["satuan"],
-                                                            rp(x.get("harga")) if x.get("harga") else ""))
+                                                            rp(hg) if hg else ""))
             n += 1
             if n >= 1000:
                 break
@@ -1741,8 +2004,8 @@ class JendelaAnalisa(ui.Jendela):
         ttk.Button(bar, text="Hapus komponen", command=self._hapus).pack(side="left")
         ttk.Button(bar, text="▲", width=3, command=lambda: self._geser(-1)).pack(side="left", padx=(6, 2))
         ttk.Button(bar, text="▼", width=3, command=lambda: self._geser(1)).pack(side="left")
-        ttk.Label(bar, text="Klik dua kali KOEFISIEN atau HARGA untuk mengubah (harga komponen berlaku untuk semua "
-                            "analisa & proyek).", style="Kecil.TLabel").pack(side="left", padx=10)
+        ttk.Label(bar, text=f"Klik dua kali KOEFISIEN atau HARGA untuk mengubah. Harga disimpan ke {h.nama_lapis()} "
+                            "(ganti di tab Database).", style="Kecil.TLabel", wraplength=470).pack(side="left", padx=10)
         bawah = ttk.Frame(f)
         bawah.pack(side="bottom", fill="x", pady=(6, 0))
         self.lbl = ttk.Label(bawah, text="", style="Sub.TLabel", justify="left")
@@ -1760,8 +2023,7 @@ class JendelaAnalisa(ui.Jendela):
     def _harga(self, kh):
         if str(kh).startswith("→") and kh[1:] in self.h.e.A:
             return self.h.e.biaya_langsung(kh[1:])["jumlah"]
-        x = next((y for y in self.h.db["harga"] if y["kode"] == kh), None)
-        return float(x.get("harga") or 0) if x else 0.0
+        return self.h.e.harga_komp(kh) if self.h.e else 0.0
 
     def isi(self):
         tv = self.tv
@@ -1817,17 +2079,16 @@ class JendelaAnalisa(ui.Jendela):
 
     def _ubah_sel(self, iid, kol, teks):
         k = self.a["komponen"][int(iid)]
-        v = angka_id(teks)
+        v = harga_id(teks) if kol == "harga" else angka_id(teks)
         if kol == "koef":
             if v is None or v < 0:
                 return
             k[1] = v
         elif kol == "harga" and not str(k[0]).startswith("→"):
-            x = next((y for y in self.h.db["harga"] if y["kode"] == k[0]), None)
-            if x is not None:
-                x["harga"] = v or 0.0
-                x["diubah"] = True
-                self.h._simpan_db()
+            if any(y["kode"] == k[0] for y in self.h.db["harga"]):
+                if self.h.lapis != LAPIS_DASAR and (v is None or v <= 0):
+                    v = None
+                self.h.set_harga(k[0], v)
         self.isi()
 
     def simpan(self):
