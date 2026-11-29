@@ -38,12 +38,17 @@ import mingguan  # noqa: E402,F401
 import bulanan  # noqa: E402,F401
 import mc100  # noqa: E402,F401
 import cco  # noqa: E402,F401
+import estimasi_db  # noqa: E402,F401
+import estimasi_hitung  # noqa: E402,F401
+import estimasi_excel  # noqa: E402,F401
+import gui_estimasi  # noqa: E402,F401
 
 
 def cek():
     """Uji kelengkapan bundel: semua library penting bisa diimpor & file bawaan ada. Kode keluar 0 = OK."""
     hasil, gagal = [], False
     modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "customtkinter", "ui", "sampul", "mingguan", "bulanan", "mc100", "cco", "laporan_berantai", "realisasi", "analisa_sheet",
+             "estimasi_db", "estimasi_hitung", "estimasi_excel", "gui_estimasi",
              "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom", "pywintypes", "win32timezone"]
@@ -131,6 +136,17 @@ def uji_mandiri():
         b = jd.susun(jd.baris_dari_rab(hasil["rab"]), len(mg))
         return f"{len(mg)} minggu, kumulatif akhir {jd.rencana(b, len(mg))[1][-1]}"
     langkah("jadwal otomatis", jadwal)
+
+    def estimasi():
+        import estimasi_excel as ex
+        import estimasi_hitung as eh
+        db = {"harga": [{"kode": "U1", "kategori": "Upah", "nama": "Pekerja", "satuan": "OH", "harga": 100000}],
+              "analisa": [{"kode": "1.1", "nama": "Uji", "divisi": "", "kelompok": "", "satuan": "m2",
+                           "komponen": [["U1", 0.5, "Upah", "Pekerja", "OH"]]}]}
+        e = eh.Estimasi(db, {"rab": [{"uraian": "A. UJI"}, {"uraian": "item", "kode": "1.1", "volume": 10}]})
+        ex.tulis(e, os.path.join(tempfile.mkdtemp(), "uji.xlsx"))
+        return f"total {e.total:.0f}"
+    langkah("estimasi RAB", estimasi)
     for m in ("kurva_s", "mingguan", "bulanan", "mc100", "cco", "sampul", "generate_fisik", "kantor"):
         langkah(f"modul {m}", lambda m=m: __import__(m).__name__)
     teks = "\n".join(log)

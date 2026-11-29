@@ -21,6 +21,29 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Menu baru: Estimasi RAB
+- Menu **Estimasi RAB** di sidebar (dan kartu di Dashboard): RAB berbasis database AHSP yang dihitung langsung di
+  aplikasi, tanpa rumus Excel.
+- Tab: **Dashboard** (nilai RAB, PPN, komposisi upah/bahan/alat, ringkasan RAP, kebutuhan, jadwal, realisasi,
+  pemeriksaan otomatis) · **Setting** (identitas, PPN, Overhead & Profit, pembulatan, parameter RAP & jadwal,
+  6 pihak pengesahan, logo kop) · **RAB** (judul kelompok & item, kode AHSP, volume, harga manual; cari analisa
+  dengan 2 kata kunci, lihat rincian komponen, pakai ke baris / jadikan item baru) · **Rekap** · **RAP** (upah,
+  bahan, alat, lain/subkon × faktor pelaksanaan, overhead, risiko, laba, margin, status AMAN/WASPADA/RUGI,
+  rekonsiliasi sumber laba) · **Kebutuhan** (rencana belanja bahan/upah/alat, dicocokkan dengan biaya langsung) ·
+  **Analisa** (rincian analisa yang dipakai) · **Jadwal** (otomatis atau MULAI/DURASI sendiri, kurva S) ·
+  **Progres** (realisasi kumulatif per periode, deviasi, nilai prestasi, kurva rencana vs realisasi) ·
+  **Database** (impor / ganti database AHSP, impor harga saja, ubah harga, ekspor, template kosong).
+- **Database AHSP** diisi sekali lewat menu Database (impor workbook Excel berisi tabel HARGA, ANALISA, DETAIL) dan
+  dipakai semua proyek; bisa diganti kapan saja. Aplikasi tidak membawa isi database apa pun.
+- **Proyek estimasi**: proyek baru (bisa menyalin setting), buka, ganti nama, duplikat, hapus, dan impor isian dari
+  workbook estimasi Excel yang sudah ada. Data proyek disimpan di AppData (`data\estimasi\proyek\`); hasil
+  Excel/PDF di folder pilihan pengguna. Logo hanya dirujuk path-nya.
+- **Ekspor** Excel (DASHBOARD, RAB + terbilang, REKAP, ANALISA, RAP, KEBUTUHAN, JADWAL + kurva S, PROGRES + kurva S;
+  kop, pengesahan, siap cetak A4) dan PDF (Excel di Windows / LibreOffice).
+- Hitungan diuji sama persis dengan workbook acuan: total RAB, PPN, komposisi, RAP, laba & margin, kebutuhan,
+  kurva rencana, realisasi & nilai prestasi. Komponen analisa yang merujuk analisa lain (kode `→…`) kini ikut
+  dihitung dari rincian analisa yang dirujuk.
+
 ### Laporan Pengawasan: Proyek (lanjutkan tiap minggu)
 - Bar **Proyek** di atas tab Laporan Pengawasan: *+ Proyek baru…*, *Buka proyek…* (daftar proyek dengan jumlah
   file, laporan terakhir & tanggal diubah; ganti nama / hapus), *Ganti nama…*. Buka proyek = semua isian kembali

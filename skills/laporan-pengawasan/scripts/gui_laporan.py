@@ -2453,7 +2453,8 @@ def rentang(nums):
 
 # ------------------------------------------------------------------ aplikasi
 class App(ctk.CTk):
-    NAV = (("dash", "⌂", "Dashboard"), ("pengawasan", "▤", "Laporan Pengawasan"), ("fisik", "▦", "Laporan Fisik"))
+    NAV = (("dash", "⌂", "Dashboard"), ("pengawasan", "▤", "Laporan Pengawasan"), ("fisik", "▦", "Laporan Fisik"),
+           ("estimasi", "∑", "Estimasi RAB"))
 
     def __init__(self):
         self.cfg = muat_cfg()
@@ -2588,6 +2589,8 @@ class App(ctk.CTk):
                                               scrollbar_button_color=ui.GARIS,
                                               scrollbar_button_hover_color=ui.REDUP)
                     for k in ("dash", "pengawasan", "fisik")}
+        self.hal["estimasi"] = ctk.CTkFrame(self.wadah, fg_color="transparent", corner_radius=0)
+        self.estimasi = None
         self._hal_dashboard(self.hal["dash"])
         self._hal_fisik(self.hal["fisik"])
         hp = self.hal["pengawasan"]
@@ -2610,11 +2613,22 @@ class App(ctk.CTk):
              "pengawasan": ("Laporan Pengawasan", "Excel · Word · PDF · PowerPoint dari laporan fisik kontraktor. "
                                                    "Angka dihitung script; AI lokal hanya menulis narasi."),
              "fisik": ("Laporan Fisik", "MC-0 · Kurva S · Mingguan · Bulanan · Harian · MC-100 · CCO — semua "
-                                        "berdasar RAB, sampul otomatis.")}
+                                        "berdasar RAB, sampul otomatis."),
+             "estimasi": ("Estimasi RAB", "RAB berbasis AHSP · Rekap · RAP & margin · Kebutuhan bahan · Jadwal & "
+                                          "kurva S · Progres — dihitung di aplikasi, ekspor Excel / PDF.")}
 
     def tampil(self, nama):
         if nama not in self.hal:
             nama = "dash"
+        if nama == "estimasi" and self.estimasi is None:  # dibangun saat pertama dibuka
+            try:
+                import gui_estimasi
+                self.estimasi = gui_estimasi.HalamanEstimasi(self, self.hal["estimasi"], DATA_APP)
+            except Exception as e:  # noqa: BLE001
+                import traceback
+                traceback.print_exc()
+                messagebox.showerror("Estimasi RAB", f"Gagal membuka Estimasi RAB:\n{e}", parent=self)
+                nama = "dash"
         for h in self.hal.values():
             h.pack_forget()
         self.hal[nama].pack(fill="both", expand=True)
@@ -2625,7 +2639,7 @@ class App(ctk.CTk):
             aktif = k == nama
             b.configure(fg_color=ui.AKSEN_LEMBUT if aktif else "transparent",
                         text_color=ui.AKSEN if aktif else ui.TEKS)
-        if nama == "dash":
+        if nama in ("dash", "estimasi"):
             self.f_log.pack_forget()
         else:
             # di bawah lebih dulu supaya tetap terlihat walau layar laptop pendek
@@ -2640,7 +2654,8 @@ class App(ctk.CTk):
                   "lengkap 1 PDF — dari laporan fisik kontraktor.", "pengawasan"),
                  ("▦", "Laporan Fisik", "Dari RAB: MC-0, kurva S, laporan mingguan / bulanan / harian, MC-100, CCO "
                   "addendum — sampul otomatis.", "fisik"),
-                 ("∑", "Quantity & RAB", "Takeoff volume, AHSP & harga satuan berversi, rekap RAB.", None),
+                 ("∑", "Estimasi RAB", "RAB dari database AHSP, rekap, RAP & margin, kebutuhan bahan, jadwal & "
+                  "kurva S, progres lapangan — ekspor Excel / PDF.", "estimasi"),
                  ("⌗", "Rekap CAD", "Rekap panjang / luas / jumlah objek per layer dari AutoCAD ke Excel.", None))
         for i, (ikon, judul, ket, hal) in enumerate(kartu):
             k = ui.Kartu(isi)
@@ -4120,6 +4135,11 @@ class App(ctk.CTk):
             return
         if self.proses:
             self.proses.terminate()
+        if getattr(self, "estimasi", None) is not None:
+            try:
+                self.estimasi.simpan_sekarang()
+            except Exception:  # noqa: BLE001
+                pass
         self._simpan()
         self.destroy()
 
