@@ -169,7 +169,8 @@ class Estimasi:
                 no += 1
                 x["no"] = no
                 ada = kode in self.A
-                x["satuan"] = "-" if manual is not None else (self.A[kode]["satuan"] if ada else "?")
+                sat_isi = str(b.get("satuan") or "").strip()  # satuan isian (untuk harga manual / ganti satuan)
+                x["satuan"] = sat_isi or ("ls" if manual is not None else (self.A[kode]["satuan"] if ada else "?"))
                 x["harga"] = manual if manual is not None else (self.harga_satuan(kode) if ada else 0.0)
                 x["divisi"] = self.A[kode].get("divisi", "") if (ada and manual is None) else ""
                 x["vol"] = vol if isinstance(vol, float) else None

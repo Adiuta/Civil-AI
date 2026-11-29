@@ -29,7 +29,7 @@ import ui as ttk
 KOLOM_RAB = (("no", "NO", 44, "center"), ("uraian", "URAIAN PEKERJAAN", 330, "w"), ("kode", "KODE AHSP", 96, "w"),
              ("sat", "SAT", 54, "center"), ("vol", "VOLUME", 84, "e"), ("harga", "HARGA SATUAN", 110, "e"),
              ("jumlah", "JUMLAH (Rp)", 130, "e"), ("manual", "HARGA MANUAL", 104, "e"))
-BISA_EDIT_RAB = ("uraian", "kode", "vol", "manual")
+BISA_EDIT_RAB = ("uraian", "kode", "sat", "vol", "manual")
 
 
 def rp(x, des=0):
@@ -330,8 +330,7 @@ class HalamanEstimasi:
         e = self.e
         r = self.p.get("riwayat") or {}
         teks = (f"{len(e.items)} item  •  RAB {rp(e.total)}  •  + PPN {rp(e.total_ppn)}" if e else "")
-        if r.get("waktu"):
-            teks += f"  •  ekspor terakhir {r['waktu']}"
+        _ = r
         self.lbl_info.configure(text=teks)
 
     # ------------------------------------------------------------ proyek
@@ -762,11 +761,14 @@ class HalamanEstimasi:
         bar = ttk.Frame(kiri)
         bar.pack(fill="x", pady=(0, 6))
         for teks, cmd in (("+ Judul kelompok", lambda: self._tambah_rab(judul=True)),
-                          ("+ Item", lambda: self._tambah_rab()), ("Sisip di atas", lambda: self._tambah_rab(sisip=True)),
+                          ("+ Item", lambda: self._tambah_rab()), ("+ Item ls", self._tambah_ls),
+                          ("Sisip di atas", lambda: self._tambah_rab(sisip=True)),
                           ("Hapus", self._hapus_rab), ("▲", lambda: self._geser_rab(-1)), ("▼", lambda: self._geser_rab(1))):
             ttk.Button(bar, text=teks, command=cmd, width=None if len(teks) > 2 else 3).pack(side="left", padx=(0, 4))
-        ttk.Label(bar, text="Klik dua kali sel untuk mengubah (Uraian, Kode, Volume, Harga manual). Baris tanpa kode "
-                            "& harga manual = judul kelompok.", style="Kecil.TLabel").pack(side="left", padx=8)
+        ttk.Label(kiri, text="Klik dua kali sel untuk mengubah: Uraian, Kode, Satuan, Volume, Harga manual. Baris tanpa "
+                             "kode & harga manual = judul kelompok. Pekerjaan yang tidak ada di analisa: '+ Item ls' / "
+                             "isi HARGA MANUAL, atau 'Analisa baru…' (panel kanan) untuk menyusun analisanya sendiri.",
+                  style="Kecil.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(0, 4))
         bk, self.tv_rab = tabel(kiri, KOLOM_RAB, tinggi=20, pilih="extended", geser=True)
         bk.pack(fill="both", expand=True)
         self.ed_rab = EditorSel(self.tv_rab, self._kolom_rab, self._simpan_sel_rab)
@@ -795,6 +797,11 @@ class HalamanEstimasi:
         ttk.Button(b2, text="Pakai ke baris terpilih", command=lambda: self._pakai_analisa(baru=False)).pack(side="left")
         ttk.Button(b2, text="+ Item baru", style="Aksi.TButton", command=lambda: self._pakai_analisa(baru=True)).pack(
             side="left", padx=4)
+        b3 = ttk.Frame(kanan)
+        b3.pack(fill="x", pady=(0, 4))
+        ttk.Button(b3, text="Analisa baru…", command=self._analisa_baru_rab).pack(side="left")
+        ttk.Button(b3, text="Edit…", command=self._edit_analisa_rab).pack(side="left", padx=4)
+        ttk.Button(b3, text="Duplikat & ubah…", command=lambda: self._edit_dari_cari(salin=True)).pack(side="left")
         self.lbl_det = ttk.Label(kanan, text="", style="Kecil.TLabel", wraplength=380, justify="left")
         self.lbl_det.pack(anchor="w", fill="x")
         self._t_cari = None
@@ -834,6 +841,9 @@ class HalamanEstimasi:
         teks = teks.strip()
         if kol == "uraian":
             b["uraian"] = teks
+            if getattr(self, "_ls_berikut", None) == i:
+                self._ls_berikut = None
+                self.tv_rab.after(80, lambda: self.ed_rab.mulai(str(i), "manual"))
         elif kol == "kode":
             b["kode"] = teks
             if teks and teks not in self.e.A:
@@ -845,9 +855,54 @@ class HalamanEstimasi:
         elif kol == "vol":
             v = angka_id(teks)
             b["volume"] = v if v is not None else (teks or None)
+        elif kol == "sat":
+            b["satuan"] = teks
         elif kol == "manual":
             b["manual"] = angka_id(teks) if teks else None
         self.ubah()
+
+    def _tambah_ls(self):
+        """Item lump sum: satuan ls, volume 1, harga diisi langsung (harga manual)."""
+        pos = self._tambah_rab(isi={"uraian": "", "kode": "", "satuan": "ls", "volume": 1, "manual": 0})
+        self.tv_rab.after(60, lambda: self.ed_rab.mulai(str(pos), "uraian"))
+        self._ls_berikut = pos
+
+    def _analisa_baru_rab(self):
+        sel = self._sel_rab()
+        b = self.p["rab"][sel[0]] if sel else None
+        uraian = b.get("uraian", "") if b and not (b.get("kode") in self.e.A) else ""
+        JendelaAnalisa(self, None, uraian=uraian, pakai=self._pakai_kode_ke_baris)
+
+    def _edit_analisa_rab(self):
+        s = self.tv_cari.selection()
+        kode = s[0] if s else None
+        if not kode:
+            sel = self._sel_rab()
+            kode = self.p["rab"][sel[0]].get("kode") if sel else None
+            kode = kode if kode in self.e.A else None
+        if not kode:
+            messagebox.showinfo("Edit analisa", "Pilih baris RAB yang berkode AHSP (atau hasil pencarian) dulu.",
+                                parent=self.app)
+            return
+        JendelaAnalisa(self, kode)
+
+    def _edit_dari_cari(self, salin):
+        s = self.tv_cari.selection()
+        if s:
+            JendelaAnalisa(self, s[0], salin=salin, pakai=self._pakai_kode_ke_baris if salin else None)
+
+    def _pakai_kode_ke_baris(self, kode):
+        """Dipanggil editor analisa setelah analisa baru disimpan: isi ke baris RAB terpilih / baris baru."""
+        sel = self._sel_rab()
+        a = self.e.A.get(kode, {})
+        if sel and not self.p["rab"][sel[0]].get("kode") and self.p["rab"][sel[0]].get("manual") in (None, ""):
+            b = self.p["rab"][sel[0]]
+            b["kode"] = kode
+            b["uraian"] = b.get("uraian") or a.get("nama", "")
+            self.ubah()
+            self.tv_rab.selection_set(str(sel[0]))
+        else:
+            self._tambah_rab(isi={"uraian": a.get("nama", ""), "kode": kode, "volume": None, "manual": None})
 
     def _sel_rab(self):
         return sorted(int(s) for s in self.tv_rab.selection())
@@ -1235,30 +1290,62 @@ class HalamanEstimasi:
                              "ANALISA (KODE AHSP, NAMA ANALISA, DIVISI, KELOMPOK, SATUAN) dan DETAIL (KODE AHSP, KODE "
                              "HARGA, KOMPONEN, KATEGORI, SATUAN, KOEFISIEN) — nama sheet bebas.",
                   style="Kecil.TLabel", wraplength=1000, justify="left").pack(anchor="w", pady=(6, 0))
-        tengah = ttk.Frame(f)
-        tengah.pack(fill="x", pady=(8, 4))
-        ttk.Label(tengah, text="Cari harga").pack(side="left")
+        self.nb_db = ttk.Notebook(f)
+        self.nb_db.pack(fill="both", expand=True, pady=(8, 0))
+        fh, fa = ttk.Frame(self.nb_db), ttk.Frame(self.nb_db)
+        self.nb_db.add(fh, text=" Harga upah / bahan / alat ")
+        self.nb_db.add(fa, text=" Daftar analisa ")
+        self.nb_db._seg.configure(command=lambda n: (self.nb_db._pilih_nama(n), self._isi_database()))
+        # --- harga
+        tengah = ttk.Frame(fh)
+        tengah.pack(fill="x", pady=(0, 4))
+        ttk.Label(tengah, text="Cari").pack(side="left")
         self.v_cari_h = tk.StringVar()
-        ttk.Entry(tengah, textvariable=self.v_cari_h, width=28).pack(side="left", padx=6)
+        ttk.Entry(tengah, textvariable=self.v_cari_h, width=24).pack(side="left", padx=6)
         self.v_kat_h = tk.StringVar(value="Semua")
         cb = ttk.Combobox(tengah, textvariable=self.v_kat_h, values=["Semua", "Upah", "Bahan", "Alat"], width=12,
                           state="readonly")
         cb.pack(side="left")
         self.v_filter_h = tk.StringVar(value="Semua komponen")
         cb2 = ttk.Combobox(tengah, textvariable=self.v_filter_h, values=["Semua komponen", "Dipakai proyek ini",
-                                                                        "Belum berharga (dipakai proyek)"],
+                                                                        "Belum berharga (dipakai proyek)",
+                                                                        "Buatan sendiri"],
                            width=26, state="readonly")
         cb2.pack(side="left", padx=6)
         for w in (cb, cb2):
             w.bind("<<ComboboxSelected>>", lambda e: self._isi_database())
         self.v_cari_h.trace_add("write", lambda *_: self.induk.after(250, self._isi_database))
-        ttk.Label(tengah, text="Klik dua kali kolom HARGA untuk mengubah. Harga berlaku untuk semua proyek.",
-                  style="Kecil.TLabel").pack(side="left", padx=8)
-        bk, self.tv_h = tabel(f, [("kode", "KODE", 80, "w"), ("kat", "KATEGORI", 80, "center"),
-                                  ("nama", "NAMA KOMPONEN", 440, "w"), ("sat", "SATUAN", 70, "center"),
-                                  ("harga", "HARGA (Rp)", 130, "e"), ("pakai", "DIPAKAI DI", 90, "e")], tinggi=15)
+        ttk.Button(tengah, text="Hapus", command=self._hapus_harga).pack(side="right")
+        ttk.Button(tengah, text="+ Komponen baru…", style="Aksi.TButton",
+                   command=lambda: KomponenBaru(self, lambda k: self._isi_database())).pack(side="right", padx=6)
+        ttk.Label(fh, text="Klik dua kali sel untuk mengubah KATEGORI, NAMA, SATUAN atau HARGA. Berlaku untuk semua "
+                           "proyek.", style="Kecil.TLabel").pack(anchor="w", pady=(0, 4))
+        bk, self.tv_h = tabel(fh, [("kode", "KODE", 80, "w"), ("kat", "KATEGORI", 80, "center"),
+                                   ("nama", "NAMA KOMPONEN", 440, "w"), ("sat", "SATUAN", 70, "center"),
+                                   ("harga", "HARGA (Rp)", 130, "e"), ("pakai", "DIPAKAI DI", 90, "e")], tinggi=13)
         bk.pack(fill="both", expand=True)
-        self.ed_h = EditorSel(self.tv_h, ("harga",), self._simpan_harga)
+        self.ed_h = EditorSel(self.tv_h, ("kat", "nama", "sat", "harga"), self._simpan_harga)
+        # --- analisa
+        ta = ttk.Frame(fa)
+        ta.pack(fill="x", pady=(0, 4))
+        ttk.Label(ta, text="Cari").pack(side="left")
+        self.v_cari_a = tk.StringVar()
+        ttk.Entry(ta, textvariable=self.v_cari_a, width=30).pack(side="left", padx=6)
+        self.v_cari_a.trace_add("write", lambda *_: self.induk.after(300, self._isi_daftar_analisa))
+        self.v_buatan_a = tk.BooleanVar(value=False)
+        ttk.Checkbutton(ta, text="Hanya buatan / ubahan saya", variable=self.v_buatan_a,
+                        command=self._isi_daftar_analisa).pack(side="left", padx=6)
+        for teks, cmd, gaya in (("Hapus", self._hapus_analisa, "TButton"),
+                                ("Duplikat & ubah…", lambda: self._buka_analisa(salin=True), "TButton"),
+                                ("Edit…", lambda: self._buka_analisa(), "TButton"),
+                                ("+ Analisa baru…", lambda: JendelaAnalisa(self, None), "Aksi.TButton")):
+            ttk.Button(ta, text=teks, command=cmd, style=gaya).pack(side="right", padx=(6, 0))
+        bk, self.tv_a = tabel(fa, [("kode", "KODE", 100, "w"), ("nama", "NAMA ANALISA", 470, "w"),
+                                   ("sat", "SAT", 60, "center"), ("divisi", "DIVISI", 200, "w"),
+                                   ("n", "KOMPONEN", 80, "center"), ("harga", "HARGA SATUAN", 120, "e")], tinggi=13)
+        bk.pack(fill="both", expand=True)
+        self.tv_a.bind("<Double-1>", lambda e: self._buka_analisa())
+        self.tv_a.tag_configure("buatan", foreground="#1F6FEB")
 
     def _info_db(self):
         r = edb.ringkas(self.db)
@@ -1285,6 +1372,8 @@ class HalamanEstimasi:
                 continue
             if filt.startswith("Belum") and (h["kode"] not in pakai or h.get("harga")):
                 continue
+            if filt.startswith("Buatan") and not h.get("buatan"):
+                continue
             tv.insert("", "end", iid=h["kode"], values=(h["kode"], h["kategori"], h["nama"], h["satuan"],
                                                         rp(h.get("harga")) if h.get("harga") else "",
                                                         f"{h.get('dipakai', 0)}×"),
@@ -1292,16 +1381,94 @@ class HalamanEstimasi:
             n += 1
             if n >= 3000:
                 break
+        if self.nb_db.index() == 1:
+            self._isi_daftar_analisa()
 
     def _simpan_harga(self, iid, kol, teks):
-        v = angka_id(teks)
-        for h in self.db["harga"]:
-            if h["kode"] == iid:
-                h["harga"] = v or 0.0
-                break
+        h = next((x for x in self.db["harga"] if x["kode"] == iid), None)
+        if h is None:
+            return
+        teks = teks.strip()
+        if kol == "harga":
+            h["harga"] = angka_id(teks) or 0.0
+        elif kol == "kat":
+            k = edb.kategori(teks)
+            if not k:
+                messagebox.showwarning("Kategori", "Isi Upah, Bahan, atau Alat.", parent=self.app)
+                return
+            h["kategori"] = k
+        elif kol == "nama" and teks:
+            h["nama"] = teks
+        elif kol == "sat":
+            h["satuan"] = teks
+        h["diubah"] = True
+        self._simpan_db()
+        self.tv_h.item(iid, values=(h["kode"], h["kategori"], h["nama"], h["satuan"],
+                                    rp(h.get("harga")) if h.get("harga") else "", f"{h.get('dipakai', 0)}×"))
+
+    def _simpan_db(self):
+        """Simpan database, perbarui nama/kategori komponen di rincian analisa, hitung ulang proyek."""
+        peta = {h["kode"]: h for h in self.db["harga"]}
+        for a in self.db["analisa"]:
+            for k in a["komponen"]:
+                h = peta.get(k[0])
+                if h:
+                    k[2], k[3], k[4] = h["kategori"], h["nama"], h["satuan"]
+        edb.hitung_dipakai(self.db)
         edb.simpan(self.folder, self.db)
         self.hitung()
-        self.tv_h.set(iid, "harga", rp(v) if v else "")
+
+    def _hapus_harga(self):
+        s = self.tv_h.selection()
+        if not s:
+            return
+        kode = s[0]
+        pakai = edb.pemakai_harga(self.db, kode)
+        if pakai:
+            messagebox.showwarning("Hapus komponen", f"Komponen {kode} masih dipakai {len(pakai)} analisa (mis. "
+                                   f"{', '.join(pakai[:5])}). Hapus dulu dari analisa tersebut.", parent=self.app)
+            return
+        if messagebox.askyesno("Hapus komponen", f"Hapus komponen {kode} dari database?", parent=self.app):
+            self.db["harga"] = [h for h in self.db["harga"] if h["kode"] != kode]
+            self._simpan_db()
+            self._isi_database()
+
+    def _isi_daftar_analisa(self):
+        tv = self.tv_a
+        tv.delete(*tv.get_children())
+        cari = self.v_cari_a.get().strip().lower()
+        n = 0
+        for a in self.db.get("analisa", []):
+            if self.v_buatan_a.get() and not a.get("buatan"):
+                continue
+            if cari and cari not in a["nama"].lower() and not a["kode"].lower().startswith(cari):
+                continue
+            tv.insert("", "end", iid=a["kode"], values=(a["kode"], a["nama"], a["satuan"], a.get("divisi", ""),
+                                                       len(a["komponen"]), rp(self.e.harga_satuan(a["kode"]))
+                                                       if self.e else ""),
+                      tags=("buatan",) if a.get("buatan") else ())
+            n += 1
+            if n >= 1500:
+                break
+
+    def _buka_analisa(self, salin=False):
+        s = self.tv_a.selection()
+        if s:
+            JendelaAnalisa(self, s[0], salin=salin)
+
+    def _hapus_analisa(self):
+        s = self.tv_a.selection()
+        if not s:
+            return
+        kode = s[0]
+        dipakai = [b for b in (self.p or {}).get("rab", []) if b.get("kode") == kode]
+        if not messagebox.askyesno("Hapus analisa", f"Hapus analisa {kode} dari database?" + (
+                f"\n\nAnalisa ini dipakai {len(dipakai)} baris RAB di proyek yang dibuka (akan menjadi 'kode tidak "
+                "ada')." if dipakai else ""), icon="warning", parent=self.app):
+            return
+        edb.hapus_analisa(self.db, kode)
+        self._simpan_db()
+        self._isi_daftar_analisa()
 
     def _set_db(self, db, pesan):
         self.db = db
@@ -1319,9 +1486,17 @@ class HalamanEstimasi:
                 "Impor database", "Database AHSP yang sekarang akan DIGANTI seluruhnya (analisa & harga).\n\n"
                 "Proyek yang ada tetap; angkanya dihitung ulang dengan database baru. Lanjut?", parent=self.app):
             return
-        self._jalan_latar(lambda: edb.baca_excel(p), lambda db: self._set_db(
-            db, f"Database diimpor dari {os.path.basename(p)}:\n{edb.ringkas(db)['analisa']} analisa, "
-                f"{edb.ringkas(db)['harga']} komponen harga."), "Membaca database AHSP…")
+        bawa_harga = bool(self.db.get("analisa")) and messagebox.askyesno(
+            "Impor database", "Pertahankan harga yang sudah Anda isi (untuk komponen berkode sama yang di file baru "
+            "belum berharga)?\n\nAnalisa & komponen buatan / ubahan Anda selalu dipertahankan.", parent=self.app)
+        lama = self.db
+
+        def selesai(db):
+            n_a, n_h = edb.pertahankan_isian(lama, db, harga=bawa_harga)
+            r = edb.ringkas(db)
+            self._set_db(db, f"Database diimpor dari {os.path.basename(p)}:\n{r['analisa']} analisa, {r['harga']} "
+                             f"komponen harga.\nDipertahankan: {n_a} analisa buatan/ubahan, {n_h} harga/komponen Anda.")
+        self._jalan_latar(lambda: edb.baca_excel(p), selesai, "Membaca database AHSP…")
 
     def _impor_harga(self):
         if not self.db.get("analisa"):
@@ -1412,3 +1587,279 @@ class HalamanEstimasi:
                     import subprocess
                     subprocess.Popen(["xdg-open", hasil])
         self._jalan_latar(kerja, selesai, "Membuat PDF…" if pdf else "Menulis Excel…")
+
+
+# ------------------------------------------------------------------ editor database
+class KomponenBaru(ui.Jendela):
+    """Tambah komponen harga baru (upah / bahan / alat) ke database."""
+
+    def __init__(self, h, callback=None, parent=None):
+        super().__init__(parent or h.app)
+        self.h, self.callback = h, callback
+        self.title("Komponen harga baru")
+        self.transient(parent or h.app)
+        f = ttk.Frame(self, padding=14)
+        f.pack(fill="both", expand=True)
+        self.v = {k: tk.StringVar() for k in ("kategori", "nama", "satuan", "harga", "kode")}
+        self.v["kategori"].set("Bahan")
+        for i, (k, lab) in enumerate((("kategori", "Kategori"), ("nama", "Nama komponen"), ("satuan", "Satuan"),
+                                      ("harga", "Harga (Rp)"), ("kode", "Kode (boleh dikosongkan)"))):
+            ttk.Label(f, text=lab, width=22).grid(row=i, column=0, sticky="w", pady=3)
+            if k == "kategori":
+                w = ttk.Combobox(f, textvariable=self.v[k], values=["Upah", "Bahan", "Alat"], state="readonly",
+                                 width=14)
+            else:
+                w = ttk.Entry(f, textvariable=self.v[k], width=40 if k == "nama" else 16)
+            w.grid(row=i, column=1, sticky="w", pady=3)
+        ttk.Label(f, text="Contoh: Bahan · Pipa PVC 3\" · batang · 125000", style="Kecil.TLabel").grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=(4, 8))
+        ttk.Button(f, text="Simpan", style="Aksi.TButton", command=self.simpan).grid(row=6, column=1, sticky="e")
+        self.after(200, self.grab_set)
+
+    def simpan(self):
+        db = self.h.db
+        nama = " ".join(self.v["nama"].get().split())
+        if not nama:
+            messagebox.showwarning("Komponen", "Nama komponen belum diisi.", parent=self)
+            return
+        kat = self.v["kategori"].get() or "Bahan"
+        kode = self.v["kode"].get().strip() or edb.kode_harga_baru(db, kat)
+        if any(x["kode"] == kode for x in db["harga"]):
+            messagebox.showwarning("Komponen", f"Kode {kode} sudah dipakai komponen lain.", parent=self)
+            return
+        db["harga"].append({"kode": kode, "kategori": kat, "nama": nama, "satuan": self.v["satuan"].get().strip(),
+                            "harga": angka_id(self.v["harga"].get()) or 0.0, "dipakai": 0, "buatan": True})
+        self.h._simpan_db()
+        self.destroy()
+        if self.callback:
+            self.callback(kode)
+
+
+class PilihHarga(ui.Jendela):
+    """Pilih komponen dari daftar harga database (cari nama / kode)."""
+
+    def __init__(self, h, callback, parent=None):
+        super().__init__(parent or h.app)
+        self.h, self.callback = h, callback
+        self.title("Pilih komponen harga")
+        self.transient(parent or h.app)
+        self.geometry("820x520")
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        bar = ttk.Frame(f)
+        bar.pack(fill="x")
+        ttk.Label(bar, text="Cari").pack(side="left")
+        self.v_cari = tk.StringVar()
+        e = ttk.Entry(bar, textvariable=self.v_cari, width=30)
+        e.pack(side="left", padx=6)
+        self.v_kat = tk.StringVar(value="Semua")
+        cb = ttk.Combobox(bar, textvariable=self.v_kat, values=["Semua", "Upah", "Bahan", "Alat"], width=12,
+                          state="readonly")
+        cb.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e_: self.isi())
+        self.v_cari.trace_add("write", lambda *_: self.after(200, self.isi))
+        ttk.Button(bar, text="+ Komponen baru…",
+                   command=lambda: KomponenBaru(self.h, self._pilih_kode, parent=self)).pack(side="right")
+        bawah = ttk.Frame(f)
+        bawah.pack(side="bottom", fill="x")
+        ttk.Button(bawah, text="Pilih", style="Aksi.TButton", command=self.pilih).pack(side="right")
+        bk, self.tv = tabel(f, [("kode", "KODE", 80, "w"), ("kat", "KATEGORI", 80, "center"),
+                                ("nama", "NAMA", 400, "w"), ("sat", "SAT", 70, "center"), ("harga", "HARGA", 110, "e")],
+                            tinggi=14)
+        bk.pack(fill="both", expand=True, pady=8)
+        self.tv.bind("<Double-1>", lambda e_: self.pilih())
+        self.isi()
+        e.focus_set()
+
+    def isi(self):
+        self.tv.delete(*self.tv.get_children())
+        cari, kat, n = self.v_cari.get().strip().lower(), self.v_kat.get(), 0
+        for x in self.h.db.get("harga", []):
+            if kat != "Semua" and x["kategori"] != kat:
+                continue
+            if cari and cari not in x["nama"].lower() and cari not in x["kode"].lower():
+                continue
+            self.tv.insert("", "end", iid=x["kode"], values=(x["kode"], x["kategori"], x["nama"], x["satuan"],
+                                                            rp(x.get("harga")) if x.get("harga") else ""))
+            n += 1
+            if n >= 1000:
+                break
+
+    def _pilih_kode(self, kode):
+        self.destroy()
+        self.callback(kode)
+
+    def pilih(self):
+        s = self.tv.selection()
+        if s:
+            self._pilih_kode(s[0])
+
+
+class JendelaAnalisa(ui.Jendela):
+    """Buat / ubah analisa harga satuan: kode, nama, satuan, divisi, kelompok, komponen & koefisien, harga komponen.
+    Disimpan di database AHSP (ditandai buatan / ubahan, tetap ada walau database diimpor ulang)."""
+
+    def __init__(self, h, kode=None, salin=False, uraian="", pakai=None):
+        super().__init__(h.app)
+        self.h, self.pakai = h, pakai
+        db = h.db
+        asli = next((a for a in db["analisa"] if a["kode"] == kode), None) if kode else None
+        if asli is not None:
+            self.a = json.loads(json.dumps(asli))
+            self.kode_lama = None if salin else asli["kode"]
+            if salin:
+                k, i = f"{asli['kode']}-U", 2
+                while any(x["kode"] == k for x in db["analisa"]):
+                    k, i = f"{asli['kode']}-U{i}", i + 1
+                self.a["kode"] = k
+                self.a["nama"] = asli["nama"] + " (ubahan)"
+        else:
+            self.kode_lama = None
+            self.a = {"kode": edb.kode_analisa_baru(db), "nama": uraian or "", "divisi": "PEKERJAAN LAIN-LAIN",
+                      "kelompok": "Buatan sendiri", "satuan": "", "komponen": []}
+        self.title(("Ubah analisa " + self.kode_lama) if self.kode_lama else "Analisa baru")
+        self.transient(h.app)
+        self.geometry("1060x640")
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        g = ttk.Frame(f)
+        g.pack(fill="x")
+        self.v = {}
+        for k, lab, w, r, c, span in (("kode", "Kode", 16, 0, 0, 1), ("satuan", "Satuan", 10, 0, 2, 1),
+                                      ("nama", "Nama pekerjaan", 80, 1, 0, 3), ("divisi", "Divisi", 34, 2, 0, 1),
+                                      ("kelompok", "Kelompok", 24, 2, 2, 1)):
+            ttk.Label(g, text=lab).grid(row=r, column=c, sticky="w", padx=(0 if c == 0 else 12, 4), pady=2)
+            self.v[k] = tk.StringVar(value=self.a.get(k, ""))
+            ttk.Entry(g, textvariable=self.v[k], width=w).grid(row=r, column=c + 1, columnspan=span, sticky="w",
+                                                                pady=2)
+        bar = ttk.Frame(f)
+        bar.pack(fill="x", pady=(8, 4))
+        ttk.Button(bar, text="+ Dari daftar harga…", style="Aksi.TButton",
+                   command=lambda: PilihHarga(self.h, self._tambah, parent=self)).pack(side="left")
+        ttk.Button(bar, text="+ Komponen baru…",
+                   command=lambda: KomponenBaru(self.h, self._tambah, parent=self)).pack(side="left", padx=6)
+        ttk.Button(bar, text="Hapus komponen", command=self._hapus).pack(side="left")
+        ttk.Button(bar, text="▲", width=3, command=lambda: self._geser(-1)).pack(side="left", padx=(6, 2))
+        ttk.Button(bar, text="▼", width=3, command=lambda: self._geser(1)).pack(side="left")
+        ttk.Label(bar, text="Klik dua kali KOEFISIEN atau HARGA untuk mengubah (harga komponen berlaku untuk semua "
+                            "analisa & proyek).", style="Kecil.TLabel").pack(side="left", padx=10)
+        bawah = ttk.Frame(f)
+        bawah.pack(side="bottom", fill="x", pady=(6, 0))
+        self.lbl = ttk.Label(bawah, text="", style="Sub.TLabel", justify="left")
+        self.lbl.pack(side="left")
+        ttk.Button(bawah, text="Simpan", style="Aksi.TButton", command=self.simpan).pack(side="right")
+        ttk.Button(bawah, text="Batal", command=self.destroy).pack(side="right", padx=6)
+        bk, self.tv = tabel(f, [("kode", "KODE", 80, "w"), ("kat", "KATEGORI", 80, "center"),
+                                ("nama", "KOMPONEN", 380, "w"), ("sat", "SAT", 60, "center"),
+                                ("koef", "KOEFISIEN", 100, "e"), ("harga", "HARGA SAT.", 120, "e"),
+                                ("jml", "JUMLAH", 120, "e")], tinggi=14)
+        bk.pack(fill="both", expand=True)
+        EditorSel(self.tv, ("koef", "harga"), self._ubah_sel)
+        self.isi()
+
+    def _harga(self, kh):
+        if str(kh).startswith("→") and kh[1:] in self.h.e.A:
+            return self.h.e.biaya_langsung(kh[1:])["jumlah"]
+        x = next((y for y in self.h.db["harga"] if y["kode"] == kh), None)
+        return float(x.get("harga") or 0) if x else 0.0
+
+    def isi(self):
+        tv = self.tv
+        sel = tv.selection()
+        tv.delete(*tv.get_children())
+        tot = {"Upah": 0.0, "Bahan": 0.0, "Alat": 0.0}
+        for i, (kh, koef, kat, nama, sat) in enumerate(self.a["komponen"]):
+            hg = self._harga(kh)
+            jml = eh.rnd(koef * hg, 2)
+            tot[kat if kat in tot else "Bahan"] += jml
+            tv.insert("", "end", iid=str(i), values=(kh, kat, nama, sat, f"{koef:g}".replace(".", ","), rp(hg, 2),
+                                                     rp(jml, 2)), tags=("merah",) if hg <= 0 else ())
+        for s_ in sel:
+            if tv.exists(s_):
+                tv.selection_add(s_)
+        st = self.h.e.s
+        bl = sum(tot.values())
+        b = max(float(st.get("bulat") or 1), 1)
+        hs = eh.rnd(bl * (1 + float(st.get("oh") or 0)) / b, 0) * b
+        self.lbl.configure(text=f"Upah {rp(tot['Upah'], 2)}  ·  Bahan {rp(tot['Bahan'], 2)}  ·  Alat "
+                                f"{rp(tot['Alat'], 2)}  ·  Biaya langsung {rp(bl, 2)}  →  harga satuan "
+                                f"(+ O&P {pct(st.get('oh') or 0, 0)}, dibulatkan) {rp(hs)}")
+
+    def _tambah(self, kode):
+        x = next((y for y in self.h.db["harga"] if y["kode"] == kode), None)
+        if not x:
+            return
+        self.a["komponen"].append([kode, 1.0, x["kategori"], x["nama"], x["satuan"]])
+        urut = {"Upah": 0, "Bahan": 1, "Alat": 2}
+        self.a["komponen"].sort(key=lambda k: urut.get(k[2], 1))
+        self.isi()
+        i = next(j for j, k in enumerate(self.a["komponen"]) if k[0] == kode)
+        self.tv.selection_set(str(i))
+        self.tv.see(str(i))
+        self.lift()
+
+    def _hapus(self):
+        for i in sorted((int(s_) for s_ in self.tv.selection()), reverse=True):
+            del self.a["komponen"][i]
+        self.isi()
+
+    def _geser(self, arah):
+        s_ = self.tv.selection()
+        if not s_:
+            return
+        i = int(s_[0])
+        j = i + arah
+        if 0 <= j < len(self.a["komponen"]):
+            k = self.a["komponen"]
+            k[i], k[j] = k[j], k[i]
+            self.isi()
+            self.tv.selection_set(str(j))
+
+    def _ubah_sel(self, iid, kol, teks):
+        k = self.a["komponen"][int(iid)]
+        v = angka_id(teks)
+        if kol == "koef":
+            if v is None or v < 0:
+                return
+            k[1] = v
+        elif kol == "harga" and not str(k[0]).startswith("→"):
+            x = next((y for y in self.h.db["harga"] if y["kode"] == k[0]), None)
+            if x is not None:
+                x["harga"] = v or 0.0
+                x["diubah"] = True
+                self.h._simpan_db()
+        self.isi()
+
+    def simpan(self):
+        db = self.h.db
+        a = self.a
+        for k in ("kode", "nama", "satuan", "divisi", "kelompok"):
+            a[k] = " ".join(self.v[k].get().split())
+        if not a["kode"] or not a["nama"]:
+            messagebox.showwarning("Analisa", "Kode dan nama pekerjaan wajib diisi.", parent=self)
+            return
+        if not a["satuan"]:
+            messagebox.showwarning("Analisa", "Satuan pekerjaan belum diisi (mis. m2, m3, bh, ls).", parent=self)
+            return
+        if a["kode"] != self.kode_lama and any(x["kode"] == a["kode"] for x in db["analisa"]):
+            messagebox.showwarning("Analisa", f"Kode {a['kode']} sudah dipakai analisa lain.", parent=self)
+            return
+        if not a["komponen"] and not messagebox.askyesno("Analisa", "Analisa belum punya komponen (harga 0). Tetap "
+                                                         "simpan?", parent=self):
+            return
+        edb.simpan_analisa(db, a, self.kode_lama)
+        if self.kode_lama and a["kode"] != self.kode_lama:  # kode diganti: baris RAB proyek yang dibuka ikut
+            for b in self.h.p.get("rab", []):
+                if b.get("kode") == self.kode_lama:
+                    b["kode"] = a["kode"]
+        self.h._simpan_db()
+        self.h.ubah()
+        baru = self.kode_lama is None
+        self.destroy()
+        if baru and self.pakai:
+            self.pakai(a["kode"])
+        try:
+            self.h._isi_database()
+            self.h._cari()
+        except Exception:  # noqa: BLE001
+            pass

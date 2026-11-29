@@ -21,6 +21,19 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Estimasi RAB: semua bisa diedit (pekerjaan yang tidak ada di analisa)
+- **+ Item ls**: pekerjaan lump sum (mis. mobilisasi) — satuan ls, volume 1, harga diisi langsung. Item berharga
+  manual tanpa satuan otomatis bersatuan *ls*; kolom SATUAN di RAB kini bisa diubah.
+- **Analisa baru…** (panel kanan tab RAB / tab Database → Daftar analisa): susun analisa sendiri — kode, nama
+  pekerjaan, satuan, divisi, kelompok, komponen dari daftar harga atau komponen baru, koefisien, dan harga komponen;
+  harga satuan langsung terlihat. Analisa yang dibuat dari baris RAB terpilih langsung dipakai di baris itu.
+- **Edit… / Duplikat & ubah…** untuk analisa yang sudah ada (ganti kode ikut memperbarui baris RAB proyek yang
+  dibuka); **Hapus** analisa.
+- Tab Database → **Harga upah / bahan / alat**: kategori, nama, satuan dan harga bisa diubah langsung;
+  **+ Komponen baru…**; hapus komponen yang tidak dipakai.
+- Analisa & komponen buatan / ubahan sendiri ditandai dan **tetap ada saat database diimpor ulang**; saat impor
+  ulang bisa juga mempertahankan harga yang sudah diisi.
+
 ### Menu baru: Estimasi RAB
 - Menu **Estimasi RAB** di sidebar (dan kartu di Dashboard): RAB berbasis database AHSP yang dihitung langsung di
   aplikasi, tanpa rumus Excel.

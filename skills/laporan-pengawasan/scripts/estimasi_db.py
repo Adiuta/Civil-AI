@@ -393,10 +393,85 @@ def baca_proyek_excel(path):
     return pr
 
 
+# ------------------------------------------------------------------ ubah isi database (editor aplikasi)
+AWALAN_HARGA = {"Upah": "U", "Bahan": "M", "Alat": "A"}
+
+
+def kode_harga_baru(db, kategori):
+    """Kode komponen harga baru yang belum dipakai: U9001 / M9001 / A9001, ..."""
+    a = AWALAN_HARGA.get(kategori, "M")
+    ada = {h["kode"] for h in db.get("harga", [])}
+    n = 9001
+    while f"{a}{n}" in ada:
+        n += 1
+    return f"{a}{n}"
+
+
+def kode_analisa_baru(db, awalan="X"):
+    """Kode analisa buatan sendiri yang belum dipakai: X.1, X.2, ..."""
+    ada = {a["kode"] for a in db.get("analisa", [])}
+    n = 1
+    while f"{awalan}.{n}" in ada:
+        n += 1
+    return f"{awalan}.{n}"
+
+
+def simpan_analisa(db, analisa, kode_lama=None):
+    """Tambah / ganti satu analisa (dict lengkap). kode_lama: kode sebelum diubah (None = analisa baru).
+    Analisa yang dibuat / diubah di aplikasi ditandai 'buatan' supaya tidak hilang saat database diimpor ulang."""
+    analisa = dict(analisa)
+    analisa["buatan"] = True
+    daftar = db.setdefault("analisa", [])
+    cari = kode_lama if kode_lama is not None else analisa["kode"]
+    for i, a in enumerate(daftar):
+        if a["kode"] == cari:
+            daftar[i] = analisa
+            break
+    else:
+        daftar.append(analisa)
+    hitung_dipakai(db)
+
+
+def hapus_analisa(db, kode):
+    db["analisa"] = [a for a in db.get("analisa", []) if a["kode"] != kode]
+    hitung_dipakai(db)
+
+
+def pemakai_harga(db, kode):
+    """Kode analisa yang memakai komponen harga ini."""
+    return [a["kode"] for a in db.get("analisa", []) if any(k[0] == kode for k in a["komponen"])]
+
+
+def pertahankan_isian(lama, baru, harga=True):
+    """Saat database diimpor ulang: bawa analisa & komponen buatan/ubahan pengguna, dan (bila harga=True) harga
+    yang sudah diisi di database lama untuk kode yang sama. -> (n_analisa, n_harga)."""
+    n_a = n_h = 0
+    kode_baru = {a["kode"]: i for i, a in enumerate(baru["analisa"])}
+    for a in lama.get("analisa", []):
+        if a.get("buatan"):
+            if a["kode"] in kode_baru:
+                baru["analisa"][kode_baru[a["kode"]]] = a
+            else:
+                baru["analisa"].append(a)
+            n_a += 1
+    peta = {h["kode"]: h for h in baru["harga"]}
+    for h in lama.get("harga", []):
+        if h["kode"] not in peta:
+            if h.get("buatan"):
+                baru["harga"].append(dict(h))
+                n_h += 1
+        elif harga and h.get("harga") and not peta[h["kode"]].get("harga"):
+            peta[h["kode"]]["harga"] = h["harga"]
+            n_h += 1
+    hitung_dipakai(baru)
+    return n_a, n_h
+
+
 def ringkas(db):
     n_h = len(db.get("harga", []))
     n_kosong = sum(1 for h in db.get("harga", []) if h.get("dipakai") and not h.get("harga"))
     return {"analisa": len(db.get("analisa", [])), "harga": n_h, "tanpa_harga": n_kosong,
+            "buatan": sum(1 for a in db.get("analisa", []) if a.get("buatan")),
             "sumber": db.get("sumber", ""), "diimpor": db.get("diimpor", "")}
 
 
