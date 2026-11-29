@@ -21,6 +21,12 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Perbaikan: "Document not saved" saat membuat PDF Laporan Pengawasan
+- Excel/Word gagal menulis ke folder hasil di Google Drive / jaringan (folder `~pdf_sementara` yang baru dibuat
+  masih dikunci sinkronisasi). Kini PDF per sheet, file Excel & Word dikerjakan di folder TEMP lokal lalu disalin
+  ke folder hasil oleh Python; ekspor PDF yang gagal diulang sekali dengan nama sederhana, dan bila tetap gagal
+  muncul pesan yang jelas (tutup file yang masih terbuka / pilih folder lokal).
+
 ### Laporan Pengawasan: pilihan format & folder hasil
 - Kartu Pilihan: Hasil = Excel/Word | Excel/Word + PDF | PDF saja (menggantikan centang "tanpa PDF"). PDF saja:
   Excel/Word tetap dibuat sebagai bahan PDF lalu dihapus (`buat_laporan.py --hanya-pdf`).

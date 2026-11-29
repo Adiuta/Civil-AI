@@ -1232,6 +1232,24 @@ def buat_excel(d, cfg, tpl_xlsm, out_xlsm, src, peringatan, label_paket=""):
         raise
 
 
+def ekspor_pdf(fn, path):
+    """Ekspor PDF lewat Office; bila gagal (mis. nama/lokasi ditolak), ulang sekali ke nama sederhana di folder temp
+    lalu dipindah ke `path`."""
+    try:
+        fn(os.path.abspath(path))
+        return
+    except Exception as e:  # noqa: BLE001
+        pertama = e
+    time.sleep(1)
+    alt = os.path.join(tempfile.gettempdir(), f"lap_{os.getpid()}_{int(time.time() * 1000)}.pdf")
+    try:
+        fn(alt)
+        shutil.move(alt, path)
+    except Exception:  # noqa: BLE001
+        raise RuntimeError(f"Gagal membuat PDF {os.path.basename(path)}: {pertama}. Tutup file PDF/Excel/Word hasil "
+                           "sebelumnya yang masih terbuka, atau pilih folder hasil di disk lokal.") from pertama
+
+
 def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None):
     """Simpan .xlsx, dan (jika pdf_dir) ekspor PDF berurutan: TS, B (1..), M (1..).
     lembar: hanya ekspor sheet-sheet ini (mis. ["M (7)"]) — dipakai laporan mingguan/bulanan saja.
@@ -1248,7 +1266,7 @@ def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None):
                 urut = [x for x in lembar if x in nama]
             for s in urut:
                 p = os.path.join(pdf_dir, f"{awalan}{s}.pdf")
-                wb.Worksheets(s).ExportAsFixedFormat(0, p)
+                ekspor_pdf(lambda q: wb.Worksheets(s).ExportAsFixedFormat(0, q), p)
                 hasil.append(p)
         if lembar is not None:
             # laporan mingguan / bulanan: file hanya berisi sheet periode yang dipilih (+ Database & TS); sheet M / B
@@ -1256,11 +1274,28 @@ def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None):
             for ws in list(wb.Worksheets):
                 if re.match(r"^[MB] \(\d+\)$", ws.Name) and ws.Name not in lembar:
                     ws.Delete()
-        wb.SaveAs(os.path.abspath(out_xlsx), 51)
+        # simpan di folder temp lokal dulu, lalu dipindah (Excel gagal menyimpan langsung ke Google Drive / jaringan)
+        tmp_x = os.path.join(tempfile.mkdtemp(prefix="lap_pengawasan_x_"), os.path.basename(out_xlsx))
+        wb.SaveAs(os.path.abspath(tmp_x), 51)
         wb.Close(False)
+        try:
+            pindah_aman(tmp_x, out_xlsx)
+        finally:
+            shutil.rmtree(os.path.dirname(tmp_x), ignore_errors=True)
     finally:
         xl.Quit()
     return hasil
+
+
+def pindah_aman(src, dst):
+    """Pindahkan file hasil ke folder tujuan (timpa); pesan jelas bila file tujuan sedang dibuka."""
+    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+    try:
+        if os.path.exists(dst):
+            os.remove(dst)
+        shutil.copyfile(src, dst)
+    except PermissionError:
+        raise SystemExit(f"Tidak bisa menyimpan {dst}: file sedang dibuka. Tutup dulu lalu ulangi.")
 
 
 # ----------------------------------------------------------------- WORD (python-docx untuk tabel)
@@ -1820,7 +1855,8 @@ def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, p
     tahun = d["tahun"]
     umum = pasangan_umum(d, cfg)
     kendala = cfg.get("kendala") or []
-    tmp_la = os.path.join(out_dir, "~laporan_akhir_tmp.docx")
+    kerja_w = tempfile.mkdtemp(prefix="lap_pengawasan_w_")  # dokumen dikerjakan di sini lalu dipindah
+    tmp_la = os.path.join(kerja_w, "~laporan_akhir_tmp.docx")
     isi_tabel_laporan_akhir(os.path.join(tpl_dir, "TEMPLATE LAPORAN AKHIR.docx"), tmp_la, paket, cfg)
     wd = win32.DispatchEx("Word.Application")
     wd.Visible = False
@@ -1844,8 +1880,10 @@ def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, p
                 continue
             p_out = os.path.join(out_dir, nama_word(nama, out_dir))
             hasil.setdefault("_docx", []).append(p_out)
-            shutil.copyfile(p_src, p_out)
-            doc = wd.Documents.Open(os.path.abspath(p_out))
+            # dikerjakan di folder temp lokal, lalu dipindah ke folder hasil (Word gagal menyimpan ke Google Drive)
+            p_kerja = os.path.join(kerja_w, os.path.basename(p_out))
+            shutil.copyfile(p_src, p_kerja)
+            doc = wd.Documents.Open(os.path.abspath(p_kerja))
             pas = pasangan_spk(d, cfg, nama) + list(umum)
             if nama == "COVER.docx":
                 # isian Cover (pekerjaan, no/tgl/nilai SPK) ditulis KAPITAL semua
@@ -1878,12 +1916,13 @@ def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, p
             doc.Save()
             if pdf_dir:
                 pp = os.path.join(pdf_dir, nama.replace(".docx", ".pdf"))
-                doc.ExportAsFixedFormat(pp, 17)
+                ekspor_pdf(lambda q: doc.ExportAsFixedFormat(q, 17), pp)
                 if label_ini is not None:
                     hasil["BREAK"].append(pp)
                 else:
                     hasil[nama] = pp
             doc.Close(False)
+            pindah_aman(p_kerja, p_out)
     finally:
         try:
             for dd in list(wd.Documents):
@@ -1891,8 +1930,7 @@ def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, p
         except Exception:
             pass
         wd.Quit(0)
-        if os.path.exists(tmp_la):
-            os.remove(tmp_la)
+        shutil.rmtree(kerja_w, ignore_errors=True)
     return hasil
 
 
@@ -2237,10 +2275,10 @@ def main():
 
     out_dir = os.path.join(proyek, a.output)
     os.makedirs(out_dir, exist_ok=True)
-    pdf_dir = None if a.tanpa_pdf else os.path.join(out_dir, "~pdf_sementara")
-    if pdf_dir:
-        shutil.rmtree(pdf_dir, ignore_errors=True)
-        os.makedirs(pdf_dir)
+    # PDF per sheet / dokumen diekspor ke folder TEMP lokal (Excel/Word gagal menulis ke folder Google Drive / jaringan
+    # yang baru dibuat: "Document not saved"); hanya PDF gabungan akhir yang ditulis ke folder hasil
+    shutil.rmtree(os.path.join(out_dir, "~pdf_sementara"), ignore_errors=True)  # sisa versi lama
+    pdf_dir = None if a.tanpa_pdf else tempfile.mkdtemp(prefix="lap_pengawasan_pdf_")
     peringatan = []
     tpl_x = os.path.join(tpl_dir, "Laporan Pengawasan.xlsm")
     if not os.path.exists(tpl_x):
