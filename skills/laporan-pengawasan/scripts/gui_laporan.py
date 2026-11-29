@@ -3181,7 +3181,7 @@ class App(ctk.CTk):
         b = ctk.CTkFrame(k, fg_color="transparent")
         b.pack(fill="x", padx=16, pady=10)
         ctk.CTkLabel(b, text="Proyek", font=ui.huruf(12), text_color=ui.REDUP).pack(side="left")
-        self.lbl_proyek = ctk.CTkLabel(b, text="", font=ui.huruf(16, True), text_color=ui.TEKS, anchor="w")
+        self.lbl_proyek = ctk.CTkLabel(b, text="", font=ui.huruf(13, True), text_color=ui.TEKS, anchor="w")
         self.lbl_proyek.pack(side="left", padx=(8, 12))
         self.lbl_proyek2 = ctk.CTkLabel(b, text="", font=ui.huruf(12), text_color=ui.REDUP, anchor="w")
         self.lbl_proyek2.pack(side="left", fill="x", expand=True)
@@ -3294,16 +3294,16 @@ class App(ctk.CTk):
         d = ui.Jendela(self)
         d.title("Buka proyek")
         d.transient(self)
-        d.geometry("860x420")
+        d.geometry("1100x560")
         f = ttk.Frame(d, padding=12)
         f.pack(fill="both", expand=True)
         ttk.Label(f, text="Pilih proyek lalu klik Buka (atau klik dua kali). Tiap proyek mengingat data kontrak, "
                           "lokasi file (laporan fisik, logo, ilustrasi, foto) & laporan terakhir.",
                   style="Kecil.TLabel").pack(anchor="w")
-        tv = ttk.Treeview(f, columns=("nama", "file", "terakhir", "diubah"), show="headings", height=12,
-                          selectmode="browse")
-        for c, judul, w in (("nama", "Proyek", 300), ("file", "File fisik", 80),
-                            ("terakhir", "Laporan terakhir", 260), ("diubah", "Diubah", 130)):
+        tv = ttk.Treeview(f, columns=("nama", "file", "terakhir", "diubah"), show="headings", height=10,
+                          selectmode="browse", style="Besar.Treeview")
+        for c, judul, w in (("nama", "Proyek", 420), ("file", "File fisik", 100),
+                            ("terakhir", "Laporan terakhir", 320), ("diubah", "Diubah", 170)):
             tv.heading(c, text=judul)
             tv.column(c, width=w, anchor="center" if c == "file" else "w", stretch=c in ("nama", "terakhir"))
         bar = ttk.Frame(f)

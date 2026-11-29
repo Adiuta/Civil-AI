@@ -431,4 +431,8 @@ def gaya_ttk(root):
     st.map("Treeview.Heading", background=[("active", kepala)])
     st.map("Treeview", background=[("selected", aksen)], foreground=[("selected", "#FFFFFF")])
     st.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+    # daftar besar (mis. dialog Buka proyek): huruf & baris lebih lega
+    st.configure("Besar.Treeview", font=(HURUF, 12), rowheight=38)
+    st.configure("Besar.Treeview.Heading", font=(HURUF, 11, "bold"), padding=(10, 8))
+    st.layout("Besar.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
     return st
