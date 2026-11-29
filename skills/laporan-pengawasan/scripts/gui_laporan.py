@@ -2132,7 +2132,8 @@ class JendelaMasukan(ui.Jendela):
 
 class JendelaFoto(ui.Jendela):
     """Foto dokumentasi per minggu untuk satu file laporan fisik. Empat SLOT dengan susunan sama seperti di laporan
-    (1 kiri atas, 2 kanan atas, 3 kiri bawah, 4 kanan bawah); tiap slot diisi / diganti / dihapus satu per satu.
+    (1 kiri atas, 2 kanan atas, 3 kiri bawah, 4 kanan bawah); tiap slot diisi / diganti / dihapus satu per satu
+    lewat kotaknya.
     Foto disalin ke '<folder file>/FOTO - <nama file>/dokumentasi/minggu_N/foto_<slot>.<ext>' (dibaca laporan
     mingguan, bulanan & PPT)."""
     MAKS = 4
@@ -2164,14 +2165,8 @@ class JendelaFoto(ui.Jendela):
         self.tv.bind("<<TreeviewSelect>>", lambda e: self._tampil())
         kanan = ttk.Frame(f)
         kanan.pack(side="left", fill="both", expand=True, padx=(12, 0))
-        bb = ttk.Frame(kanan)
-        bb.pack(fill="x")
-        ttk.Button(bb, text="Isi sekaligus… (maks. 4)", command=self._pilih).pack(side="left")
-        ttk.Button(bb, text="Hapus semua foto minggu ini", command=self._hapus).pack(side="left", padx=6)
-        ttk.Button(bb, text="Buka folder", command=lambda: buka(self._folder() if self._k() else self.base)).pack(
-            side="left")
         self.lbl = ttk.Label(kanan, text="Pilih minggu di kiri.", style="Kecil.TLabel")
-        self.lbl.pack(anchor="w", pady=(6, 4))
+        self.lbl.pack(anchor="w", pady=(0, 4))
         ttk.Label(kanan, text="Susunan sama seperti di laporan. Klik kotak untuk memilih / mengganti foto slot itu.",
                   style="Kecil.TLabel").pack(anchor="w")
         self.grid_foto = ttk.Frame(kanan)
@@ -2290,38 +2285,6 @@ class JendelaFoto(ui.Jendela):
                 if j != i and os.path.basename(q) != nama and os.path.dirname(q) == folder:
                     os.replace(q, os.path.join(folder, nama))
             self._hapus_file_slot(k, i)
-            self._isi()
-            self._tampil()
-            self._berubah()
-
-    def _pilih(self):
-        k = self._k()
-        if not k:
-            messagebox.showinfo(self.title(), "Pilih minggu dulu.", parent=self)
-            return
-        pilih = filedialog.askopenfilenames(parent=self, title=f"Foto minggu ke-{bl.ROMAWI[k]} (maks. {self.MAKS})",
-                                            filetypes=[("Gambar", "*.jpg *.jpeg *.png *.bmp")])
-        if not pilih:
-            return
-        if len(pilih) > self.MAKS:
-            messagebox.showwarning(self.title(), f"Dipilih {len(pilih)} foto; hanya {self.MAKS} pertama yang "
-                                   "dipakai.", parent=self)
-            pilih = pilih[:self.MAKS]
-        folder = self._folder(k)
-        if os.path.isdir(folder):
-            shutil.rmtree(folder)
-        os.makedirs(folder, exist_ok=True)
-        for i, p in enumerate(pilih, 1):  # diganti seluruhnya: slot 1..n berurutan
-            shutil.copyfile(p, os.path.join(folder, f"foto_{i}{os.path.splitext(p)[1].lower()}"))
-        self._isi()
-        self._tampil()
-        self._berubah()
-
-    def _hapus(self):
-        k = self._k()
-        if k and os.path.isdir(self._folder(k)) and messagebox.askyesno(
-                self.title(), f"Hapus semua foto minggu ke-{bl.ROMAWI[k]}?", parent=self):
-            shutil.rmtree(self._folder(k))
             self._isi()
             self._tampil()
             self._berubah()
