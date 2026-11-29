@@ -607,7 +607,64 @@ def fit_picture(ws, path, left, top, width, height, name=None):
     return shp
 
 
+# ------------------------------------------------------------ rujukan gambar proyek (GUI)
+# Logo, tanda tangan, ilustrasi, peta & foto dokumentasi yang dipilih di GUI TIDAK disalin: proyek hanya menyimpan
+# path file aslinya di '<proyek>/proyek.json'. Path itu dipasang ke "folder maya" (src proyek & folder_paket) supaya
+# pencarian gambar lama (cari_gambar_di, foto_slot, foto_minggu) tetap sama.
+RUJUKAN = {}  # normcase(folder maya) -> {"gambar": {nama: path}, "foto": {k: {slot: path}}}
+
+
+def _kunci_folder(folder):
+    return os.path.normcase(os.path.abspath(folder))
+
+
+def pasang_rujukan(data_app, proyek_json):
+    """Isi RUJUKAN dari isi proyek.json: 'logo' {key: path} dan 'gambar' {file fisik: {ilustrasi, foto}}."""
+    RUJUKAN.clear()
+    if not data_app or not proyek_json:
+        return
+    logo = {k: v for k, v in (proyek_json.get("logo") or {}).items() if v}
+    if logo:
+        RUJUKAN[_kunci_folder(os.path.join(data_app, "src"))] = {"gambar": logo, "foto": {}}
+    for fisik, g in (proyek_json.get("gambar") or {}).items():
+        foto = {}
+        for k, slot in (g.get("foto") or {}).items():
+            try:
+                foto[int(k)] = {int(i): p for i, p in (slot or {}).items() if p}
+            except (TypeError, ValueError):
+                continue
+        RUJUKAN[_kunci_folder(folder_paket(data_app, fisik))] = {
+            "gambar": {k: v for k, v in (g.get("ilustrasi") or {}).items() if v}, "foto": foto}
+
+
+def muat_rujukan(data_app):
+    """Baca '<data_app>/proyek.json' (bila ada) ke RUJUKAN."""
+    RUJUKAN.clear()
+    if not data_app:
+        return
+    try:
+        with open(os.path.join(data_app, "proyek.json"), encoding="utf-8") as f:
+            pasang_rujukan(data_app, json.load(f))
+    except (OSError, ValueError):
+        pass
+
+
+def ada_rujukan(folder):
+    return bool(folder) and _kunci_folder(folder) in RUJUKAN
+
+
+def _ruj_foto(folder, k):
+    """{slot: path} rujukan foto minggu k (None bila minggu itu tidak diatur di proyek)."""
+    r = RUJUKAN.get(_kunci_folder(folder)) if folder else None
+    if not r or k not in r["foto"]:
+        return None
+    return {i: p for i, p in sorted(r["foto"][k].items()) if 1 <= i <= 4 and os.path.exists(p)}
+
+
 def cari_gambar(folder, nama):
+    r = RUJUKAN.get(_kunci_folder(folder)) if folder else None
+    if r and r["gambar"].get(nama) and os.path.exists(r["gambar"][nama]):
+        return r["gambar"][nama]
     for ext in IMG_EXT:
         p = os.path.join(folder, nama + ext)
         if os.path.exists(p):
@@ -660,7 +717,14 @@ def cari_gambar_di(folders, nama):
 def foto_slot(folders, k):
     """Foto dokumentasi minggu k per SLOT {1..4: path} (susunan di laporan: 1 kiri atas, 2 kanan atas, 3 kiri bawah,
     4 kanan bawah). File 'foto_<n>.*' mengisi slot n (dari jendela Foto, diisi satu per satu); file lain mengisi slot
-    yang masih kosong berurutan."""
+    yang masih kosong berurutan. Foto yang dipilih di GUI (rujukan proyek) langsung memakai nomor slotnya."""
+    for f in folders:
+        if f:
+            r = _ruj_foto(f, k)
+            if r is not None:
+                return r
+            if folder_dokumentasi(f, k):
+                break
     slot, lain = {}, []
     for p in foto_minggu(folders, k):
         m = re.match(r"foto_(\d)\b", os.path.splitext(os.path.basename(p))[0], re.I)
@@ -677,6 +741,9 @@ def foto_slot(folders, k):
 def foto_minggu(folders, k):
     for f in folders:
         if f:
+            r = _ruj_foto(f, k)
+            if r is not None:
+                return list(r.values())
             hasil = folder_dokumentasi(f, k)
             if hasil:
                 return hasil
@@ -2121,15 +2188,27 @@ def folder_foto_file(path):
                         "FOTO - " + os.path.splitext(os.path.basename(path))[0])
 
 
-def paket_dari_file(files, src_root=None):
+def folder_paket(data_app, path):
+    """Folder MAYA gambar & foto SATU paket (file laporan fisik) di proyek aplikasi: <proyek>/paket/<file>_<kode>.
+    Tidak dibuat di disk; dipakai sebagai kunci RUJUKAN (path ilustrasi / peta / foto pilihan pengguna).
+    Kode = sidik path file, sehingga file bernama sama di folder lain tidak tercampur."""
+    import hashlib
+    f = os.path.normcase(os.path.abspath(path))
+    stem = re.sub(r"[^\w .-]+", " ", os.path.splitext(os.path.basename(path))[0]).strip()[:40] or "paket"
+    return os.path.join(data_app, "paket", f"{stem}_{hashlib.sha1(f.encode('utf-8')).hexdigest()[:6]}")
+
+
+def paket_dari_file(files, src_root=None, data_app=None):
     """Sumber = file laporan fisik yang dipilih langsung (tiap file = 1 paket). Gambar / foto paket dicari di
-    folder foto milik file itu (folder_foto_file), folder src / FOTO di sebelahnya, lalu src bersama."""
+    rujukan proyek aplikasi (bila data_app = folder proyek; path pilihan di GUI), lalu folder foto milik file itu
+    (folder_foto_file, cara lama), folder src / FOTO di sebelahnya, lalu src bersama."""
     paket = []
     for f in files:
         f = os.path.abspath(f)
         d = os.path.dirname(f)
-        src = [x for x in [folder_foto_file(f)] + [os.path.join(d, y) for y in ("src", "scr", "FOTO")]
-               if os.path.isdir(x)]
+        awal = [folder_paket(data_app, f)] if data_app else []
+        src = [x for x in awal + [folder_foto_file(f)] + [os.path.join(d, y) for y in ("src", "scr", "FOTO")]
+               if ada_rujukan(x) or os.path.isdir(x)]
         label = _label_file(f) if len(files) > 1 else ""
         paket.append({"nama": label, "label": label, "data": f, "src": src + [d, src_root]})
     return paket
@@ -2187,7 +2266,7 @@ def folder_template_src(proyek, template=None, data_app=None):
     if not os.path.isdir(tpl):
         tpl = os.path.join(SKILL_DIR, "template")
     src = None
-    if data_app and os.path.isdir(os.path.join(data_app, "src")):
+    if data_app and (ada_rujukan(os.path.join(data_app, "src")) or os.path.isdir(os.path.join(data_app, "src"))):
         src = os.path.join(data_app, "src")
     if src is None:
         src = next((os.path.join(proyek, n) for n in ("src", "scr", "FOTO")
@@ -2247,10 +2326,11 @@ def main():
     if win32 is None:
         sys.exit("Butuh pywin32 + Microsoft Excel & Word (Windows): pip install --user pywin32")
     data_app = os.path.abspath(a.data_app) if a.data_app else None
+    muat_rujukan(data_app)
     tpl_dir, src_root = folder_template_src(proyek, os.path.abspath(a.template) if a.template else None, data_app)
     if not os.path.isdir(tpl_dir):
         sys.exit(f"TIDAK DITEMUKAN: {tpl_dir}")
-    paket = saring_paket(paket_dari_file(a.file, src_root) if a.file else
+    paket = saring_paket(paket_dari_file(a.file, src_root, data_app) if a.file else
                          cari_paket(proyek, a.data, src_root, base_fisik), a.paket)
     for pk in paket:
         if not os.path.exists(pk["data"]):

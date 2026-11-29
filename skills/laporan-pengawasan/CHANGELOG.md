@@ -21,6 +21,21 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Pengawasan: Proyek (lanjutkan tiap minggu)
+- Bar **Proyek** di atas tab Laporan Pengawasan: *+ Proyek baru…*, *Buka proyek…* (daftar proyek dengan jumlah
+  file, laporan terakhir & tanggal diubah; ganti nama / hapus), *Ganti nama…*. Buka proyek = semua isian kembali
+  seperti terakhir, tinggal lanjut minggu berikutnya.
+- Yang disimpan di AppData (`%APPDATA%\laporan-pengawasan\data\proyek\<proyek>\`) hanya **data**: isian
+  kontrak, catatan/kendala, lokasi file laporan fisik, lokasi logo/tanda tangan, ilustrasi, peta & foto per minggu,
+  pilihan format/folder hasil, dan laporan terakhir yang dibuat.
+- Logo, tanda tangan, ilustrasi, peta & foto **tidak pernah disalin atau dibuat ulang**: dipakai langsung dari
+  tempat asalnya. Melepas foto/gambar hanya menghapus rujukannya, file aslinya tidak disentuh.
+- File laporan fisik dan hasil Excel/Word/PPT/PDF tetap di folder pilihan pengguna.
+- Ilustrasi (denah / tampak / potongan) & peta lokasi dipilih **per paket** di tab *2. Data kontrak & logo*
+  (klik kolom Denah/Tampak/Potongan/Peta di tab 1 langsung menuju ke sana).
+- Pemakai versi lama: isian yang ada otomatis menjadi proyek pertama; foto di folder `FOTO - <nama file>` tetap
+  terbaca.
+
 ### Perbaikan: "Document not saved" saat membuat PDF Laporan Pengawasan
 - Excel/Word gagal menulis ke folder hasil di Google Drive / jaringan (folder `~pdf_sementara` yang baru dibuat
   masih dikunci sinkronisasi). Kini PDF per sheet, file Excel & Word dikerjakan di folder TEMP lokal lalu disalin

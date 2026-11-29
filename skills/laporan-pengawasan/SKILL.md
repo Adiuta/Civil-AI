@@ -19,7 +19,7 @@ Pengguna awam bisa klik **`Buka GUI.bat`** (Tkinter). Isinya tiga tab:
 3. **AI & periode:** model AI lokal (qwen3:4b-instruct / qwen3:8b / tanpa AI), status Ollama, unduh model, paket, minggu/bulan.
 
 Enam tombol output selalu tampil di bawah: **Laporan Mingguan**, **Laporan Bulanan**, **Laporan Akhir**, **PPT Mingguan**, **PPT Bulanan**, **Laporan Lengkap**. Paket dipilih dengan mencentang baris di tabel tab 2 (boleh beberapa); periode diketik di tab 3 (`7`, `5-7`, `1,3,5`, `terakhir`, `semua`). Template Word/Excel selalu bawaan app.
-Isian tab 1 disimpan di `%APPDATA%\laporan-pengawasan\data\` (form kontrak, konfigurasi, `src/` berisi logo dengan nama baku) dan diberikan ke script lewat `--data-app`, yang menang atas file di folder proyek maupun bawaan skill. Alternatif berbasis teks: `jalankan.bat`.
+Isian GUI disimpan per **proyek** di `%APPDATA%\laporan-pengawasan\data\proyek\<proyek>\` (`proyek.json`, form kontrak, konfigurasi) dan folder itu diberikan ke script lewat `--data-app`, yang menang atas file di folder proyek maupun bawaan skill. Logo, tanda tangan, ilustrasi, peta & foto tidak disalin: `proyek.json` hanya menyimpan path file aslinya (`logo`, `gambar`), dibaca script lewat `muat_rujukan`. Alternatif berbasis teks: `jalankan.bat`.
 
 ## Isi skill
 

@@ -19,7 +19,6 @@ ke script lewat --data-app.
 Jalankan: klik dua kali "Buka GUI.bat", atau  pythonw scripts/gui_laporan.py
 """
 import datetime as dt
-import glob
 import io
 import json
 import os
@@ -117,6 +116,94 @@ def simpan_cfg(cfg):
             json.dump(cfg, f, ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+
+# ------------------------------------------------------------ proyek Laporan Pengawasan
+# Satu PROYEK = satu kontrak pengawasan yang dilanjutkan tiap minggu. Di folder aplikasi hanya DATA-nya:
+#   <data>/proyek/<id>/proyek.json   nama, waktu, isian GUI (kontrak, path file fisik, pilihan, riwayat laporan),
+#                                    'logo' {key: path} & 'gambar' {file fisik: {ilustrasi: {key: path},
+#                                    foto: {minggu: {slot: path}}}} -> hanya PATH file asli (tidak disalin)
+#                    /DATA KONTRAK PENGAWASAN.txt, konfigurasi_laporan.json (dibaca script)
+# File laporan fisik, hasil Excel/Word/PPT/PDF, logo & foto tetap di folder pilihan pengguna.
+PROYEK_DIR = os.path.join(DATA_APP, "proyek")
+KUNCI_PROYEK = ("kontrak", "logo", "catatan", "kendala", "fisik", "fisik_file", "output", "mode_paket",
+                "periode_minggu", "periode_bulan", "pilih_mingguan", "pilih_bulanan", "format", "tanpa_pdf",
+                "riwayat", "gambar")
+
+
+def _baca_json(path, bawaan=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return {} if bawaan is None else bawaan
+
+
+def baca_proyek(pid):
+    return _baca_json(os.path.join(PROYEK_DIR, pid, "proyek.json"))
+
+
+def tulis_proyek(pid, data):
+    d = os.path.join(PROYEK_DIR, pid)
+    os.makedirs(d, exist_ok=True)
+    tmp = os.path.join(d, "proyek.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, os.path.join(d, "proyek.json"))
+
+
+def daftar_proyek():
+    """[{id, nama, dibuat, diubah, n_file, terakhir}] urut terakhir diubah."""
+    hasil = []
+    if os.path.isdir(PROYEK_DIR):
+        for pid in os.listdir(PROYEK_DIR):
+            if not os.path.isfile(os.path.join(PROYEK_DIR, pid, "proyek.json")):
+                continue
+            d = baca_proyek(pid)
+            r = d.get("riwayat") or {}
+            hasil.append({"id": pid, "nama": d.get("nama") or pid, "dibuat": d.get("dibuat", ""),
+                          "diubah": d.get("diubah", ""), "n_file": len(d.get("fisik_file") or []),
+                          "terakhir": (f"{r.get('laporan', '')} ({r.get('waktu', '')})" if r.get("laporan") else "")})
+    return sorted(hasil, key=lambda x: x["diubah"], reverse=True)
+
+
+def proyek_baru(nama, isi=None):
+    """Buat folder proyek baru; kembalikan id-nya."""
+    dasar = re.sub(r"[^\w-]+", "_", nama).strip("_")[:30] or "proyek"
+    pid, i = dasar, 2
+    while os.path.exists(os.path.join(PROYEK_DIR, pid)):
+        pid, i = f"{dasar}_{i}", i + 1
+    kini = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    data = {"fisik_file": []}
+    data.update(isi or {})
+    data.update(nama=nama, dibuat=kini, diubah=kini)
+    tulis_proyek(pid, data)
+    return pid
+
+
+def pindah_ke_proyek(cfg):
+    """Versi lama (tanpa proyek): isian GUI + form/konfigurasi/logo di folder data app -> 'Proyek 1'."""
+    isi = {k: cfg.pop(k) for k in KUNCI_PROYEK if k in cfg}
+    nama = ""
+    for x in isi.get("fisik_file") or []:
+        nama = bl.nama_folder(os.path.dirname(x.get("path", ""))) if x.get("path") else ""
+        if nama:
+            break
+    # logo: tetap merujuk file asli; bila file asli sudah tidak ada, rujuk salinan versi lama di folder data
+    logo = dict(isi.get("logo") or {})
+    for key in list(logo) + [k for k in ("logo_perusahaan", "logo_opd", "tanda tangan direktur") if k not in logo]:
+        if not (logo.get(key) and os.path.exists(logo[key])):
+            lama = bl.cari_gambar(os.path.join(DATA_APP, "src"), key)
+            if lama:
+                logo[key] = lama
+    if logo:
+        isi["logo"] = logo
+    pid = proyek_baru(nama or "Proyek 1", isi)
+    d = os.path.join(PROYEK_DIR, pid)
+    for nm in (bl.FORM_KONTRAK, "konfigurasi_laporan.json"):  # data teks (bukan gambar)
+        if os.path.isfile(os.path.join(DATA_APP, nm)):
+            shutil.copyfile(os.path.join(DATA_APP, nm), os.path.join(d, nm))
+    return pid
 
 
 def python_exe():
@@ -2134,8 +2221,9 @@ class JendelaFoto(ui.Jendela):
     """Foto dokumentasi per minggu untuk satu file laporan fisik. Empat SLOT dengan susunan sama seperti di laporan
     (1 kiri atas, 2 kanan atas, 3 kiri bawah, 4 kanan bawah); tiap slot diisi / diganti / dihapus satu per satu
     lewat kotaknya.
-    Foto disalin ke '<folder file>/FOTO - <nama file>/dokumentasi/minggu_N/foto_<slot>.<ext>' (dibaca laporan
-    mingguan, bulanan & PPT)."""
+    Foto TIDAK disalin: proyek aktif hanya mencatat path foto pilihan per minggu & slot (proyek.json 'gambar'),
+    dibaca laporan mingguan, bulanan & PPT. Foto versi lama di 'FOTO - <nama file>/dokumentasi' tetap terbaca
+    sampai minggu itu diatur di sini. Menghapus slot hanya melepas rujukan; file foto tidak dihapus."""
     MAKS = 4
     POSISI = {1: "kiri atas", 2: "kanan atas", 3: "kiri bawah", 4: "kanan bawah"}
     UKURAN = (300, 190)
@@ -2144,7 +2232,8 @@ class JendelaFoto(ui.Jendela):
         super().__init__(parent or app)
         import jadwal as jd
         self.app, self.path, self.saat_ubah = app, path, saat_ubah
-        self.base = bl.folder_foto_file(path)
+        self.base = bl.folder_paket(app.dir_proyek, path)
+        self.lama = bl.folder_foto_file(path)
         self.title(f"Foto dokumentasi per minggu — {label}")
         self.transient(parent or app)
         self.geometry("1040x620")
@@ -2178,22 +2267,24 @@ class JendelaFoto(ui.Jendela):
             self.tv.see(str(minggu_awal))
 
     def _berubah(self):
+        self.app._simpan()
         self.app._muat_paket()
         if self.saat_ubah:
             self.saat_ubah()
-
-    def _folder(self, k=None):
-        return os.path.join(self.base, "dokumentasi", f"minggu_{k or self._k()}")
 
     def _k(self):
         sel = self.tv.selection()
         return int(sel[0]) if sel else None
 
-    def _foto(self, k):
-        return bl.foto_minggu([self.base], k)
-
     def _slot(self, k):
-        return bl.foto_slot([self.base], k)
+        return bl.foto_slot([self.base, self.lama], k)
+
+    def _atur(self, k):
+        """Rujukan foto minggu k di proyek {'slot': path}; pertama kali diisi dari susunan yang tampak sekarang."""
+        foto = self.app._gambar_paket(self.path).setdefault("foto", {})
+        if str(k) not in foto:
+            foto[str(k)] = {str(j): q for j, q in self._slot(k).items()}
+        return foto[str(k)]
 
     def _isi(self):
         pilih = self._k()
@@ -2216,7 +2307,7 @@ class JendelaFoto(ui.Jendela):
         if not k:
             return
         slot = self._slot(k)
-        self.lbl.configure(text=f"Minggu ke-{bl.ROMAWI[k]}: {len(slot)} dari 4 slot terisi — {self._folder(k)}")
+        self.lbl.configure(text=f"Minggu ke-{bl.ROMAWI[k]}: {len(slot)} dari 4 slot terisi (foto dipakai dari tempatnya, tidak disalin)")
         W, H = self.UKURAN
         for i in range(1, self.MAKS + 1):
             sel = ttk.Frame(self.grid_foto)
@@ -2247,11 +2338,6 @@ class JendelaFoto(ui.Jendela):
             ttk.Button(bar, text="Ganti…" if p else "Pilih…", width=7,
                        command=lambda i=i: self._pilih_slot(i)).pack(side="right", padx=(0, 4))
 
-    def _hapus_file_slot(self, k, i):
-        p = self._slot(k).get(i)
-        if p and os.path.exists(p):
-            os.remove(p)
-
     def _pilih_slot(self, i):
         k = self._k()
         if not k:
@@ -2260,31 +2346,18 @@ class JendelaFoto(ui.Jendela):
                                        filetypes=[("Gambar", "*.jpg *.jpeg *.png *.bmp")])
         if not p:
             return
-        folder = self._folder(k)
-        lama = self._slot(k)
-        os.makedirs(folder, exist_ok=True)
-        # file lain (bukan foto_<n>) diberi nama slotnya dulu supaya susunan yang tampak tidak berubah
-        for j, q in lama.items():
-            nama = f"foto_{j}{os.path.splitext(q)[1].lower()}"
-            if j != i and os.path.basename(q) != nama:
-                os.replace(q, os.path.join(folder, nama))
-        self._hapus_file_slot(k, i)
-        shutil.copyfile(p, os.path.join(folder, f"foto_{i}{os.path.splitext(p)[1].lower()}"))
+        self._atur(k)[str(i)] = os.path.normpath(p)
+        self.app._rujukan()
         self._isi()
         self._tampil()
         self._berubah()
 
     def _hapus_slot(self, i):
         k = self._k()
-        if k and messagebox.askyesno(self.title(), f"Hapus foto {i} ({self.POSISI[i]}) minggu ke-{bl.ROMAWI[k]}?",
-                                     parent=self):
-            lama = self._slot(k)
-            folder = self._folder(k)
-            for j, q in lama.items():  # kunci susunan slot lain sebelum menghapus
-                nama = f"foto_{j}{os.path.splitext(q)[1].lower()}"
-                if j != i and os.path.basename(q) != nama and os.path.dirname(q) == folder:
-                    os.replace(q, os.path.join(folder, nama))
-            self._hapus_file_slot(k, i)
+        if k and messagebox.askyesno(self.title(), f"Lepas foto {i} ({self.POSISI[i]}) dari minggu ke-"
+                                     f"{bl.ROMAWI[k]}?\n(File fotonya tidak dihapus.)", parent=self):
+            self._atur(k).pop(str(i), None)
+            self.app._rujukan()
             self._isi()
             self._tampil()
             self._berubah()
@@ -2384,6 +2457,7 @@ class App(ctk.CTk):
 
     def __init__(self):
         self.cfg = muat_cfg()
+        self._siapkan_proyek()
         ctk.set_appearance_mode(self.cfg.get("tema", "Light"))
         ctk.set_default_color_theme("blue")
         super().__init__(fg_color=ui.BG)
@@ -2517,6 +2591,7 @@ class App(ctk.CTk):
         self._hal_dashboard(self.hal["dash"])
         self._hal_fisik(self.hal["fisik"])
         hp = self.hal["pengawasan"]
+        self._bar_proyek(hp)
         self.nb = ttk.Notebook(hp)
         self.nb.pack(fill="x", padx=24, pady=(4, 0))
         t1, t2, t3 = (ttk.Frame(self.nb) for _ in range(3))
@@ -2913,6 +2988,21 @@ class App(ctk.CTk):
             v.trace_add("write", lambda *_, k=key: self._pratinjau(k))
             self.v_logo[key], self.lbl_thumb[key] = v, th
         fl.columnconfigure(1, weight=1)
+        fi = ttk.LabelFrame(kanan, text="Ilustrasi & peta lokasi per paket", padding=8)
+        fi.pack(fill="x", pady=(8, 0))
+        bi = ttk.Frame(fi)
+        bi.pack(fill="x")
+        ttk.Label(bi, text="Paket").pack(side="left")
+        self.v_paket_gbr = tk.StringVar()
+        self.cb_paket_gbr = ttk.Combobox(bi, textvariable=self.v_paket_gbr, values=[], state="readonly", width=34)
+        self.cb_paket_gbr.bind("<<ComboboxSelected>>", lambda e: self._tampil_ilustrasi())
+        self.cb_paket_gbr.pack(side="left", padx=6, fill="x", expand=True)
+        self.grid_gbr = ttk.Frame(fi)
+        self.grid_gbr.pack(fill="x", pady=(6, 0))
+        ttk.Label(fi, text="Klik kotak untuk memilih / mengganti gambar (.png/.jpg). File dipakai dari tempatnya (tidak disalin).",
+                  style="Kecil.TLabel", wraplength=230,
+                  justify="left").pack(anchor="w", pady=(4, 0))
+        self._thumb_gbr = []
         fc = ttk.LabelFrame(kanan, text="Catatan pengawas", padding=8)
         fc.pack(fill="both", expand=True, pady=(8, 0))
         ttk.Label(fc, text="Catatan default tiap minggu").pack(anchor="w")
@@ -2945,9 +3035,9 @@ class App(ctk.CTk):
                         value="banyak", variable=self.v_mode, command=self._ganti_mode).pack(side="left", padx=16)
         ctk.CTkLabel(k, text="Sumber laporan = file Excel laporan fisik hasil menu Laporan Fisik (dikenali dari "
                              "sheet Laporan Mingguan). Tiap file = 1 paket / lokasi; centang di kolom Pilih. "
-                             "Foto dokumentasi dipilih per minggu saat Buat Laporan Mingguan / Bulanan (tombol Foto…). Gambar 1_denah / 2_tampak / "
-                             "3_potongan / peta_lokasi (.png/.jpg, opsional) di folder file atau folder "
-                             "'FOTO - <nama file>'.", font=ui.huruf(12), text_color=ui.REDUP, anchor="w",
+                             "Foto dokumentasi dipilih per minggu saat Buat Laporan Mingguan / Bulanan (tombol Foto…). Ilustrasi "
+                             "(denah / tampak / potongan) & peta lokasi dipilih per paket di tab '2. Data kontrak'. "
+                             "Semua tersimpan di proyek ini.", font=ui.huruf(12), text_color=ui.REDUP, anchor="w",
                      justify="left", wraplength=1000).pack(fill="x", padx=20)
         kol = ("pilih", "paket", "file", "minggu", "denah", "tampak", "potongan", "peta", "foto")
         self.tv = ttk.Treeview(k, columns=kol, show="headings", height=5, selectmode="browse")
@@ -3064,6 +3154,216 @@ class App(ctk.CTk):
             self.log.tag_config(tag, foreground=warna)
 
     # ------------------------------------------------------------ data awal
+    # ------------------------------------------------------------ proyek
+    @property
+    def dir_proyek(self):
+        return os.path.join(PROYEK_DIR, self.cfg.get("proyek_aktif", ""))
+
+    def _siapkan_proyek(self):
+        """Pastikan ada proyek aktif; versi lama dipindah ke 'Proyek 1'. Isian proyek dimuat ke self.cfg."""
+        try:
+            ada = daftar_proyek()
+            pid = self.cfg.get("proyek_aktif")
+            if not ada:
+                pid = pindah_ke_proyek(self.cfg)
+            elif pid not in {x["id"] for x in ada}:
+                pid = ada[0]["id"]
+            for k in KUNCI_PROYEK:  # sisa versi lama di konfigurasi umum: isian proyek yang berlaku
+                self.cfg.pop(k, None)
+            self.cfg["proyek_aktif"] = pid
+            self.cfg.update({k: v for k, v in baca_proyek(pid).items() if k in KUNCI_PROYEK})
+        except Exception as e:  # noqa: BLE001
+            print("proyek:", e)
+
+    def _bar_proyek(self, hp):
+        k = ui.Kartu(hp)
+        k.pack(fill="x", padx=24, pady=(4, 6))
+        b = ctk.CTkFrame(k, fg_color="transparent")
+        b.pack(fill="x", padx=16, pady=10)
+        ctk.CTkLabel(b, text="Proyek", font=ui.huruf(12), text_color=ui.REDUP).pack(side="left")
+        self.lbl_proyek = ctk.CTkLabel(b, text="", font=ui.huruf(16, True), text_color=ui.TEKS, anchor="w")
+        self.lbl_proyek.pack(side="left", padx=(8, 12))
+        self.lbl_proyek2 = ctk.CTkLabel(b, text="", font=ui.huruf(12), text_color=ui.REDUP, anchor="w")
+        self.lbl_proyek2.pack(side="left", fill="x", expand=True)
+        for teks, cmd, gaya in (("Ganti nama…", self._ganti_nama_proyek, "TButton"),
+                                ("Buka proyek…", self._dialog_proyek, "TButton"),
+                                ("+ Proyek baru…", self._proyek_baru, "Aksi.TButton")):
+            ttk.Button(b, text=teks, command=cmd, style=gaya).pack(side="right", padx=(6, 0))
+        self._label_proyek()
+
+    def _label_proyek(self):
+        if not hasattr(self, "lbl_proyek"):
+            return
+        d = baca_proyek(self.cfg.get("proyek_aktif", ""))
+        r = self.cfg.get("riwayat") or {}
+        self.lbl_proyek.configure(text=d.get("nama") or "—")
+        n = len(self.cfg.get("fisik_file") or [])
+        self.lbl_proyek2.configure(text=f"{n} file laporan fisik" + (
+            f"   •   terakhir: {r['laporan']} ({r.get('waktu', '')})" if r.get("laporan") else "   •   belum ada laporan"))
+
+    def _simpan_proyek(self):
+        pid = self.cfg.get("proyek_aktif")
+        if not pid:
+            return
+        d = baca_proyek(pid)
+        for k in KUNCI_PROYEK:
+            d.pop(k, None)
+        d.update({k: self.cfg[k] for k in KUNCI_PROYEK if k in self.cfg})
+        d["diubah"] = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+        d.setdefault("nama", pid)
+        tulis_proyek(pid, d)
+
+    def _ganti_proyek(self, pid):
+        if self.proses:
+            messagebox.showwarning("Proyek", "Proses masih berjalan. Tunggu selesai dulu.")
+            return False
+        if pid != self.cfg.get("proyek_aktif"):
+            self._simpan()
+            for k in KUNCI_PROYEK:
+                self.cfg.pop(k, None)
+            self.cfg["proyek_aktif"] = pid
+            self.cfg.update({k: v for k, v in baca_proyek(pid).items() if k in KUNCI_PROYEK})
+            self.cfg.setdefault("fisik_file", [])
+        self._muat_awal()
+        self._simpan()
+        self._label_proyek()
+        self.nb.select(2 if self.paket and self._kontrak_terisi() else (0 if not self.paket else 1))
+        self._tulis(f"Proyek dibuka: {baca_proyek(pid).get('nama', pid)}\n", "info")
+        return True
+
+    def _tanya_nama(self, judul, awal="", parent=None):
+        d = ctk.CTkInputDialog(title=judul, text="Nama proyek (mis. nama paket / lokasi pengawasan):")
+        try:
+            d.transient(parent or self)
+        except Exception:  # noqa: BLE001
+            pass
+        if awal:
+            d.after(200, lambda: (d._entry.insert(0, awal), d._entry.select_range(0, "end")))
+        nama = d.get_input()
+        return " ".join((nama or "").split())
+
+    def _proyek_baru(self, parent=None):
+        nama = self._tanya_nama("Proyek baru", parent=parent)
+        if not nama:
+            return None
+        salin = messagebox.askyesno(
+            "Proyek baru", "Salin data kontrak pengawasan, logo & tanda tangan dari proyek yang sedang dibuka?\n\n"
+            "Ya = salin (konsultan sama, paket baru)\nTidak = mulai kosong", parent=parent or self)
+        isi = {}
+        if salin:
+            self._simpan()
+            isi = {k: self.cfg[k] for k in ("kontrak", "logo", "catatan", "kendala", "format", "output")
+                   if k in self.cfg}
+        pid = proyek_baru(nama, isi)  # logo: path yang sama (file tidak disalin)
+        if salin:
+            for nm in (bl.FORM_KONTRAK, "konfigurasi_laporan.json"):
+                if os.path.isfile(os.path.join(self.dir_proyek, nm)):
+                    shutil.copyfile(os.path.join(self.dir_proyek, nm), os.path.join(PROYEK_DIR, pid, nm))
+        self._ganti_proyek(pid)
+        self.nb.select(0)
+        return pid
+
+    def _ganti_nama_proyek(self, pid=None, parent=None):
+        pid = pid or self.cfg.get("proyek_aktif")
+        d = baca_proyek(pid)
+        nama = self._tanya_nama("Ganti nama proyek", d.get("nama", ""), parent=parent)
+        if not nama:
+            return False
+        if pid == self.cfg.get("proyek_aktif"):
+            self._simpan()
+            d = baca_proyek(pid)
+        d["nama"] = nama
+        tulis_proyek(pid, d)
+        self._label_proyek()
+        return True
+
+    def _hapus_proyek(self, pid, parent=None):
+        d = baca_proyek(pid)
+        if pid == self.cfg.get("proyek_aktif"):
+            messagebox.showwarning("Hapus proyek", "Proyek yang sedang dibuka tidak bisa dihapus. Buka proyek lain "
+                                   "dulu.", parent=parent or self)
+            return False
+        if not messagebox.askyesno("Hapus proyek", f"Hapus proyek '{d.get('nama', pid)}'?\n\nYang dihapus hanya data proyek "
+                                   "di aplikasi (isian kontrak, daftar file, pilihan gambar/foto, riwayat). File "
+                                   "laporan fisik, hasil laporan, logo & foto TIDAK dihapus.", icon="warning", parent=parent or self):
+            return False
+        shutil.rmtree(os.path.join(PROYEK_DIR, pid), ignore_errors=True)
+        return True
+
+    def _dialog_proyek(self):
+        d = ui.Jendela(self)
+        d.title("Buka proyek")
+        d.transient(self)
+        d.geometry("860x420")
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="Pilih proyek lalu klik Buka (atau klik dua kali). Tiap proyek mengingat data kontrak, "
+                          "lokasi file (laporan fisik, logo, ilustrasi, foto) & laporan terakhir.",
+                  style="Kecil.TLabel").pack(anchor="w")
+        tv = ttk.Treeview(f, columns=("nama", "file", "terakhir", "diubah"), show="headings", height=12,
+                          selectmode="browse")
+        for c, judul, w in (("nama", "Proyek", 300), ("file", "File fisik", 80),
+                            ("terakhir", "Laporan terakhir", 260), ("diubah", "Diubah", 130)):
+            tv.heading(c, text=judul)
+            tv.column(c, width=w, anchor="center" if c == "file" else "w", stretch=c in ("nama", "terakhir"))
+        bar = ttk.Frame(f)
+        bar.pack(side="bottom", fill="x")
+        tv.pack(fill="both", expand=True, pady=8)
+
+        def isi():
+            tv.delete(*tv.get_children())
+            for x in daftar_proyek():
+                aktif = x["id"] == self.cfg.get("proyek_aktif")
+                tv.insert("", "end", iid=x["id"], values=(("● " if aktif else "") + x["nama"], x["n_file"],
+                                                          x["terakhir"] or "—", x["diubah"]))
+            if self.cfg.get("proyek_aktif") and tv.exists(self.cfg["proyek_aktif"]):
+                tv.selection_set(self.cfg["proyek_aktif"])
+
+        def pilih():
+            sel = tv.selection()
+            return sel[0] if sel else None
+
+        def buka_():
+            pid = pilih()
+            if pid and self._ganti_proyek(pid):
+                d.destroy()
+
+        def baru():
+            d.destroy()
+            self._proyek_baru()
+
+        def ganti():
+            pid = pilih()
+            if pid and self._ganti_nama_proyek(pid, parent=d):
+                isi()
+
+        def hapus():
+            pid = pilih()
+            if pid and self._hapus_proyek(pid, parent=d):
+                isi()
+
+        tv.bind("<Double-1>", lambda e: buka_())
+        ttk.Button(bar, text="Hapus…", command=hapus).pack(side="left")
+        ttk.Button(bar, text="Ganti nama…", command=ganti).pack(side="left", padx=6)
+        ttk.Button(bar, text="Buka", style="Aksi.TButton", command=buka_).pack(side="right")
+        ttk.Button(bar, text="+ Proyek baru…", command=baru).pack(side="right", padx=6)
+        isi()
+
+    def _gambar_paket(self, path):
+        """Isian rujukan gambar proyek untuk satu file fisik: {'ilustrasi': {key: path}, 'foto': {k: {slot: path}}}."""
+        return self.cfg.setdefault("gambar", {}).setdefault(path, {"ilustrasi": {}, "foto": {}})
+
+    def _rujukan(self):
+        """Pasang path gambar proyek (logo, ilustrasi, foto) ke pencarian gambar script."""
+        bl.pasang_rujukan(self.dir_proyek, {"logo": {k: v.get().strip() for k, v in self.v_logo.items()}
+                                            if hasattr(self, "v_logo") else self.cfg.get("logo"),
+                                            "gambar": self.cfg.get("gambar")})
+
+    def _catat_riwayat(self, teks):
+        self.cfg["riwayat"] = {"laporan": teks, "waktu": dt.datetime.now().strftime("%d/%m/%Y %H:%M")}
+        self._simpan()
+        self._label_proyek()
+
     def _muat_awal(self):
         c = self.cfg
         k = c.get("kontrak")
@@ -3082,6 +3382,7 @@ class App(ctk.CTk):
         except Exception:
             pass
         self.v_catatan.set(c.get("catatan", (konf.get("catatan_mingguan") or {}).get("default", "")))
+        self.t_kendala.delete("1.0", "end")
         self.t_kendala.insert("1.0", "\n".join(c.get("kendala", konf.get("kendala") or [])))
         self.v_fisik.set(c.get("fisik") or (FISIK_DEFAULT if os.path.isdir(FISIK_DEFAULT) else ""))
         if "fisik_file" not in c and self.v_fisik.get().strip():  # pindah dari pilihan folder (versi lama)
@@ -3158,6 +3459,89 @@ class App(ctk.CTk):
         except Exception:
             lbl.configure(image="", text=" bukan file gambar ", fg="#C62828")
 
+    # ------------------------------------------------------------ tab 2: ilustrasi per paket
+    def _paket_gbr(self):
+        """Paket (dict self.paket) yang dipilih di kotak Ilustrasi tab 2."""
+        nama = self.v_paket_gbr.get()
+        for p in self.paket:
+            if p["ada"] and self._nama_paket_gbr(p) == nama:
+                return p
+        return None
+
+    def _nama_paket_gbr(self, p):
+        return f"{p['label'] or os.path.splitext(os.path.basename(p['path']))[0]}  —  {os.path.basename(p['path'])}"
+
+    def _isi_paket_gbr(self):
+        if not hasattr(self, "cb_paket_gbr"):
+            return
+        nama = [self._nama_paket_gbr(p) for p in self.paket if p["ada"]]
+        self.cb_paket_gbr.configure(values=nama)
+        if self.v_paket_gbr.get() not in nama:
+            pilih = [self._nama_paket_gbr(p) for p in self.paket if p["ada"] and p["dipilih"]]
+            self.v_paket_gbr.set((pilih or nama or [""])[0])
+        self._tampil_ilustrasi()
+
+    def _tampil_ilustrasi(self):
+        for w in self.grid_gbr.winfo_children():
+            w.destroy()
+        self._thumb_gbr = []
+        p = self._paket_gbr()
+        if not p:
+            ttk.Label(self.grid_gbr, text="Tambah file laporan fisik di tab 1 dulu.", style="Kecil.TLabel").pack(
+                anchor="w")
+            return
+        folders = [f_ for f_ in bl.paket_dari_file([p["path"]], data_app=self.dir_proyek)[0]["src"] if f_]
+        W, H = 96, 68
+        for i, (key, judul) in enumerate(GAMBAR_PAKET):
+            sel = ttk.Frame(self.grid_gbr)
+            sel.grid(row=i // 2, column=i % 2, padx=4, pady=2, sticky="n")
+            g = bl.cari_gambar_di(folders, key)
+            kotak = None
+            if g and Image and ImageTk:
+                try:
+                    with Image.open(g) as im:
+                        im = im.convert("RGB")
+                        im.thumbnail((W, H))
+                        ph = ImageTk.PhotoImage(im)
+                    self._thumb_gbr.append(ph)
+                    kotak = tk.Label(sel, image=ph, bd=1, relief="solid", cursor="hand2", width=W, height=H,
+                                     bg="white")
+                except Exception:  # noqa: BLE001
+                    kotak = None
+            if kotak is None:
+                kotak = tk.Label(sel, text=("✔ ada\n" if g else "") + f"{judul}\nklik untuk\nmemilih", bd=2,
+                                 relief="groove", fg="#7A7A7A", bg="#F3F4F6", cursor="hand2", width=11, height=4,
+                                 font=("Segoe UI", 8))
+            kotak.pack()
+            kotak.bind("<Button-1>", lambda e, k=key, j=judul: self._pilih_ilustrasi(k, j))
+            bar = ttk.Frame(sel)
+            bar.pack(fill="x")
+            ttk.Label(bar, text=judul, style="Kecil.TLabel").pack(side="left")
+            if g and (self.cfg.get("gambar", {}).get(p["path"], {}).get("ilustrasi") or {}).get(key):
+                ttk.Button(bar, text="✕", width=3, command=lambda k=key, j=judul: self._hapus_ilustrasi(k, j)).pack(
+                    side="right")
+
+    def _pilih_ilustrasi(self, key, judul):
+        p = self._paket_gbr()
+        if not p:
+            return
+        f = filedialog.askopenfilename(title=f"Pilih gambar {judul} — {p['label'] or os.path.basename(p['path'])}",
+                                       filetypes=[("Gambar", "*.png *.jpg *.jpeg *.bmp")])
+        if not f:
+            return
+        self._gambar_paket(p["path"]).setdefault("ilustrasi", {})[key] = os.path.normpath(f)
+        self._simpan()
+        self._muat_paket()
+
+    def _hapus_ilustrasi(self, key, judul):
+        p = self._paket_gbr()
+        if not p or not messagebox.askyesno("Ilustrasi", f"Lepas gambar {judul} dari paket ini?\n(File gambarnya "
+                                            "tidak dihapus.)"):
+            return
+        self._gambar_paket(p["path"]).setdefault("ilustrasi", {}).pop(key, None)
+        self._simpan()
+        self._muat_paket()
+
     def simpan_data(self, diam=False):
         """Tulis isian tab 1 ke folder data app: form kontrak, konfigurasi, src/ (logo)."""
         for key in ("tgl_spk",):
@@ -3166,13 +3550,14 @@ class App(ctk.CTk):
                 messagebox.showerror("Tanggal SPK", f"Tanggal SPK tidak dikenali: '{tgl}'.\nTulis seperti: 05 Juni 2026")
                 self.nb.select(1)
                 return False
-        os.makedirs(os.path.join(DATA_APP, "src"), exist_ok=True)
+        dp = self.dir_proyek
+        os.makedirs(dp, exist_ok=True)
         baris = [f"{lbl:<25}: {' '.join(self.v_k[key].get().split())}" for lbl, key, _ in FIELD_KONTRAK]
-        with open(os.path.join(DATA_APP, bl.FORM_KONTRAK), "w", encoding="utf-8") as f:
+        with open(os.path.join(dp, bl.FORM_KONTRAK), "w", encoding="utf-8") as f:
             f.write("# Dibuat otomatis oleh GUI Laporan Pengawasan. Ubah lewat GUI (tab Data kontrak & logo).\n\n"
                     + "\n".join(baris) + "\n")
         konf = {}
-        for p in (os.path.join(DATA_APP, "konfigurasi_laporan.json"), os.path.join(SKILL_DIR, "konfigurasi_laporan.json")):
+        for p in (os.path.join(dp, "konfigurasi_laporan.json"), os.path.join(SKILL_DIR, "konfigurasi_laporan.json")):
             try:
                 with open(p, encoding="utf-8") as f:
                     konf = json.load(f)
@@ -3182,16 +3567,12 @@ class App(ctk.CTk):
         konf.setdefault("catatan_mingguan", {})
         konf["catatan_mingguan"]["default"] = self.v_catatan.get().strip()
         konf["kendala"] = [x.strip() for x in self.t_kendala.get("1.0", "end").splitlines() if x.strip()]
-        with open(os.path.join(DATA_APP, "konfigurasi_laporan.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(dp, "konfigurasi_laporan.json"), "w", encoding="utf-8") as f:
             json.dump(konf, f, ensure_ascii=False, indent=2)
         kurang = []
-        for lbl, key, _ in LOGO:
-            for lama in glob.glob(os.path.join(DATA_APP, "src", key + ".*")):
-                os.remove(lama)
+        for lbl, key, _ in LOGO:  # logo / ttd: hanya path-nya yang disimpan (file asli dipakai langsung)
             p = self.v_logo[key].get().strip()
-            if p and os.path.exists(p):
-                shutil.copyfile(p, os.path.join(DATA_APP, "src", key + os.path.splitext(p)[1].lower()))
-            else:
+            if not (p and os.path.exists(p)):
                 kurang.append(lbl.lower())
         self._simpan()
         if not diam:
@@ -3241,11 +3622,13 @@ class App(ctk.CTk):
             return
         p = self.paket[int(sel[0])]["path"]
         self.cfg["fisik_file"] = [x for x in self.cfg.get("fisik_file", []) if x["path"] != p]
+        self.cfg.get("gambar", {}).pop(p, None)
         self._muat_paket()
 
     def _muat_paket(self):
         """Daftar file laporan fisik (cfg 'fisik_file') -> tabel paket + kelengkapan gambar & foto."""
         daftar = self.cfg.setdefault("fisik_file", [])
+        self._rujukan()
         self.paket = []
         self.tv.delete(*self.tv.get_children())
         kurang = 0
@@ -3259,7 +3642,7 @@ class App(ctk.CTk):
                     p["kontrak"] = jd.data_database(x["path"])
                 except Exception:  # noqa: BLE001
                     pass
-                folders = [f_ for f_ in bl.paket_dari_file([x["path"]])[0]["src"] if f_]
+                folders = [f_ for f_ in bl.paket_dari_file([x["path"]], data_app=self.dir_proyek)[0]["src"] if f_]
                 p["gambar"] = {k: bool(bl.cari_gambar_di(folders, k)) for k, _ in GAMBAR_PAKET}
                 for kk in range(1, len(bl.ROMAWI)):
                     ft = bl.foto_minggu(folders, kk)
@@ -3288,6 +3671,8 @@ class App(ctk.CTk):
                  + (f"   •   {kurang} paket belum lengkap gambar/foto (boleh menyusul)" if kurang else ""))
         self.lbl_fisik.configure(text=t)
         self._ingat_pilihan()
+        self._isi_paket_gbr()
+        self._label_proyek()
 
     def _proyek_berubah(self):  # nama lama (dipanggil dari tempat lain)
         self._muat_paket()
@@ -3312,6 +3697,10 @@ class App(ctk.CTk):
                         self._warnai(j)
             self._warnai(int(iid))
             self._ingat_pilihan()
+        elif iid and self.tv.identify_column(ev.x) in ("#5", "#6", "#7", "#8") and self.paket[int(iid)]["ada"]:
+            self.v_paket_gbr.set(self._nama_paket_gbr(self.paket[int(iid)]))  # gambar paket: ke tab 2
+            self._tampil_ilustrasi()
+            self.nb.select(1)
 
     def _ganti_mode(self):
         self.cfg["mode_paket"] = self.v_mode.get()
@@ -3419,7 +3808,7 @@ class App(ctk.CTk):
         return self.simpan_data(diam=True)
 
     def _arg(self):
-        a = ["--data-app", DATA_APP]
+        a = ["--data-app", self.dir_proyek]
         for p in self.paket_terpilih():
             a += ["--file", p]
         return a
@@ -3479,7 +3868,7 @@ class App(ctk.CTk):
         def hitung_foto():
             for no, w in lbl_foto.items():
                 try:
-                    n = sum(len(bl.foto_minggu([bl.folder_foto_file(p)], k))
+                    n = sum(len(bl.foto_slot([bl.folder_paket(self.dir_proyek, p), bl.folder_foto_file(p)], k))
                             for p in self.paket_terpilih() for k in minggu_dari(no))
                     w.configure(text=f"{n} foto" if n else "belum ada foto",
                                 foreground="#2E7D32" if n else "#B00020")
@@ -3558,6 +3947,7 @@ class App(ctk.CTk):
             return
         hasil = os.path.join(self.folder_output(), bl.nama_hasil("Laporan Pengawasan", self.folder_output(), ".pdf")) \
             if jenis == "lengkap" and fmt != "excel" else None
+        self._riwayat = f"Laporan {jenis}" + (f" {spec}" if spec else "")
         self.jalankan(args, f"Laporan {jenis}", hasil)
 
     def _ppt(self, jenis):
@@ -3569,6 +3959,7 @@ class App(ctk.CTk):
             ai = ["--ai", "tanpa"] if (not m or m == TANPA_AI) else ["--ai", "ollama", "--model", m]
             args = ([os.path.join(HERE, "buat_ppt.py")] + self._arg() + [f"--{jenis}", spec] + ai
                     + ["--output", os.path.join(self.folder_output(), "PRESENTASI")])
+            self._riwayat = f"PPT {jenis} {spec}"
             self.jalankan(args, f"PPT {jenis}")
         self._pilih_periode(jenis, lanjut)
 
@@ -3652,6 +4043,12 @@ class App(ctk.CTk):
         self.proses = None
         self.baris_progres = False
         self._sibuk(False)
+        riwayat, self._riwayat = getattr(self, "_riwayat", None), None
+        if kode == 0 and riwayat:
+            try:
+                self._catat_riwayat(riwayat)
+            except Exception:  # noqa: BLE001
+                pass
         if kode == 0:
             if hasil and os.path.exists(hasil):
                 self.file_terakhir = hasil
@@ -3712,7 +4109,11 @@ class App(ctk.CTk):
             "periode_minggu": self.v_minggu.get().strip(), "periode_bulan": self.v_bulan.get().strip(),
             "format": self.v_format.get(),
         })
-        simpan_cfg(self.cfg)
+        try:
+            self._simpan_proyek()
+        except Exception as e:  # noqa: BLE001
+            print("simpan proyek:", e)
+        simpan_cfg({k: v for k, v in self.cfg.items() if k not in KUNCI_PROYEK})
 
     def _tutup(self):
         if self.proses and not messagebox.askyesno("Keluar", "Proses masih berjalan. Hentikan dan keluar?"):

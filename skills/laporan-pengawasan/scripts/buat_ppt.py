@@ -637,8 +637,9 @@ def slide_penutup(deck, data, kendala, narasi, sumber):
 # ----------------------------------------------------------------- utama
 def muat_proyek(folder, template=None, data_app=None, files=None):
     proyek, base_fisik = (os.path.dirname(os.path.abspath(files[0])), None) if files else bl.lokasi_data(folder)
+    bl.muat_rujukan(data_app)
     tpl_dir, src_root = bl.folder_template_src(proyek, template, data_app)
-    paket = (bl.paket_dari_file(files, src_root) if files else
+    paket = (bl.paket_dari_file(files, src_root, data_app) if files else
              bl.cari_paket(proyek, "LAPORAN FISIK.xlsx", src_root, base_fisik))
     for pk in paket:
         if not os.path.exists(pk["data"]):
