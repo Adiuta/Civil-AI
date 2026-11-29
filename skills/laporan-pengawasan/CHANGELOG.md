@@ -21,6 +21,14 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Pengawasan: sheet sesuai periode, foto per slot
+- Laporan Mingguan / Bulanan (Excel): file hanya berisi sheet periode yang dipilih (mis. M (3) & M (4)) ditambah
+  Database & TS; sheet M / B lain dihapus sebelum disimpan (sheet M & B hanya merujuk Database & TS).
+- Jendela Foto: 4 slot placeholder dengan susunan sama seperti laporan (1 kiri atas, 2 kanan atas, 3 kiri bawah,
+  4 kanan bawah); tiap slot dipilih / diganti / dihapus satu per satu (file foto_<slot>), "Isi sekaligus" tetap
+  ada. Daftar minggu menampilkan slot terisi (mis. 2/4).
+- Di laporan, foto dipasang sesuai nomor slotnya: slot kosong dibiarkan kosong, foto lain tidak bergeser.
+
 ### TS digeser manual -> Mingguan, Bulanan, Realisasi ikut
 - Draf "dalam minggu ini" di Laporan Mingguan (isian "draf dari rencana kurva S", di file yang sama dengan TS) kini
   RUMUS: volume x bobot minggu itu di TS / bobot item. Bobot rencana yang digeser manual di sheet TS langsung

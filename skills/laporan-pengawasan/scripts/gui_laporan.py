@@ -2131,9 +2131,13 @@ class JendelaMasukan(ui.Jendela):
 
 
 class JendelaFoto(ui.Jendela):
-    """Foto dokumentasi per minggu untuk satu file laporan fisik: pilih minggu -> pilih foto (maks. 4). Foto disalin ke
-    '<folder file>/FOTO - <nama file>/dokumentasi/minggu_N/' (dibaca laporan mingguan, bulanan & PPT)."""
+    """Foto dokumentasi per minggu untuk satu file laporan fisik. Empat SLOT dengan susunan sama seperti di laporan
+    (1 kiri atas, 2 kanan atas, 3 kiri bawah, 4 kanan bawah); tiap slot diisi / diganti / dihapus satu per satu.
+    Foto disalin ke '<folder file>/FOTO - <nama file>/dokumentasi/minggu_N/foto_<slot>.<ext>' (dibaca laporan
+    mingguan, bulanan & PPT)."""
     MAKS = 4
+    POSISI = {1: "kiri atas", 2: "kanan atas", 3: "kiri bawah", 4: "kanan bawah"}
+    UKURAN = (300, 190)
 
     def __init__(self, app, path, label, minggu_awal=None, saat_ubah=None, parent=None):
         super().__init__(parent or app)
@@ -2142,7 +2146,7 @@ class JendelaFoto(ui.Jendela):
         self.base = bl.folder_foto_file(path)
         self.title(f"Foto dokumentasi per minggu — {label}")
         self.transient(parent or app)
-        self.geometry("980x560")
+        self.geometry("1040x620")
         try:
             self.minggu = jd.baca_mingguan(path)["minggu"]  # [(no, mulai, akhir, kolom)]
         except BaseException:  # noqa: BLE001
@@ -2162,14 +2166,16 @@ class JendelaFoto(ui.Jendela):
         kanan.pack(side="left", fill="both", expand=True, padx=(12, 0))
         bb = ttk.Frame(kanan)
         bb.pack(fill="x")
-        ttk.Button(bb, text="Pilih foto… (maks. 4)", style="Aksi.TButton", command=self._pilih).pack(side="left")
-        ttk.Button(bb, text="Hapus foto minggu ini", command=self._hapus).pack(side="left", padx=6)
+        ttk.Button(bb, text="Isi sekaligus… (maks. 4)", command=self._pilih).pack(side="left")
+        ttk.Button(bb, text="Hapus semua foto minggu ini", command=self._hapus).pack(side="left", padx=6)
         ttk.Button(bb, text="Buka folder", command=lambda: buka(self._folder() if self._k() else self.base)).pack(
             side="left")
         self.lbl = ttk.Label(kanan, text="Pilih minggu di kiri.", style="Kecil.TLabel")
         self.lbl.pack(anchor="w", pady=(6, 4))
+        ttk.Label(kanan, text="Susunan sama seperti di laporan. Klik kotak untuk memilih / mengganti foto slot itu.",
+                  style="Kecil.TLabel").pack(anchor="w")
         self.grid_foto = ttk.Frame(kanan)
-        self.grid_foto.pack(fill="both", expand=True)
+        self.grid_foto.pack(fill="both", expand=True, pady=(6, 0))
         self._gambar = []
         self._isi()
         if minggu_awal and self.tv.exists(str(minggu_awal)):
@@ -2191,13 +2197,17 @@ class JendelaFoto(ui.Jendela):
     def _foto(self, k):
         return bl.foto_minggu([self.base], k)
 
+    def _slot(self, k):
+        return bl.foto_slot([self.base], k)
+
     def _isi(self):
         pilih = self._k()
         self.tv.delete(*self.tv.get_children())
         for no, a, b, _ in self.minggu:
             per = (f"{a:%d/%m} – {b:%d/%m/%Y}" if a and b else "")
+            n = len(self._slot(no))
             self.tv.insert("", "end", iid=str(no), values=(bl.ROMAWI[no] if no < len(bl.ROMAWI) else no, per,
-                                                            len(self._foto(no)) or "—"))
+                                                            f"{n}/4" if n else "—"))
         if pilih and self.tv.exists(str(pilih)):
             self.tv.selection_set(str(pilih))
         elif self.minggu:
@@ -2210,21 +2220,79 @@ class JendelaFoto(ui.Jendela):
         k = self._k()
         if not k:
             return
-        foto = self._foto(k)
-        self.lbl.configure(text=f"Minggu ke-{bl.ROMAWI[k]}: {len(foto)} foto" + (" (belum ada)" if not foto else "")
-                           + f" — {self._folder(k)}")
-        for i, p in enumerate(foto[:self.MAKS]):
+        slot = self._slot(k)
+        self.lbl.configure(text=f"Minggu ke-{bl.ROMAWI[k]}: {len(slot)} dari 4 slot terisi — {self._folder(k)}")
+        W, H = self.UKURAN
+        for i in range(1, self.MAKS + 1):
             sel = ttk.Frame(self.grid_foto)
-            sel.grid(row=i // 2, column=i % 2, padx=6, pady=6, sticky="nw")
-            try:
-                im = Image.open(p)
-                im.thumbnail((300, 190))
-                ph = ImageTk.PhotoImage(im)
-                self._gambar.append(ph)
-                tk.Label(sel, image=ph, bd=1, relief="solid").pack()
-            except Exception:  # noqa: BLE001
-                tk.Label(sel, text="(tidak bisa ditampilkan)", width=36, height=10, bd=1, relief="solid").pack()
-            ttk.Label(sel, text=os.path.basename(p), style="Kecil.TLabel").pack(anchor="w")
+            sel.grid(row=(i - 1) // 2, column=(i - 1) % 2, padx=6, pady=6, sticky="nw")
+            p = slot.get(i)
+            kotak = None
+            if p:
+                try:
+                    im = Image.open(p)
+                    im.thumbnail((W, H))
+                    ph = ImageTk.PhotoImage(im)
+                    self._gambar.append(ph)
+                    kotak = tk.Label(sel, image=ph, bd=1, relief="solid", cursor="hand2")
+                except Exception:  # noqa: BLE001
+                    kotak = tk.Label(sel, text="(tidak bisa ditampilkan)", bd=1, relief="solid", cursor="hand2")
+            if kotak is None:  # placeholder slot kosong
+                kotak = tk.Label(sel, text=f"FOTO {i}\n({self.POSISI[i]})\n\nKlik untuk memilih foto", bd=2,
+                                 relief="groove", fg="#7A7A7A", bg="#F3F4F6", cursor="hand2",
+                                 width=W // 8, height=H // 17)
+            kotak.pack()
+            kotak.bind("<Button-1>", lambda e, i=i: self._pilih_slot(i))
+            bar = ttk.Frame(sel)
+            bar.pack(fill="x")
+            ttk.Label(bar, text=f"{i}. {self.POSISI[i]}" + (f" — {os.path.basename(p)}" if p else ""),
+                      style="Kecil.TLabel").pack(side="left")
+            if p:
+                ttk.Button(bar, text="Hapus", width=7, command=lambda i=i: self._hapus_slot(i)).pack(side="right")
+            ttk.Button(bar, text="Ganti…" if p else "Pilih…", width=7,
+                       command=lambda i=i: self._pilih_slot(i)).pack(side="right", padx=(0, 4))
+
+    def _hapus_file_slot(self, k, i):
+        p = self._slot(k).get(i)
+        if p and os.path.exists(p):
+            os.remove(p)
+
+    def _pilih_slot(self, i):
+        k = self._k()
+        if not k:
+            return
+        p = filedialog.askopenfilename(parent=self, title=f"Foto {i} ({self.POSISI[i]}) minggu ke-{bl.ROMAWI[k]}",
+                                       filetypes=[("Gambar", "*.jpg *.jpeg *.png *.bmp")])
+        if not p:
+            return
+        folder = self._folder(k)
+        lama = self._slot(k)
+        os.makedirs(folder, exist_ok=True)
+        # file lain (bukan foto_<n>) diberi nama slotnya dulu supaya susunan yang tampak tidak berubah
+        for j, q in lama.items():
+            nama = f"foto_{j}{os.path.splitext(q)[1].lower()}"
+            if j != i and os.path.basename(q) != nama:
+                os.replace(q, os.path.join(folder, nama))
+        self._hapus_file_slot(k, i)
+        shutil.copyfile(p, os.path.join(folder, f"foto_{i}{os.path.splitext(p)[1].lower()}"))
+        self._isi()
+        self._tampil()
+        self._berubah()
+
+    def _hapus_slot(self, i):
+        k = self._k()
+        if k and messagebox.askyesno(self.title(), f"Hapus foto {i} ({self.POSISI[i]}) minggu ke-{bl.ROMAWI[k]}?",
+                                     parent=self):
+            lama = self._slot(k)
+            folder = self._folder(k)
+            for j, q in lama.items():  # kunci susunan slot lain sebelum menghapus
+                nama = f"foto_{j}{os.path.splitext(q)[1].lower()}"
+                if j != i and os.path.basename(q) != nama and os.path.dirname(q) == folder:
+                    os.replace(q, os.path.join(folder, nama))
+            self._hapus_file_slot(k, i)
+            self._isi()
+            self._tampil()
+            self._berubah()
 
     def _pilih(self):
         k = self._k()
@@ -2243,7 +2311,7 @@ class JendelaFoto(ui.Jendela):
         if os.path.isdir(folder):
             shutil.rmtree(folder)
         os.makedirs(folder, exist_ok=True)
-        for i, p in enumerate(pilih, 1):  # diganti seluruhnya: foto minggu ini = pilihan terakhir
+        for i, p in enumerate(pilih, 1):  # diganti seluruhnya: slot 1..n berurutan
             shutil.copyfile(p, os.path.join(folder, f"foto_{i}{os.path.splitext(p)[1].lower()}"))
         self._isi()
         self._tampil()

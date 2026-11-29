@@ -657,6 +657,23 @@ def cari_gambar_di(folders, nama):
     return None
 
 
+def foto_slot(folders, k):
+    """Foto dokumentasi minggu k per SLOT {1..4: path} (susunan di laporan: 1 kiri atas, 2 kanan atas, 3 kiri bawah,
+    4 kanan bawah). File 'foto_<n>.*' mengisi slot n (dari jendela Foto, diisi satu per satu); file lain mengisi slot
+    yang masih kosong berurutan."""
+    slot, lain = {}, []
+    for p in foto_minggu(folders, k):
+        m = re.match(r"foto_(\d)\b", os.path.splitext(os.path.basename(p))[0], re.I)
+        if m and 1 <= int(m.group(1)) <= 4 and int(m.group(1)) not in slot:
+            slot[int(m.group(1))] = p
+        else:
+            lain.append(p)
+    for i in range(1, 5):
+        if i not in slot and lain:
+            slot[i] = lain.pop(0)
+    return slot
+
+
 def foto_minggu(folders, k):
     for f in folders:
         if f:
@@ -1178,9 +1195,9 @@ def buat_excel(d, cfg, tpl_xlsm, out_xlsm, src, peringatan, label_paket=""):
                               " (taruh di dokumentasi/minggu_<nomor>/, maks. 4 foto).")
 
         # LAPORAN BULANAN: rekap minggu-minggu dalam satu bulan -> sheet B (b)
-        foto_sheet = {f"M ({k})": foto_minggu(src, k) for k in range(1, n + 1)}
+        foto_sheet = {f"M ({k})": foto_slot(src, k) for k in range(1, n + 1)}
         bulanan = buat_bulanan(wb, d, cfg, n, catatan, src)
-        foto_sheet.update(bulanan)
+        foto_sheet.update({nm: {i + 1: p for i, p in enumerate(lst)} for nm, lst in bulanan.items()})
 
         xl.CalculateFull()
         # sheet aktif membuat posisi gambar bergeser saat ScreenUpdating mati -> aktifkan sheet lain
@@ -1199,8 +1216,8 @@ def buat_excel(d, cfg, tpl_xlsm, out_xlsm, src, peringatan, label_paket=""):
                 for i, p in enumerate(ilus):
                     fit_picture(ws, p, L, T + i * h + (2 if i else 0), W, h - (2 if i else 0), f"ILUSTRASI_{i+1}")
             for i, slot in enumerate(("SLOT_DOK_1", "SLOT_DOK_2", "SLOT_DOK_3", "SLOT_DOK_4")):
-                if i < len(foto):
-                    ganti_slot(ws, slot, foto[i])
+                if foto.get(i + 1):  # slot sesuai nomor (slot kosong dibiarkan, foto lain tidak bergeser)
+                    ganti_slot(ws, slot, foto[i + 1])
         gagal = rapikan_gambar(wb, list(foto_sheet))
         if gagal:
             peringatan.append("Gambar belum pas di dalam kotak sel: " + ", ".join(gagal))
@@ -1233,6 +1250,12 @@ def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None):
                 p = os.path.join(pdf_dir, f"{awalan}{s}.pdf")
                 wb.Worksheets(s).ExportAsFixedFormat(0, p)
                 hasil.append(p)
+        if lembar is not None:
+            # laporan mingguan / bulanan: file hanya berisi sheet periode yang dipilih (+ Database & TS); sheet M / B
+            # lain dihapus (sheet M & B hanya merujuk Database & TS, jadi tidak ada rumus yang putus)
+            for ws in list(wb.Worksheets):
+                if re.match(r"^[MB] \(\d+\)$", ws.Name) and ws.Name not in lembar:
+                    ws.Delete()
         wb.SaveAs(os.path.abspath(out_xlsx), 51)
         wb.Close(False)
     finally:
