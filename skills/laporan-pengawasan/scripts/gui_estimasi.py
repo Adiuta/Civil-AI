@@ -115,6 +115,21 @@ class Gudang:
         self.tulis(pid, data)
         return pid
 
+    def ganti_kode(self, lama, baru, kecuali=None):
+        """Kode analisa diganti: perbarui baris RAB di semua proyek tersimpan (kecuali proyek yang sedang dibuka,
+        yang diperbarui di memori). -> daftar nama proyek yang diubah."""
+        diubah = []
+        if not os.path.isdir(self.dir_proyek):
+            return diubah
+        for pid in os.listdir(self.dir_proyek):
+            if pid == kecuali:
+                continue
+            d = self.baca(pid)
+            if d is not None and edb.ganti_kode_rab(d, lama, baru):
+                self.tulis(pid, d)
+                diubah.append(d.get("nama") or pid)
+        return diubah
+
     def hapus(self, pid):
         shutil.rmtree(os.path.join(self.dir_proyek, pid), ignore_errors=True)
 
@@ -1848,13 +1863,21 @@ class JendelaAnalisa(ui.Jendela):
                                                          "simpan?", parent=self):
             return
         edb.simpan_analisa(db, a, self.kode_lama)
-        if self.kode_lama and a["kode"] != self.kode_lama:  # kode diganti: baris RAB proyek yang dibuka ikut
-            for b in self.h.p.get("rab", []):
-                if b.get("kode") == self.kode_lama:
-                    b["kode"] = a["kode"]
+        lain = []
+        if self.kode_lama and a["kode"] != self.kode_lama:  # kode diganti: rujukan & baris RAB semua proyek ikut
+            edb.ganti_rujukan_analisa(db, self.kode_lama, a["kode"])
+            edb.ganti_kode_rab(self.h.p, self.kode_lama, a["kode"])
+            try:
+                lain = self.h.gudang.ganti_kode(self.kode_lama, a["kode"], kecuali=self.h.pid)
+            except OSError as ex:
+                messagebox.showwarning("Analisa", f"Sebagian proyek lain gagal diperbarui:\n{ex}", parent=self)
         self.h._simpan_db()
         self.h.ubah()
         baru = self.kode_lama is None
+        if lain:
+            messagebox.showinfo("Analisa", f"Kode {self.kode_lama} → {a['kode']} juga diperbarui di {len(lain)} proyek "
+                                "lain:\n" + "\n".join("• " + n for n in lain[:15]) +
+                                (f"\n… dan {len(lain) - 15} lagi" if len(lain) > 15 else ""), parent=self)
         self.destroy()
         if baru and self.pakai:
             self.pakai(a["kode"])

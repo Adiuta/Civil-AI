@@ -21,6 +21,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Estimasi RAB: ganti kode analisa berlaku di semua proyek
+- Kode analisa yang diganti di editor analisa kini ikut diperbarui di **semua proyek estimasi tersimpan** yang
+  memakainya (sebelumnya hanya proyek yang sedang dibuka). Muncul info daftar proyek lain yang ikut diperbarui.
+- Komponen analisa lain yang merujuk analisa tersebut (`→kode`) juga ikut diganti, jadi rincian tidak putus.
+
 ### Estimasi RAB: semua bisa diedit (pekerjaan yang tidak ada di analisa)
 - **+ Item ls**: pekerjaan lump sum (mis. mobilisasi) — satuan ls, volume 1, harga diisi langsung. Item berharga
   manual tanpa satuan otomatis bersatuan *ls*; kolom SATUAN di RAB kini bisa diubah.

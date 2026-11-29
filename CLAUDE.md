@@ -89,6 +89,5 @@ Google Drive), `buat_ppt.py`, `ai_lokal.py` (Ollama, narasi opsional). Format: E
   bisa diubah".
 - Tertunda / ide lanjutan:
   - Harga per daerah/per proyek di Estimasi RAB (sekarang database & harga berlaku untuk semua proyek).
-  - Ganti kode analisa hanya memperbarui proyek yang sedang dibuka.
   - Uji di Windows: ekspor PDF Estimasi via Excel, dialog editor analisa.
   - Task lama: "Gabung ke file — rujukan diarahkan ke Database file tujuan (Excel ChangeLink, LibreOffice)".
