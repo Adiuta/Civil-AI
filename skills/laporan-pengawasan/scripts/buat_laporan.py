@@ -1843,6 +1843,7 @@ def buat_word(d, cfg, tpl_dir, out_dir, src, pdf_dir, peringatan, label_break, p
                 peringatan.append(f"Template {sumber} tidak ada, dilewati.")
                 continue
             p_out = os.path.join(out_dir, nama_word(nama, out_dir))
+            hasil.setdefault("_docx", []).append(p_out)
             shutil.copyfile(p_src, p_out)
             doc = wd.Documents.Open(os.path.abspath(p_out))
             pas = pasangan_spk(d, cfg, nama) + list(umum)
@@ -2197,6 +2198,7 @@ def main():
     ap.add_argument("--paket", action="append", default=[],
                     help="hanya paket ini (boleh diulang / sebagian nama). Default: semua paket")
     ap.add_argument("--tanpa-pdf", action="store_true", help="Jangan buat PDF gabungan")
+    ap.add_argument("--hanya-pdf", action="store_true", help="Hasil PDF saja (Excel/Word bahan PDF dihapus)")
     ap.add_argument("--pdf", action="store_true", help=argparse.SUPPRESS)  # kompatibel versi lama
     ap.add_argument("--data", default="LAPORAN FISIK.xlsx")
     a = ap.parse_args()
@@ -2294,8 +2296,8 @@ def main():
             try:
                 wb, xl = buat_excel(pk["d"], cfg, tpl_x, os.path.join(kerja_dir, "kerja.xlsm"), pk["src"], peringatan,
                                     lbl)
-                pk["pdf"] = selesai_excel(wb, xl, os.path.join(folder_x, nama + ".xlsx"), pdf_dir, f"{i:02d} ",
-                                          lembar)
+                pk["xlsx"] = os.path.join(folder_x, nama + ".xlsx")
+                pk["pdf"] = selesai_excel(wb, xl, pk["xlsx"], pdf_dir, f"{i:02d} ", lembar)
             finally:
                 shutil.rmtree(kerja_dir, ignore_errors=True)
         if not paket:
@@ -2337,6 +2339,19 @@ def main():
         shutil.rmtree(pdf_dir, ignore_errors=True)
         log(f"    {os.path.basename(keluar)}: {hal} halaman")
         log(f"Selesai: {keluar}")
+        if a.hanya_pdf:  # format PDF saja: Excel & Word hanya bahan PDF -> dihapus
+            buang = [pk["xlsx"] for pk in paket if pk.get("xlsx")]
+            if jenis in ("lengkap", "akhir"):
+                buang += word_pdf.get("_docx", [])
+            for f in buang:
+                try:
+                    os.remove(f)
+                    d_ = os.path.dirname(f)
+                    if d_ != out_dir and os.path.isdir(d_) and not os.listdir(d_):
+                        os.rmdir(d_)
+                except OSError:
+                    peringatan.append(f"Tidak bisa menghapus {os.path.basename(f)} (sedang dibuka?)")
+            log(f"    format PDF saja: {len(buang)} file Excel/Word bahan PDF dihapus")
 
     log("Selesai. Isi folder:")
     for f in sorted(os.listdir(out_dir)):

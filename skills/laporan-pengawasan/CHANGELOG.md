@@ -21,6 +21,13 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Pengawasan: pilihan format & folder hasil
+- Kartu Pilihan: Hasil = Excel/Word | Excel/Word + PDF | PDF saja (menggantikan centang "tanpa PDF"). PDF saja:
+  Excel/Word tetap dibuat sebagai bahan PDF lalu dihapus (`buat_laporan.py --hanya-pdf`).
+- "Simpan di" + tombol Pilih…: folder hasil laporan (juga PPT di subfolder PRESENTASI); kosong = folder
+  LAPORAN PENGAWASAN di sebelah file laporan fisik. Pilihan diingat.
+- Jendela Foto: tombol Isi sekaligus / Hapus semua / Buka folder dihapus (cukup per slot).
+
 ### Laporan Pengawasan: sheet sesuai periode, foto per slot
 - Laporan Mingguan / Bulanan (Excel): file hanya berisi sheet periode yang dipilih (mis. M (3) & M (4)) ditambah
   Database & TS; sheet M / B lain dihapus sebelum disimpan (sheet M & B hanya merujuk Database & TS).

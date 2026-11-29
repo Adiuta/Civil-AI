@@ -2965,7 +2965,7 @@ class App(ctk.CTk):
         self.lbl_fisik = ttk.Label(k, text="", style="Sub.TLabel")
         self.lbl_fisik.pack(anchor="w", padx=20, pady=(0, 14))
 
-        self.v_output = tk.StringVar()  # tidak ditampilkan: hasil di LAPORAN PENGAWASAN sebelah laporan fisik
+        self.v_output = tk.StringVar()  # folder hasil (tab Buat laporan, kartu Pilihan); kosong = LAPORAN PENGAWASAN
         self.v_minggu, self.v_bulan = tk.StringVar(value="terakhir"), tk.StringVar(value="terakhir")
         self.lbl_paket = ttk.Label(k, text="", style="Sub.TLabel")
         self.lbl_paket.pack(anchor="w", padx=20, pady=(0, 14))
@@ -3005,8 +3005,19 @@ class App(ctk.CTk):
         ko.pack(side="left", fill="both", expand=True, padx=(5, 5))
         ctk.CTkLabel(ko, text="Pilihan", font=ui.huruf(14, True), text_color=ui.TEKS, anchor="w").pack(
             fill="x", padx=18, pady=(14, 4))
-        self.v_tanpa_pdf = tk.BooleanVar(value=False)
-        ttk.Checkbutton(ko, text="Excel/Word saja (tanpa PDF)", variable=self.v_tanpa_pdf).pack(anchor="w", padx=18)
+        self.v_format = tk.StringVar(value="excel_pdf")
+        ff = ttk.Frame(ko)
+        ff.pack(anchor="w", padx=18)
+        ttk.Label(ff, text="Hasil:").pack(side="left")
+        for teks, nilai in (("Excel/Word", "excel"), ("Excel/Word + PDF", "excel_pdf"), ("PDF saja", "pdf")):
+            ttk.Radiobutton(ff, text=teks, value=nilai, variable=self.v_format).pack(side="left", padx=(10, 0))
+        fo = ttk.Frame(ko)
+        fo.pack(fill="x", padx=18, pady=(8, 0))
+        ttk.Label(fo, text="Simpan di:").pack(side="left")
+        ttk.Entry(fo, textvariable=self.v_output).pack(side="left", fill="x", expand=True, padx=8)
+        ttk.Button(fo, text="Pilih…", command=self._pilih_output).pack(side="left")
+        ttk.Label(ko, text="Kosong = folder 'LAPORAN PENGAWASAN' di sebelah file laporan fisik.",
+                  style="Kecil.TLabel").pack(anchor="w", padx=18)
         bb = ttk.Frame(ko)
         bb.pack(anchor="w", padx=18, pady=(8, 14))
         ttk.Button(bb, text="Buka folder hasil", command=lambda: buka(self.folder_output())).pack(side="left")
@@ -3081,13 +3092,13 @@ class App(ctk.CTk):
                                    if os.path.exists(x["data"]) and bl.adalah_laporan_fisik(x["data"])]
             except Exception:  # noqa: BLE001
                 c["fisik_file"] = []
-        self.v_output.set("")
+        self.v_output.set(c.get("output", ""))
         self.v_fisik2.set(c.get("fisik2") or self.v_fisik.get())
         self.v_out2.set(c.get("output2", ""))
         self.v_model.set(c.get("model", MODEL_SARAN[0]))
         self.v_minggu.set(str(c.get("periode_minggu", "terakhir")))
         self.v_bulan.set(str(c.get("periode_bulan", "terakhir")))
-        self.v_tanpa_pdf.set(c.get("tanpa_pdf", False))
+        self.v_format.set(c.get("format") or ("excel" if c.get("tanpa_pdf") else "excel_pdf"))
         self.v_mode.set(c.get("mode_paket") or ("banyak" if sum(x.get("dipilih", True)
                                                                  for x in c.get("fisik_file", [])) > 1 else "satu"))
         self._muat_paket()
@@ -3341,6 +3352,12 @@ class App(ctk.CTk):
     def paket_terpilih(self):
         return [p["path"] for p in self.paket if p["dipilih"] and p["ada"]]
 
+    def _pilih_output(self):
+        d = filedialog.askdirectory(parent=self, title="Folder tempat menyimpan hasil laporan pengawasan",
+                                    initialdir=self.folder_output() or None)
+        if d:
+            self.v_output.set(d)
+
     def folder_output(self):
         out = self.v_output.get().strip()
         if out:
@@ -3531,13 +3548,16 @@ class App(ctk.CTk):
                                                                        "--jenis", jenis]
         if spec:
             args += ["--minggu" if jenis == "mingguan" else "--bulan", spec]
-        if self.v_tanpa_pdf.get():
+        fmt = self.v_format.get()
+        if fmt == "excel":
             args.append("--tanpa-pdf")
+        elif fmt == "pdf":
+            args.append("--hanya-pdf")
         if not messagebox.askokcancel(f"Laporan {jenis}", "Tutup dulu file Excel/Word hasil sebelumnya yang masih "
                                                          "terbuka.\n\nLanjut?"):
             return
         hasil = os.path.join(self.folder_output(), bl.nama_hasil("Laporan Pengawasan", self.folder_output(), ".pdf")) \
-            if jenis == "lengkap" else None
+            if jenis == "lengkap" and fmt != "excel" else None
         self.jalankan(args, f"Laporan {jenis}", hasil)
 
     def _ppt(self, jenis):
@@ -3690,7 +3710,7 @@ class App(ctk.CTk):
             "fisik2": self.v_fisik2.get().strip(), "output2": self.v_out2.get().strip(),
             "model": self.v_model.get().strip(),
             "periode_minggu": self.v_minggu.get().strip(), "periode_bulan": self.v_bulan.get().strip(),
-            "tanpa_pdf": self.v_tanpa_pdf.get(),
+            "format": self.v_format.get(),
         })
         simpan_cfg(self.cfg)
 
