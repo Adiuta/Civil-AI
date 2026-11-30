@@ -85,8 +85,8 @@ Google Drive), `buat_ppt.py`, `ai_lokal.py` (Ollama, narasi opsional). Format: E
 - Excel/Word COM (Windows) tidak bisa diuji di sini — minta pengguna mencoba.
 
 ## Status terakhir
-- Build terakhir: **#93** (sukses) — commit `de58403` "Estimasi RAB: editor analisa & harga, item lump sum, satuan
-  bisa diubah".
+- Build terakhir: **#95** (sukses) — merge `8faf06e`: "ganti kode analisa berlaku di semua proyek"
+  (`Gudang.ganti_kode`, `edb.ganti_kode_rab`, `edb.ganti_rujukan_analisa`) + harga per daerah.
 - Harga per daerah sudah ada (commit "Estimasi RAB: harga per daerah dan harga khusus proyek"): `db["daerah"]
   = {nama: {kode: harga}}`, setting proyek `daerah`, proyek.json `harga` (khusus proyek); `edb.peta_harga()`,
   `Estimasi.harga_komp/sumber_harga`; GUI: `HalamanEstimasi.lapis`, `set_harga`, `harga_id` (ribuan).
