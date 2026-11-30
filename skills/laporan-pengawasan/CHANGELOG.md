@@ -32,6 +32,11 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 - Uji LibreOffice: RAB contoh (tebal, miring, garis bawah, baris kosong di dalam grup, 2 item hidden) → MC-0, TS,
   Mingguan, Real Pel, Bulanan, CCO: susunan baris, status hidden & format sama di semua sheet; total bobot 100.
 
+### Estimasi RAB: ganti kode analisa berlaku di semua proyek
+- Kode analisa yang diganti di editor analisa kini ikut diperbarui di **semua proyek estimasi tersimpan** yang
+  memakainya (sebelumnya hanya proyek yang sedang dibuka). Muncul info daftar proyek lain yang ikut diperbarui.
+- Komponen analisa lain yang merujuk analisa tersebut (`→kode`) juga ikut diganti, jadi rincian tidak putus.
+
 ### Estimasi RAB: harga per daerah & harga khusus proyek
 - Tab Database → Harga: pilihan **Daftar harga** — *Harga dasar (semua proyek)*, *Daerah: …*, atau *Khusus proyek
   ini*. Kolom HARGA DASAR, HARGA (daftar terpilih) dan **BERLAKU** (harga yang dipakai proyek yang dibuka); baris

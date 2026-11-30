@@ -91,6 +91,5 @@ Google Drive), `buat_ppt.py`, `ai_lokal.py` (Ollama, narasi opsional). Format: E
   = {nama: {kode: harga}}`, setting proyek `daerah`, proyek.json `harga` (khusus proyek); `edb.peta_harga()`,
   `Estimasi.harga_komp/sumber_harga`; GUI: `HalamanEstimasi.lapis`, `set_harga`, `harga_id` (ribuan).
 - Tertunda / ide lanjutan:
-  - Ganti kode analisa hanya memperbarui proyek yang sedang dibuka.
   - Uji di Windows: ekspor PDF Estimasi via Excel, dialog editor analisa.
   - Task lama: "Gabung ke file — rujukan diarahkan ke Database file tujuan (Excel ChangeLink, LibreOffice)".

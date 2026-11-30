@@ -439,6 +439,27 @@ def simpan_analisa(db, analisa, kode_lama=None):
     hitung_dipakai(db)
 
 
+def ganti_rujukan_analisa(db, lama, baru):
+    """Kode analisa diganti: komponen '→lama' di analisa lain ikut menjadi '→baru'. -> jumlah komponen diubah."""
+    n = 0
+    for a in db.get("analisa", []):
+        for k in a.get("komponen", []):
+            if k and k[0] == "→" + lama:
+                k[0] = "→" + baru
+                n += 1
+    return n
+
+
+def ganti_kode_rab(proyek, lama, baru):
+    """Baris RAB satu proyek (dict proyek.json) yang memakai kode lama diganti ke kode baru. -> jumlah baris."""
+    n = 0
+    for b in (proyek or {}).get("rab", []):
+        if b.get("kode") == lama:
+            b["kode"] = baru
+            n += 1
+    return n
+
+
 def hapus_analisa(db, kode):
     db["analisa"] = [a for a in db.get("analisa", []) if a["kode"] != kode]
     hitung_dipakai(db)
