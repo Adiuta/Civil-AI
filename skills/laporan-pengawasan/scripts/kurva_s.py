@@ -504,7 +504,7 @@ def main():
         mg = jd.minggu_kalender(mulai, waktu)
         if not mg:
             raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
-        rab = br.baca(a.mc0, sheet=a.sheet or None)
+        rab = br.baca(a.mc0, sheet=a.sheet or None, ikut_sembunyi=True)
         baris = jd.susun(jd.baris_dari_rab(rab), len(mg))
         kontrak_add = None
         if (a.nama_sheet or "").upper().endswith("ADD"):  # re-schedule: ikut minggu TS awal, item baru sesudah addendum

@@ -47,7 +47,8 @@ def baris_awal(mc):
     """Baris CCO awal = MC-0 (volume & harga CCO = MC-0)."""
     hasil = []
     for b in mc["baris"]:
-        x = {"jenis": b["jenis"], "no": b["no"], "uraian": b["uraian"], "sat": b["sat"], "baru": False}
+        x = {"jenis": b["jenis"], "no": b["no"], "uraian": b["uraian"], "sat": b["sat"], "baru": False,
+             "r": b.get("r")}  # baris MC-0: format baris CCO (tebal, sembunyi) ikut MC-0
         if b["jenis"] in ("item", "subitem"):
             v0 = b["vol0"] if b["vol0"] is not None else b["vol"]
             h0 = b["harga0"] if b["harga0"] is not None else b["harga"]
@@ -125,7 +126,8 @@ def ringkas(rows):
 
 
 def buat(rows, data, path_out, mulai, ke="I", ppn=0.11, template=ll.TEMPLATE, mesin=None, log=print,
-         logo_opd=None, logo_konsultan=None, kop_kontraktor=None, simpan_db=False):
+         logo_opd=None, logo_konsultan=None, kop_kontraktor=None, simpan_db=False, sumber=None):
+    """sumber = (file, sheet MC-0): format baris CCO (tebal / miring / garis, rata, sembunyi) ikut MC-0."""
     import kantor
     import sampul
     data = dict(ll.DATA_KOSONG, **{k: v for k, v in (data or {}).items() if v not in (None, "")})
@@ -190,6 +192,12 @@ def buat(rows, data, path_out, mulai, ke="I", ppn=0.11, template=ll.TEMPLATE, me
                 k.warnai(TPL, r, 2, 18, "FFF2CC")
         k.hapus_sheet("_pola")
         tahap(f"{len(rows)} baris CCO ({d:+d})")
+        if sumber and sumber[0]:
+            pas = [(a0 + i, b["r"]) for i, b in enumerate(rows) if b.get("r")]
+            celah = [a0 + i for i, b in enumerate(rows) if not b.get("r")]
+            n_f = kantor.ikut_format(k, TPL, sumber[0], sumber[1], pas, [(c, c) for c in range(2, 24)], log,
+                                     celah=celah)
+            tahap(f"format {n_f} baris mengikuti '{sumber[1]}'")
         # judul, kepala kolom, total, PPN
         k.tulis(TPL, 2, 2, "CONTRACT CHANGE ORDER ( CCO )" + (f" - ADDENDUM {ke}" if ke else ""))
         k.tulis(TPL, 13, 8, "MC0")
@@ -273,7 +281,8 @@ def main():
     else:
         rows = baris_awal(mc)
         if a.addendum:
-            add = br.baca(a.addendum, sheet=a.sheet_add or None, kelompok=a.kelompok - 1 if a.kelompok else None)
+            add = br.baca(a.addendum, sheet=a.sheet_add or None, kelompok=a.kelompok - 1 if a.kelompok else None,
+                          ikut_sembunyi=True)
             gabung_addendum(rows, add)
     rk = ringkas(rows)
     print(f"CCO addendum {a.ke} mulai {mulai:%d/%m/%Y}: {rk['item']} item ({rk['baru']} baru); MC0 Rp {rk['mc0']:,.0f}"
@@ -284,7 +293,8 @@ def main():
             data.update({k: v for k, v in json.load(f).items() if v not in (None, "")})
     data.update({k: v for k, v in jd.data_database(a.file).items() if v not in (None, "")})
     buat(rows, data, a.output, mulai.isoformat(), a.ke, mc["ppn"], mesin=a.mesin or None, logo_opd=a.logo_opd or None,
-         logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke)
+         logo_konsultan=a.logo_konsultan or None, kop_kontraktor=a.kop_kontraktor or None, simpan_db=not a.gabung_ke,
+         sumber=(a.file, mc["sheet"]))
     if a.gabung_ke:
         import kantor
         kantor.gabung_ke(a.gabung_ke, a.output, ["COVER", SHEET], a.mesin or None, sampul=__import__("sampul").TERAKHIR)

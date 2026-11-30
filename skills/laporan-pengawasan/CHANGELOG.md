@@ -21,6 +21,17 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Format berantai RAB → MC-0 → TS: baris hide tetap tersembunyi
+- **Baris yang di-hide di RAB masukan sekarang ikut, tetap tersembunyi** di RAB, MC-0, TS, Mingguan, Realisasi
+  Pelaksanaan, Bulanan dan CCO (sebelumnya dibuang). Itemnya tetap dihitung (jumlah & bobot); hasil Scan menampilkan
+  "N baris di-hide ikut (tetap tersembunyi di MC-0)". Baris kosong yang di-hide tetap tidak jadi baris pemisah.
+  RAB addendum (CCO) dibaca dengan cara yang sama supaya item tersembunyi tidak dianggap dihapus.
+- **MC-0 kolom K–W** (MC.O, tambah / kurang, bobot U & V) ikut format volume / harga / jumlah RAB, jadi volume &
+  bobot di TS, Mingguan dan turunannya ikut tebal / miring / garis bawah.
+- **CCO** ikut format baris MC-0, **Bulanan** ikut format baris Mingguan (tebal / miring / garis, rata, sembunyi).
+- Uji LibreOffice: RAB contoh (tebal, miring, garis bawah, baris kosong di dalam grup, 2 item hidden) → MC-0, TS,
+  Mingguan, Real Pel, Bulanan, CCO: susunan baris, status hidden & format sama di semua sheet; total bobot 100.
+
 ### Estimasi RAB: harga per daerah & harga khusus proyek
 - Tab Database → Harga: pilihan **Daftar harga** — *Harga dasar (semua proyek)*, *Daerah: …*, atau *Khusus proyek
   ini*. Kolom HARGA DASAR, HARGA (daftar terpilih) dan **BERLAKU** (harga yang dipakai proyek yang dibuka); baris

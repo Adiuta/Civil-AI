@@ -45,6 +45,7 @@ def kelompok_dari(mg, awalan="Bulanan", minggu_min=None, minggu_maks=None):
     for n in pakai:
         bulan.setdefault((n - 1) // MINGGU_PER_BULAN + 1, []).append(n)
     return {"baris": baris, "bulan": sorted(bulan.items()), "awalan": awalan, "sheet": mg["sheet"],
+            "path": mg.get("path"),
             "tanggal": {n: (a_, b_) for n, a_, b_, _ in mg["minggu"]},
             "rencana": {n: v for n, v in zip(nomor, mg["rencana"])},
             "sel_ren": {n: ll.sel(mg["sheet"], c + 4, mg["r_ren"]) for n, _, _, c in mg["minggu"]}
@@ -193,6 +194,12 @@ def buat(kelompok, data, path_out, template=ll.TEMPLATE, mesin=None, log=print, 
                 k.tulis_baris(sh, r, 2, kiri)
                 k.kosongkan(sh, r, K0, r, K0 + 4)
             k.tampilkan_baris(sh, i_awal, i_akhir2 + 1)
+            if kel.get("path"):  # format baris (tebal / miring / garis, rata, sembunyi) mengikuti sheet Mingguan
+                pas = [(i_awal + i, b["r"]) for i, b in enumerate(baris) if b["jenis"] != "kosong" and b.get("r")]
+                celah = [i_awal + i for i, b in enumerate(baris) if b["jenis"] == "kosong"]
+                n_f = kantor.ikut_format(k, sh, kel["path"], kel["sheet"], pas,
+                                         [(c, c) for c in (2, 3, 4, 8, 9, 10)], log, celah=celah)
+                tahap(f"format {n_f} baris mengikuti '{kel['sheet']}'")
             k.tulis(sh, b_jumlah2, 10, f"=SUM(J{i_awal}:J{i_akhir2 + 1})")
             k.tulis(sh, b_jumlah2, K0 + 4, f"=SUM({L(K0 + 4)}{i_awal}:{L(K0 + 4)}{i_akhir2 + 1})")
             for rr, lb in ((r_ren2, "RENCANA"), (r_ren2 + 1, "REALISASI"), (r_ren2 + 2, "DEVIASI")):

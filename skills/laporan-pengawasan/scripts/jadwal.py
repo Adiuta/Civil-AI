@@ -797,7 +797,7 @@ def baca_mingguan(path, sheet=None):
     r_ren = next((r for r in range(r_jumlah, r_jumlah + 6) if t(ws.cell(r, minggu[0][3] + 2).value).upper() ==
                   "RENCANA"), None) if minggu else None
     rencana = [ws.cell(r_ren, c + 4).value or 0 for _, _, _, c in minggu] if r_ren else []
-    return {"sheet": sheet, "minggu": minggu, "baris": baris, "rencana": rencana, "r_ren": r_ren}
+    return {"sheet": sheet, "path": path, "minggu": minggu, "baris": baris, "rencana": rencana, "r_ren": r_ren}
 
 
 def main():
@@ -815,7 +815,7 @@ def main():
     mg = minggu_kalender(mulai, waktu)
     if not mg:
         raise SystemExit("Tanggal SPK & waktu pelaksanaan belum diketahui: isi --mulai & --waktu.")
-    rab = br.baca(a.mc0, sheet=a.sheet or None)
+    rab = br.baca(a.mc0, sheet=a.sheet or None, ikut_sembunyi=True)
     baris = susun(baris_dari_rab(rab), len(mg))
     print(f"{len(mg)} minggu: " + ", ".join(f"{n}:{x:%d/%m}-{y:%d/%m}" for n, x, y in mg))
     for x in baris:

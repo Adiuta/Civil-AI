@@ -348,10 +348,13 @@ def daftar_sheet(path, awalan=("RAB",)):
     return siap, hasil
 
 
-def baca(path, data_ahsp=None, sheet=None, kelompok=None):
+def baca(path, data_ahsp=None, sheet=None, kelompok=None, ikut_sembunyi=False):
     """Kembalikan dict: {'sheet', 'kepala', 'info': {pekerjaan, lokasi, kegiatan, subkegiatan, program},
-    'baris': [ {jenis, no, uraian, sat, vol, harga, jumlah, status, kode, analisa, ket, vol_ref, r} ],
-    'ada_sheet_analisa', 'ppn', 'backup': nama sheet backup volume}"""
+    'baris': [ {jenis, no, uraian, sat, vol, harga, jumlah, status, kode, analisa, ket, vol_ref, r, sembunyi} ],
+    'ada_sheet_analisa', 'ppn', 'backup': nama sheet backup volume}
+    ikut_sembunyi=True: baris berisi yang di-hide ikut dibaca (ditandai 'sembunyi'), supaya di laporan turunannya
+    (RAB/MC-0 -> TS -> Mingguan -> ...) tetap ada tetapi tersembunyi. Bawaan (False): baris di-hide diabaikan.
+    Baris kosong yang di-hide selalu masuk 'r_tersembunyi' (tidak dihitung sebagai baris pemisah)."""
     asli = path
     path = siapkan_xlsx(path)
     wbf = openpyxl.load_workbook(path)
@@ -434,11 +437,13 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
     sembunyi_kol = {c for c in range(1, min(wsv.max_column, 40) + 1) if kolom_tersembunyi(wsv, c)}
     n_lewat, r_lewat = 0, []
     for r in range(k["baris"] + 1, wsv.max_row + 1):
-        if baris_tersembunyi(wsv, r):  # baris di-hide di RAB: diabaikan
+        sembunyi = baris_tersembunyi(wsv, r)
+        if sembunyi:  # baris di-hide di RAB: diabaikan, kecuali ikut_sembunyi (tetap tersembunyi di turunannya)
             r_lewat.append(r)
-            if any(wsv.cell(r, c).value not in (None, "") for c in range(1, min(wsv.max_column, 15) + 1)):
-                n_lewat += 1
-            continue
+            berisi = any(wsv.cell(r, c).value not in (None, "") for c in range(1, min(wsv.max_column, 15) + 1))
+            if not ikut_sembunyi or not berisi:
+                n_lewat += berisi
+                continue
         # uraian = teks pertama di antara kolom NO dan kolom SAT/VOLUME; tanda '-' sebelumnya = sub-item
         ur, strip = "", False
         for c in range(kol_no + 1, batas):
@@ -483,7 +488,7 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
             elif jenis in ("grup", "subgrup"):
                 induk = None
             baris.append({"r": r, "jenis": jenis, "no": no, "uraian": ur, "sat": "", "vol": None, "harga": None,
-                          "status": "", "kode": "", "analisa": "", "ket": ""})
+                          "status": "", "kode": "", "analisa": "", "ket": "", "sembunyi": sembunyi})
             continue
         sub = up.startswith("-") or (induk and not _t(wsv.cell(r, kol_no).value))
         st, kode, an, ket = status_harga(r)
@@ -496,7 +501,7 @@ def baca(path, data_ahsp=None, sheet=None, kelompok=None):
         item = {"r": r, "jenis": "subitem" if sub else "item", "no": no, "uraian": ur.lstrip("- ").strip(),
                 "induk": induk if sub else None, "sat": sat, "vol": vol, "harga": harga,
                 "jumlah": _num(wsv.cell(r, k.get("jumlah", k["harga"] + 1)).value), "status": st, "kode": kode,
-                "analisa": an, "ket": ket, "vol_ref": vol_ref}
+                "analisa": an, "ket": ket, "vol_ref": vol_ref, "sembunyi": sembunyi}
         if not sub:
             induk = None
         if not ada_analisa and data_ahsp:
