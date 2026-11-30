@@ -26,6 +26,21 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
   memakainya (sebelumnya hanya proyek yang sedang dibuka). Muncul info daftar proyek lain yang ikut diperbarui.
 - Komponen analisa lain yang merujuk analisa tersebut (`→kode`) juga ikut diganti, jadi rincian tidak putus.
 
+### Estimasi RAB: harga per daerah & harga khusus proyek
+- Tab Database → Harga: pilihan **Daftar harga** — *Harga dasar (semua proyek)*, *Daerah: …*, atau *Khusus proyek
+  ini*. Kolom HARGA DASAR, HARGA (daftar terpilih) dan **BERLAKU** (harga yang dipakai proyek yang dibuka); baris
+  yang harganya ditimpa ditandai biru. Filter baru "Beda dari harga dasar".
+- **+ Daerah baru…** (kosong atau salinan daerah lain), **Ganti nama…** (proyek pemakai ikut diperbarui),
+  **Hapus daerah** (proyek pemakai kembali ke harga dasar), **Kosongkan isian…**.
+- Isian harga daerah / proyek hanya untuk komponen yang berbeda; sel dikosongkan = kembali ke harga dasar.
+  Urutan berlaku: **khusus proyek > daerah > harga dasar**.
+- Tab Setting → **Daerah harga** per proyek. Dashboard menampilkan daftar harga yang dipakai; catatan di sheet
+  DASHBOARD Excel ikut menyebutnya.
+- **Impor harga (ke daftar terpilih)…** bisa mengisi daftar harga daerah dari workbook tabel HARGA.
+- Editor analisa: harga komponen yang tampil = harga berlaku proyek; ubahan disimpan ke daftar harga terpilih.
+- Daftar harga daerah tetap ada saat database diimpor ulang; duplikat proyek ikut membawa harga khusus proyek.
+- Perbaikan: isian harga "1.500" / "300.000" kini dibaca sebagai ribuan (sebelumnya terbaca 1,5 / 300).
+
 ### Estimasi RAB: semua bisa diedit (pekerjaan yang tidak ada di analisa)
 - **+ Item ls**: pekerjaan lump sum (mis. mobilisasi) — satuan ls, volume 1, harga diisi langsung. Item berharga
   manual tanpa satuan otomatis bersatuan *ls*; kolom SATUAN di RAB kini bisa diubah.

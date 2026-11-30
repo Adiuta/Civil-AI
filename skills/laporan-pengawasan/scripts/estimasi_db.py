@@ -10,7 +10,12 @@ Format JSON (database_ahsp.json):
   {"sumber": "...", "diimpor": "YYYY-MM-DD HH:MM",
    "harga":   [{"kode", "kategori" (Upah|Bahan|Alat), "nama", "satuan", "harga", "dipakai"}],   # urut tampilan
    "analisa": [{"kode", "nama", "divisi", "kelompok", "satuan",
-                "komponen": [[kode_harga, koefisien, kategori, nama, satuan], ...]}]}
+                "komponen": [[kode_harga, koefisien, kategori, nama, satuan], ...]}],
+   "daerah":  {"<nama daerah>": {kode_harga: harga, ...}}}   # opsional: daftar harga per daerah (menimpa
+                                                              # harga dasar; kode yang tidak diisi = harga dasar)
+
+Harga yang berlaku di satu proyek: harga khusus proyek (proyek.json "harga") > harga daerah pilihan proyek
+(setting "daerah") > harga dasar database.
 
 Impor dari workbook Excel yang berisi tiga tabel (dikenali dari judul kolom, nama sheet bebas):
   HARGA   : KODE · KATEGORI · NAMA KOMPONEN · SATUAN · HARGA (Rp)
@@ -59,7 +64,7 @@ def _angka(v):
 
 
 def kosong():
-    return {"sumber": "", "diimpor": "", "harga": [], "analisa": []}
+    return {"sumber": "", "diimpor": "", "harga": [], "analisa": [], "daerah": {}}
 
 
 def path_db(folder):
@@ -72,6 +77,8 @@ def muat(folder):
             d = json.load(f)
         d.setdefault("harga", [])
         d.setdefault("analisa", [])
+        if not isinstance(d.get("daerah"), dict):
+            d["daerah"] = {}
         return d
     except (OSError, ValueError):
         return kosong()
@@ -484,8 +491,71 @@ def pertahankan_isian(lama, baru, harga=True):
         elif harga and h.get("harga") and not peta[h["kode"]].get("harga"):
             peta[h["kode"]]["harga"] = h["harga"]
             n_h += 1
+    for nama, isi in (lama.get("daerah") or {}).items():  # daftar harga daerah selalu dibawa
+        baru.setdefault("daerah", {}).setdefault(nama, {}).update(isi)
     hitung_dipakai(baru)
     return n_a, n_h
+
+
+# ------------------------------------------------------------------ harga per daerah
+def daftar_daerah(db):
+    return sorted((db.get("daerah") or {}).keys(), key=str.lower)
+
+
+def daerah_baru(db, nama, salin_dari=None):
+    """Buat daftar harga daerah (kosong = semua ikut harga dasar, atau salinan daerah lain). -> nama / None."""
+    nama = " ".join(str(nama or "").split())
+    dd = db.setdefault("daerah", {})
+    if not nama or nama in dd:
+        return None
+    dd[nama] = dict(dd.get(salin_dari) or {})
+    return nama
+
+
+def ganti_nama_daerah(db, lama, baru):
+    baru = " ".join(str(baru or "").split())
+    dd = db.setdefault("daerah", {})
+    if not baru or lama not in dd or (baru in dd and baru != lama):
+        return False
+    dd[baru] = dd.pop(lama)
+    return True
+
+
+def hapus_daerah(db, nama):
+    return (db.get("daerah") or {}).pop(nama, None) is not None
+
+
+def set_harga_daerah(db, nama, kode, harga):
+    """harga None / '' = hapus (kembali ke harga dasar)."""
+    isi = db.setdefault("daerah", {}).setdefault(nama, {})
+    if harga in (None, ""):
+        isi.pop(kode, None)
+    else:
+        isi[kode] = float(harga)
+
+
+def gabung_harga_daerah(db, nama, baru):
+    """Impor HARGA dari workbook lain ke daftar harga daerah (hanya kode yang sudah ada & berharga)."""
+    ada = {h["kode"] for h in db["harga"]}
+    isi = db.setdefault("daerah", {}).setdefault(nama, {})
+    n = 0
+    for h in baru.get("harga", []):
+        if h["kode"] in ada and h.get("harga"):
+            isi[h["kode"]] = float(h["harga"])
+            n += 1
+    return n
+
+
+def peta_harga(db, daerah="", khusus=None):
+    """{kode: (harga berlaku, sumber 'dasar'|'daerah'|'proyek')} untuk satu proyek."""
+    hasil = {h["kode"]: (float(h.get("harga") or 0), "dasar") for h in db.get("harga", [])}
+    for k, v in ((db.get("daerah") or {}).get(daerah) or {}).items():
+        if k in hasil:
+            hasil[k] = (float(v), "daerah")
+    for k, v in (khusus or {}).items():
+        if k in hasil and v not in (None, ""):
+            hasil[k] = (float(v), "proyek")
+    return hasil
 
 
 def ringkas(db):
@@ -493,6 +563,7 @@ def ringkas(db):
     n_kosong = sum(1 for h in db.get("harga", []) if h.get("dipakai") and not h.get("harga"))
     return {"analisa": len(db.get("analisa", [])), "harga": n_h, "tanpa_harga": n_kosong,
             "buatan": sum(1 for a in db.get("analisa", []) if a.get("buatan")),
+            "daerah": len(db.get("daerah") or {}),
             "sumber": db.get("sumber", ""), "diimpor": db.get("diimpor", "")}
 
 

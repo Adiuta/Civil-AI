@@ -306,8 +306,10 @@ def lembar_dashboard(wb, e):
             if f:
                 c.number_format = f
     L.r += 1
-    L.catatan("Angka memakai harga pada Database AHSP aplikasi. Sesuaikan harga daerah sebelum dipakai untuk "
-              "dokumen resmi.")
+    sumber = f"daftar harga daerah {e.daerah}" if e.daerah else "harga dasar Database AHSP aplikasi"
+    if e.p.get("harga"):
+        sumber += f" + {len(e.p['harga'])} harga khusus proyek"
+    L.catatan(f"Angka memakai {sumber}. Periksa harga satuan dasar sebelum dipakai untuk dokumen resmi.")
 
 
 def lembar_rab(wb, e):
