@@ -55,7 +55,7 @@ from gui.dialog_fisik import JendelaCCO, JendelaKurvaS, JendelaLengkap, JendelaM
 from gui.dialog_proyek import DialogPeriode, DialogProyek, DialogSetupPengawasan, JendelaFoto, JendelaUpdate  # noqa: E402
 from gui.proyek_fisik import GudangFisik, KUNCI_FISIK, URUTAN_TAHAP, deteksi_tahap_excel, ringkas_tahap  # noqa: E402
 from gui.panel_fisik import BarDataFisik, KonteksFisik, PanelKurva, PanelMingguan  # noqa: E402
-from gui.editor_fisik import PanelJadwal, PanelKontrak, PanelRAB, WizardProyekFisik  # noqa: E402
+from gui.editor_fisik import PanelCCO, PanelJadwal, PanelKontrak, PanelRAB, WizardProyekFisik  # noqa: E402
 
 
 def _versi():
@@ -856,7 +856,8 @@ class App(QMainWindow):
         self.pn_jadwal = PanelJadwal(self.kt_fisik)
         self.pn_rab = PanelRAB(self.kt_fisik)
         self.pn_kontrak = PanelKontrak(self.kt_fisik)
-        for pn in (self.pn_mingguan, self.pn_jadwal, self.pn_rab, self.pn_kontrak):
+        self.pn_cco = PanelCCO(self.kt_fisik)
+        for pn in (self.pn_mingguan, self.pn_jadwal, self.pn_rab, self.pn_kontrak, self.pn_cco):
             pn.berubah.connect(lambda p_=pn: self._data_fisik_berubah(p_))
         t_lain = QWidget()
         t_lain.setObjectName("transparan")
@@ -873,9 +874,10 @@ class App(QMainWindow):
         nb.add(self.pn_kurva, "Kurva S")
         nb.add(self.pn_jadwal, "Jadwal")
         nb.add(self.pn_rab, "RAB / MC-0")
+        nb.add(self.pn_cco, "CCO / Addendum")
         nb.add(self.pn_kontrak, "Data Kontrak")
         nb.add(t_lain, "Laporan Lain")
-        nb.select(min(max(int(self.cfg.get("tab_fisik3", 0) or 0), 0), 5))
+        nb.select(min(max(int(self.cfg.get("tab_fisik3", 0) or 0), 0), 6))
         nb.berubah.connect(lambda idx: self.cfg.__setitem__("tab_fisik3", idx))
 
         # --- Tab 1: Laporan Lengkap
@@ -1670,13 +1672,13 @@ class App(QMainWindow):
             self.kt_fisik.data = None
             ui.galat(self, "Data proyek", f"Data proyek tidak terbaca:\n{e}")
         self.bar_data_fisik.segarkan()
-        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_kontrak):
+        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_cco, self.pn_kontrak):
             pn.muat()
 
     def _data_fisik_berubah(self, sumber=None):
         """Satu panel mengubah data proyek: panel lain & bar status ikut disegarkan (panel sumber sudah)."""
         self.bar_data_fisik.segarkan()
-        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_kontrak):
+        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_cco, self.pn_kontrak):
             if pn is not sumber:
                 pn.muat()
 

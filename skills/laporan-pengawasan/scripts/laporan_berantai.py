@@ -88,8 +88,10 @@ def rencana_langkah(r):
                                                         "--gabung-ke", out] + kop))
         elif x == "cco":
             c = r.get("cco") or {}
-            a = [out, "--mulai", c.get("mulai", ""), "--ke", c.get("ke") or "I", "--addendum", c.get("addendum", ""),
-                 "--output", _sementara(out, "cco"), "--gabung-ke", out] + kop
+            sumber = (["--cco-data", c["cco_data"]] if c.get("cco_data")
+                      else ["--addendum", c.get("addendum", "")])
+            a = [out, "--mulai", c.get("mulai", ""), "--ke", c.get("ke") or "I"] + sumber + [
+                "--output", _sementara(out, "cco"), "--gabung-ke", out] + kop
             if c.get("sheet_add"):
                 a += ["--sheet-add", c["sheet_add"]]
             hasil.append((x, "cco", a))
@@ -99,8 +101,10 @@ def rencana_langkah(r):
                                                 r.get("pemeliharaan", 180),
                                                 "--output", _sementara(out, "ts_add"), "--gabung-ke", out] + kop))
             if "mingguan" in pilih:
+                isi = (["--isi", "data", "--volume", r["volume"]] if r.get("volume")
+                       else ["--isi", r.get("isi_mingguan", "draf")])
                 hasil.append(("mingguan_add", "mingguan",
-                              [out, "--add", "--isi", r.get("isi_mingguan", "draf"),
+                              [out, "--add"] + isi + [
                                "--output", _sementara(out, "mingguan_add"), "--gabung-ke", out] + kop))
         elif x == "realpel":
             hasil.append((x, "realisasi", [out, "--pemeliharaan", r.get("pemeliharaan", 180),

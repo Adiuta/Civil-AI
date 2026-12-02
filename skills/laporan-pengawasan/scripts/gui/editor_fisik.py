@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QSpinBox,
     QStackedWidget,
     QTableWidget,
@@ -324,6 +325,14 @@ class PanelRAB(_PanelData):
         al.addWidget(self.lbl, 1)
         for p in (self.p_kuning, self.p_rc, self.p_tot):
             al.addWidget(p)
+        self.b_sisip = ui.buat_tombol("+ Sisip Baris ▾", None, gaya="lembut")
+        menu = QMenu(self.b_sisip)
+        for jenis, lb in (("item", "Item pekerjaan"), ("subitem", "Sub-item ( - )"), ("induk", "Judul pekerjaan"),
+                          ("grup", "Grup (A, B, I, II ...)")):
+            menu.addAction(lb, lambda j=jenis: self._sisip(j))
+        self.b_sisip.setMenu(menu)
+        al.addWidget(self.b_sisip)
+        al.addWidget(ui.buat_tombol("Hapus Baris", self._hapus, gaya="bahaya"))
         lay.addWidget(atas)
         k = ui.Kartu()
         kl = QVBoxLayout(k)
@@ -385,6 +394,32 @@ class PanelRAB(_PanelData):
                            "PERINGATAN" if n_kuning else "REDUP")
         self.lbl.setText(f"Sheet sumber '{d['rab'].get('sheet', '')}' · {len(item_p)} item")
         _tinggi_tabel(self.tv)
+
+    def _sisip(self, jenis):
+        d = self.kt.data
+        if not d or (d.get("rab") or {}).get("baris") is None:
+            return
+        r = self.tv.currentRow()
+        nama = {"item": "Item baru", "subitem": "Sub-item baru", "induk": "Judul pekerjaan baru",
+                "grup": "GRUP PEKERJAAN BARU"}[jenis]
+        i = df.sisip_rab(d, r if r >= 0 else len(d["rab"]["baris"]) - 1, jenis, nama)
+        self.muat()
+        self.tv.setCurrentCell(i, 1)
+        self.tv.editItem(self.tv.item(i, 1))
+        self._simpan()
+
+    def _hapus(self):
+        d = self.kt.data
+        r = self.tv.currentRow()
+        if not d or r < 0:
+            return
+        b = d["rab"]["baris"][r]
+        if not ui.tanya_ya_tidak(self, "Hapus Baris RAB", f"Hapus baris '{b.get('uraian', '')}' dari RAB?\n\n"
+                                                          "Bobot item lain dihitung ulang.", peringatan_ikon=True):
+            return
+        df.hapus_rab(d, r)
+        self.muat()
+        self._simpan()
 
     def _ubah(self, it):
         if self._mengisi or it.column() not in EDIT_RAB:
@@ -889,3 +924,303 @@ class WizardProyekFisik(QDialog):
                       "langkah": [k for k, _ in LANGKAH if self.cb_lk[k].isChecked()],
                       "bangun": self.cb_bangun.isChecked()}
         self.accept()
+
+
+# ------------------------------------------------------------------ CCO / addendum
+KOLOM_CCO = (("no", "No", 50, "center"), ("uraian", "Uraian Pekerjaan", 290, "w"), ("sat", "Sat", 54, "center"),
+             ("v0", "Vol MC-0", 84, "e"), ("h0", "Harga MC-0", 110, "e"), ("v1", "Vol CCO ✎", 90, "e"),
+             ("h1", "Harga CCO ✎", 110, "e"), ("j1", "Jumlah CCO", 120, "e"), ("tk", "Tambah / Kurang", 120, "e"))
+EDIT_CCO = {5: "vol1", 6: "harga1"}
+EDIT_CCO_BARU = {0: "no", 1: "uraian", 2: "sat", 5: "vol1", 6: "harga1"}
+
+
+class PanelCCO(_PanelData):
+    _sig_daftar = Signal(object, str)
+    _sig_add = Signal(object, str)
+
+    def __init__(self, konteks, parent=None):
+        super().__init__(konteks, parent)
+        self._mengisi = False
+        self._path_add = ""
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+
+        # belum ada CCO
+        self.k_mulai = ui.Kartu()
+        km = QVBoxLayout(self.k_mulai)
+        km.setContentsMargins(20, 16, 20, 16)
+        km.setSpacing(10)
+        j = QLabel("Belum ada CCO / Addendum")
+        j.setStyleSheet("font-size: 15px; font-weight: 700;")
+        ket = QLabel("CCO dimulai dari MC-0 (volume & harga CCO = MC-0), lalu diisi dari RAB addendum dan/atau diubah "
+                     "di tabel. Excel: sheet CCO, Re-schedule (TS Add) & Mingguan Add dibuat saat Bangun Ulang.")
+        ket.setObjectName("sub")
+        ket.setWordWrap(True)
+        km.addWidget(j)
+        km.addWidget(ket)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Mulai berlaku (dd/mm/yyyy)"))
+        self.e_mulai0 = QLineEdit()
+        self.e_mulai0.setFixedWidth(130)
+        r.addWidget(self.e_mulai0)
+        r.addSpacing(12)
+        r.addWidget(QLabel("Addendum ke-"))
+        self.e_ke0 = QLineEdit("I")
+        self.e_ke0.setFixedWidth(60)
+        r.addWidget(self.e_ke0)
+        r.addStretch(1)
+        r.addWidget(ui.buat_tombol("Mulai CCO / Addendum", self._mulai, gaya="aksi"))
+        km.addLayout(r)
+        lay.addWidget(self.k_mulai)
+
+        # ada CCO
+        self.w_isi = QWidget()
+        self.w_isi.setObjectName("transparan")
+        li = QVBoxLayout(self.w_isi)
+        li.setContentsMargins(0, 0, 0, 0)
+        li.setSpacing(12)
+        atas = ui.Kartu()
+        al = QVBoxLayout(atas)
+        al.setContentsMargins(18, 10, 18, 10)
+        al.setSpacing(8)
+        r1 = QHBoxLayout()
+        r1.addWidget(QLabel("Addendum ke-"))
+        self.e_ke = QLineEdit()
+        self.e_ke.setFixedWidth(60)
+        self.e_ke.editingFinished.connect(self._ubah_info)
+        r1.addWidget(self.e_ke)
+        r1.addSpacing(10)
+        r1.addWidget(QLabel("Mulai berlaku"))
+        self.e_mulai = QLineEdit()
+        self.e_mulai.setFixedWidth(120)
+        self.e_mulai.editingFinished.connect(self._ubah_info)
+        r1.addWidget(self.e_mulai)
+        self.lbl_mg = QLabel("")
+        self.lbl_mg.setObjectName("sub")
+        r1.addWidget(self.lbl_mg)
+        r1.addStretch(1)
+        al.addLayout(r1)
+        r_p = QHBoxLayout()
+        self.p_mc0 = ui.Pil("MC-0 —", "KARTU_2", "REDUP")
+        self.p_cco = ui.Pil("CCO —", "AKSEN_LEMBUT", "AKSEN")
+        self.p_tk = ui.Pil("—")
+        for p_ in (self.p_mc0, self.p_cco, self.p_tk):
+            r_p.addWidget(p_)
+        r_p.addStretch(1)
+        al.addLayout(r_p)
+        r2 = QHBoxLayout()
+        self.b_add = ui.buat_tombol("Isi dari RAB Addendum…", self._pilih_add, gaya="lembut")
+        r2.addWidget(self.b_add)
+        r2.addWidget(ui.buat_tombol("+ Item Baru", lambda: self._tambah("item")))
+        r2.addWidget(ui.buat_tombol("+ Judul Baru", lambda: self._tambah("induk")))
+        r2.addWidget(ui.buat_tombol("Hapus Baris Baru", self._hapus))
+        r2.addStretch(1)
+        r2.addWidget(ui.buat_tombol("Hapus CCO", self._hapus_cco, gaya="bahaya"))
+        al.addLayout(r2)
+        li.addWidget(atas)
+        k = ui.Kartu()
+        kl = QVBoxLayout(k)
+        kl.setContentsMargins(12, 12, 12, 12)
+        self.tv = QTableWidget()
+        ui.atur_tabel(self.tv, KOLOM_CCO, stretch_kol=("uraian",), baris_tinggi=30)
+        self.tv.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
+                                QAbstractItemView.EditTrigger.EditKeyPressed |
+                                QAbstractItemView.EditTrigger.AnyKeyPressed)
+        self.tv.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self.tv.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tv.itemChanged.connect(self._ubah)
+        kl.addWidget(self.tv)
+        cat = QLabel("Ketik volume / harga CCO. Pekerjaan dihilangkan = volume CCO 0. Baris kuning = pekerjaan baru "
+                     "(no, uraian, satuan bisa diubah). Perubahan CCO perlu 'Bangun Ulang Excel'.")
+        cat.setObjectName("kecil")
+        cat.setWordWrap(True)
+        kl.addWidget(cat)
+        li.addWidget(k)
+        lay.addWidget(self.w_isi)
+        lay.addStretch(1)
+        self._sig_daftar.connect(self._on_daftar)
+        self._sig_add.connect(self._on_add)
+
+    def muat(self):
+        d = self.kt.data
+        self.setEnabled(d is not None)
+        c = df.cco_aktif(d) if d else None
+        self.k_mulai.setVisible(c is None)
+        self.w_isi.setVisible(c is not None)
+        if c is None:
+            return
+        self._mengisi = True
+        self.e_ke.setText(c.get("ke") or "I")
+        self.e_mulai.setText(df.teks_kontrak("tglspk", c.get("mulai")))
+        w = df.minggu_addendum(d)
+        self.lbl_mg.setText(f"(minggu {df.romawi(w)})" if w else "(di luar minggu jadwal)")
+        self.tv.setRowCount(0)
+        c_baru = "#5C4813" if tema.apakah_gelap() else "#FFF2CC"
+        c_edit = tema.warna("AKSEN_LEMBUT")
+        for r_ in c["baris"]:
+            r = self.tv.rowCount()
+            self.tv.insertRow(r)
+            item = r_["jenis"] in ("item", "subitem")
+            baru = bool(r_.get("baru"))
+            judul = r_["jenis"] in ("grup", "subgrup")
+            v0, h0, v1, h1 = (r_.get(k) for k in ("vol0", "harga0", "vol1", "harga1"))
+            j1 = (v1 or 0) * (h1 or 0) if item else None
+            tk = ((v1 or 0) - (v0 or 0)) * (h1 or 0) if item else None
+            vals = [r_.get("no") or "", ("    – " if r_["jenis"] == "subitem" else "") + (r_.get("uraian") or ""),
+                    r_.get("sat") or "", angka(v0) if item and v0 is not None else ("-" if item else ""),
+                    angka(h0, 2) if item and h0 is not None else ("-" if item else ""),
+                    angka(v1) if item else "", angka(h1, 2) if item else "", angka(j1, 2) if item else "",
+                    (("+" if tk > 0 else "") + angka(tk, 2)) if item and abs(tk or 0) > 0.005 else ""]
+            peta = EDIT_CCO_BARU if baru else EDIT_CCO
+            for col, v in enumerate(vals):
+                bisa = col in peta and (item or col in (0, 1))
+                bg = c_baru if baru else (c_edit if bisa else None)
+                fg = None
+                if col == 8 and item and abs(tk or 0) > 0.005:
+                    fg = tema.warna("SUKSES" if tk > 0 else "BAHAYA")
+                self.tv.setItem(r, col, _sel(v, KOLOM_CCO[col][3], edit=bisa, tebal=judul, bg=bg, fg=fg))
+        self._mengisi = False
+        rk = df.cco_ringkas(d)
+        self.p_mc0.atur(f"MC-0 Rp {angka(rk['mc0'], 0)}")
+        self.p_cco.atur(f"CCO Rp {angka(rk['cco'], 0)}")
+        sel = rk["cco"] - rk["mc0"]
+        self.p_tk.atur(f"Tambah {angka(rk['tambah'], 0)} · Kurang {angka(rk['kurang'], 0)} · "
+                       f"Selisih {'+' if sel > 0 else ''}{angka(sel, 0)}",
+                       "SUKSES_LEMBUT" if sel >= 0 else "BAHAYA_LEMBUT", "SUKSES" if sel >= 0 else "BAHAYA")
+        _tinggi_tabel(self.tv)
+
+    def _mulai(self):
+        d = self.kt.data
+        if d is None:
+            return
+        try:
+            df.cco_mulai(d, self.e_mulai0.text().strip(), self.e_ke0.text().strip() or "I")
+        except ValueError as e:
+            ui.peringatan(self, "CCO", str(e))
+            return
+        self.muat()
+        self._simpan()
+
+    def _ubah_info(self):
+        d = self.kt.data
+        if self._mengisi or not df.cco_aktif(d or {}):
+            return
+        c = d["cco"]
+        if self.e_ke.text().strip() == (c.get("ke") or "I") and \
+                self.e_mulai.text().strip() == df.teks_kontrak("tglspk", c.get("mulai")):
+            return
+        try:
+            df.cco_set_info(d, self.e_mulai.text().strip(), self.e_ke.text().strip())
+        except ValueError as e:
+            ui.peringatan(self, "CCO", str(e))
+        self.muat()
+        self._simpan()
+
+    def _ubah(self, it):
+        if self._mengisi:
+            return
+        d, r, kol = self.kt.data, it.row(), it.column()
+        baris = d["cco"]["baris"][r]
+        peta = EDIT_CCO_BARU if baris.get("baru") else EDIT_CCO
+        if kol not in peta:
+            return
+        kunci = peta[kol]
+        teks = it.text().strip()
+        try:
+            if kunci in ("vol1", "harga1"):
+                v = baca_angka(teks) or 0.0
+                if v < 0:
+                    raise ValueError
+            else:
+                v = " ".join(teks.lstrip("–").split())
+        except ValueError:
+            ui.peringatan(self, "CCO", f"Isian '{teks}' tidak benar.")
+            self.muat()
+            return
+        df.cco_ubah(d, r, {kunci: v})
+        self.muat()
+        self.tv.setCurrentCell(min(r + 1, self.tv.rowCount() - 1), kol)
+        self._simpan()
+
+    def _tambah(self, jenis):
+        d = self.kt.data
+        r = self.tv.currentRow()
+        i = df.cco_tambah(d, r if r >= 0 else len(d["cco"]["baris"]) - 1, jenis)
+        self.muat()
+        self.tv.setCurrentCell(i, 1)
+        self._simpan()
+
+    def _hapus(self):
+        d = self.kt.data
+        r = self.tv.currentRow()
+        if r < 0:
+            return
+        try:
+            df.cco_hapus(d, r)
+        except ValueError as e:
+            ui.peringatan(self, "CCO", str(e))
+            return
+        self.muat()
+        self._simpan()
+
+    def _hapus_cco(self):
+        d = self.kt.data
+        if not ui.tanya_ya_tidak(self, "Hapus CCO", "Hapus seluruh isian CCO / addendum dari data proyek? "
+                                                    "(Sheet CCO / TS Add / Mingguan Add tidak dibuat lagi saat "
+                                                    "Bangun Ulang.)", peringatan_ikon=True):
+            return
+        d.pop("cco", None)
+        df.tandai_edit(d, struktur=True)
+        self.muat()
+        self._simpan()
+
+    # -- isi dari RAB addendum
+    def _pilih_add(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Pilih file RAB addendum", "", "Excel (*.xlsx *.xlsm)")
+        if not p:
+            return
+        if not ui.tanya_ya_tidak(self, "Isi dari RAB Addendum", "Isian CCO yang sekarang diganti dengan hasil "
+                                                                "pencocokan RAB addendum ke MC-0. Lanjutkan?"):
+            return
+        self._path_add = path = os.path.normpath(p)
+        self.b_add.setEnabled(False)
+
+        def kerja():
+            try:
+                import baca_rab as br
+                self._sig_daftar.emit(br.daftar_sheet(path)[1], "")
+            except BaseException as e:  # noqa: BLE001
+                self._sig_daftar.emit(None, str(e))
+        threading.Thread(target=kerja, daemon=True).start()
+
+    def _on_daftar(self, daftar, err):
+        from .dialog_fisik import PilihSheet
+        if err:
+            self.b_add.setEnabled(True)
+            ui.galat(self, "RAB Addendum", err)
+            return
+        dlg = PilihSheet(self, os.path.basename(self._path_add), daftar, jenis="RAB Addendum")
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.hasil:
+            self.b_add.setEnabled(True)
+            return
+        path, sheet, kel = self._path_add, dlg.hasil, dlg.kelompok
+
+        def kerja():
+            try:
+                import baca_rab as br
+                self._sig_add.emit(br.baca(path, sheet=sheet, kelompok=kel, ikut_sembunyi=True), "")
+            except BaseException as e:  # noqa: BLE001
+                self._sig_add.emit(None, str(e))
+        threading.Thread(target=kerja, daemon=True).start()
+
+    def _on_add(self, add, err):
+        self.b_add.setEnabled(True)
+        if err:
+            ui.galat(self, "RAB Addendum", err)
+            return
+        pesan = []
+        df.cco_dari_addendum(self.kt.data, add, log=pesan.append)
+        self.muat()
+        self._simpan()
+        ui.info(self, "RAB Addendum", "\n".join(pesan) or "CCO diisi dari RAB addendum.")

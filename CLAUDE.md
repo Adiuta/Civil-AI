@@ -93,6 +93,8 @@ PyInstaller di GitHub Actions). `VERSION` = `2-beta`. Data pengguna di `%APPDATA
   - `scripts/gui/editor_fisik.py` (tahap 3): `PanelKontrak`, `PanelRAB`, `PanelJadwal`, `WizardProyekFisik`
     (+ Buat Proyek: scan RAB -> kontrak -> output -> `data_fisik.proyek_dari_rab`). Edit RAB/jadwal/kontrak ->
     `status.struktur` -> perlu Bangun Ulang (`df.perlu_bangun`).
-- **Tugas berikutnya (tahap 4)**: CCO / addendum dari data proyek (RAB addendum, re-schedule TS Add, Mingguan Add,
-  ikut bangun ulang); uji Harian pada bangun ulang; sisip/hapus baris RAB di aplikasi.
+  - Tahap 4: `PanelCCO` (data['cco'] = {ke, mulai, baris format cco.py}), `cco.py --cco-data` (`terapkan_simpan`),
+    impor sheet CCO (`df.baca_cco_excel`), sisip/hapus baris RAB (`df.sisip_rab`/`hapus_rab`).
+- **Sisa / ide lanjutan**: editor Mingguan sesudah addendum masih memakai volume & bobot kontrak awal (Excel
+  Mingguan Add memakai CCO) -> editor sadar-addendum; uji di exe Windows pengguna.
 - Lalu: peninjauan alur Estimasi RAB bila diminta; build `build-exe.yml` hanya bila diminta.

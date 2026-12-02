@@ -115,6 +115,40 @@ def _nomori(rows):
             r["no"] = "-"
 
 
+def terapkan_simpan(rows, simpan):
+    """Isian CCO tersimpan di data proyek (format baris CCO tanpa 'r') -> rows (= baris_awal MC-0 file hasil
+    bangun): volume/harga CCO item MC-0 dicocokkan berurutan (uraian bila jumlah item beda), item/induk baru
+    disisipkan sesudah item MC-0 yang sama seperti di data. Mengubah `rows`."""
+    def is_item(x):
+        return x["jenis"] in ("item", "subitem")
+    it_rows = [i for i, r in enumerate(rows) if is_item(r)]
+    lama = [x for x in simpan if is_item(x) and not x.get("baru")]
+    pas = (list(zip(range(len(it_rows)), range(len(lama)))) if len(it_rows) == len(lama)
+           else jd.cocokkan([rows[i] for i in it_rows], lama))
+    for a, b in pas:
+        r, x = rows[it_rows[a]], lama[b]
+        r["vol1"] = x.get("vol1") if x.get("vol1") is not None else 0.0
+        r["harga1"] = x.get("harga1") if x.get("harga1") is not None else r.get("harga0")
+    sisip, k = {}, 0
+    for x in simpan:
+        if x.get("baru"):
+            y = {kk: x.get(kk) for kk in ("jenis", "no", "uraian", "sat", "vol1", "harga1")}
+            y.update(baru=True, vol0=None, harga0=None)
+            sisip.setdefault(k, []).append(y)
+        elif is_item(x):
+            k += 1
+    for k in sorted(sisip, reverse=True):
+        if not it_rows:
+            pos = len(rows)
+        elif k > 0:
+            pos = it_rows[min(k, len(it_rows)) - 1] + 1
+        else:
+            pos = it_rows[0]
+        rows[pos:pos] = sisip[k]
+    _nomori(rows)
+    return rows
+
+
 def ringkas(rows):
     it = [r for r in rows if r["jenis"] in ("item", "subitem")]
     j0 = sum((r.get("vol0") or 0) * (r.get("harga0") or 0) for r in it)
@@ -260,6 +294,7 @@ def main():
     ap.add_argument("--sheet-add", default="")
     ap.add_argument("--kelompok", type=int, default=0)
     ap.add_argument("--baris", default="", help="JSON baris CCO dari app (menggantikan --addendum)")
+    ap.add_argument("--cco-data", default="", help="JSON isian CCO tersimpan di data proyek (data_fisik)")
     ap.add_argument("--data", default="")
     ap.add_argument("--gabung-ke", default="")
     ap.add_argument("--mesin", default="", choices=["", "excel", "libre"])
@@ -275,7 +310,10 @@ def main():
     if not mulai:
         raise SystemExit(f"Tanggal addendum tidak dikenali: {a.mulai}")
     mc = mc100.baca_mc0(a.file)
-    if a.baris:
+    if a.cco_data:
+        with open(a.cco_data, encoding="utf-8") as f:
+            rows = terapkan_simpan(baris_awal(mc), json.load(f))
+    elif a.baris:
         with open(a.baris, encoding="utf-8") as f:
             rows = json.load(f)
     else:

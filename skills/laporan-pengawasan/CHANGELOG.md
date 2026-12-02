@@ -21,6 +21,21 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik tahap 4: CCO / addendum dari data proyek, sisip / hapus baris RAB
+- **Tab CCO / Addendum**: mulai CCO (tanggal berlaku, addendum ke-; minggu addendum ditampilkan), volume & harga
+  CCO diketik per item (dihilangkan = 0), **Isi dari RAB Addendum…** (pilih sheet → item dicocokkan ke MC-0, item
+  baru disisipkan), **+ Item Baru / + Judul Baru / Hapus Baris Baru**, ringkasan MC-0 · CCO · tambah · kurang ·
+  selisih; **Hapus CCO**.
+- **Bangun ulang dengan CCO**: sheet CCO dari isian tersimpan (`cco.py --cco-data`: volume/harga ditempel ke MC-0
+  hasil bangun, item baru di posisinya), lalu Re-schedule (TS Add) & **Mingguan Add** memakai volume mingguan
+  dari data proyek.
+- **Ambil dari Excel** juga membaca sheet CCO (volume/harga MC-0 & CCO, item baru, tanggal berlaku, addendum ke-).
+- **RAB / MC-0: + Sisip Baris** (item, sub-item, judul, grup) sesudah baris terpilih & **Hapus Baris**; bobot item
+  lain dihitung ulang, jadwal & volume mingguan item lain tetap (item baru: isi porsinya di tab Jadwal).
+- Laporan Mingguan: catatan bila minggu yang dibuka sudah masuk masa addendum.
+- Isian angka di tabel mengikuti format Indonesia: `85.000` = delapan puluh lima ribu, `1,5` = satu koma lima.
+- Diuji: bangun ulang dengan Laporan Harian (Breakdown Analisa, Harian M I–IV, noted) berhasil.
+
 ### Laporan Fisik tahap 3: RAB, jadwal & data kontrak diedit di aplikasi; proyek baru dari RAB
 - **+ Buat Proyek = wizard 3 langkah**: (1) nama & scan RAB (pilih sheet, AHSP bawaan / file analisa), (2) data
   kontrak (terisi dari kop RAB, muat dari file kontrak, salin dari proyek aktif), (3) folder hasil & tahap laporan →

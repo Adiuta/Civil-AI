@@ -44,12 +44,15 @@ def angka(v, d=3, buang_nol=True):
 
 
 def baca_angka(teks):
-    """'1,5' / '1.5' / '1.250,5' -> float; kosong -> None; salah -> ValueError."""
-    s = str(teks or "").strip().replace(" ", "")
+    """'1,5' / '1.5' / '1.250,5' / '85.000' (ribuan) -> float; kosong -> None; salah -> ValueError."""
+    import re
+    s = str(teks or "").strip().replace(" ", "").replace("Rp", "").replace("rp", "")
     if not s or s == "-":
         return None
     if "," in s:
         s = s.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", s):  # titik pemisah ribuan (format Indonesia)
+        s = s.replace(".", "")
     return float(s)
 
 
@@ -367,8 +370,11 @@ class PanelMingguan(QWidget):
         dev = m["deviasi"]
         self.p_dev.atur(f"Deviasi {'+' if dev > 0 else ''}{angka(dev, 3, False)} %",
                         "SUKSES_LEMBUT" if dev >= 0 else "BAHAYA_LEMBUT", "SUKSES" if dev >= 0 else "BAHAYA")
+        w_add = df.minggu_addendum(d)
         self.lbl_info.setText(
             (f"⚠ {n_lebih} item s/d minggu ini melebihi volume kontrak (merah).  " if n_lebih else "") +
+            (f"Addendum mulai minggu {df.romawi(w_add)}: di Excel minggu itu dst. memakai volume & bobot CCO "
+             "(Mingguan Add); persen di tabel ini dari volume kontrak awal.  " if w_add and w >= w_add else "") +
             "Ketik volume di kolom 'Dalam Mgg Ini' (Enter = turun ke item berikutnya). Tersimpan otomatis ke data "
             "proyek; klik 'Simpan ke Excel' untuk menulis ke file.")
         self._tinggi()

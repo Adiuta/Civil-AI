@@ -37,8 +37,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 VERSI = 1
 NAMA_FILE = "data_laporan.json"
 URUTAN = ("mc0", "kurva", "mingguan", "cco", "realpel", "bulanan", "harian", "mc100")
-# langkah yang bisa dibangun ulang dari data proyek (CCO menyusul: butuh data addendum)
-BISA_BANGUN = ("mc0", "kurva", "mingguan", "realpel", "bulanan", "harian", "mc100")
+# langkah yang bisa dibangun ulang dari data proyek (CCO bila data['cco'] berisi isian addendum)
+BISA_BANGUN = ("mc0", "kurva", "mingguan", "cco", "realpel", "bulanan", "harian", "mc100")
 KOP = (("kop_dinas", "--kop-dinas"), ("kop_kontraktor", "--kop-kontraktor"), ("kop_pengawas", "--kop-pengawas"))
 SIMPAN_RIWAYAT = 30
 SIMPAN_EXCEL = 5
@@ -204,6 +204,13 @@ def impor_excel(path, folder, data_lama=None, log=print):
         except SystemExit as e:
             log(f"  ! Mingguan tidak terbaca: {e}")
     pekerjaan = _pekerjaan(ts, mg) if ts else []
+    cco_data = None
+    if "cco" in langkah:
+        log("Membaca CCO / addendum ...")
+        try:
+            cco_data = baca_cco_excel(path)
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! CCO tidak terbaca: {e}")
     lama = data_lama or {}
     data = {
         "versi": VERSI,
@@ -218,6 +225,8 @@ def impor_excel(path, folder, data_lama=None, log=print):
         "pekerjaan": pekerjaan,
         "harian": lama.get("harian") or {"minggu": "semua", "libur": "", "ahsp": ""},
     }
+    if cco_data:
+        data["cco"] = cco_data
     n_item = sum(1 for x in pekerjaan if x["jenis"] in ("item", "subitem"))
     n_isi = sum(len(x.get("dalam") or {}) for x in pekerjaan)
     log(f"Impor selesai: {len(rab['baris'])} baris RAB, {len(jadwal['minggu'])} minggu, {n_item} item jadwal, "
@@ -470,6 +479,167 @@ def ubah_rab(data, i_baris, nilai):
     tandai_edit(data, struktur=True)
 
 
+def sisip_rab(data, i_sesudah, jenis="item", uraian="Item baru", sat="", vol=None, harga=None, no=""):
+    """Sisipkan baris RAB sesudah baris ke-i (i = -1: paling atas). Item baru belum punya analisa (KUNING).
+    -> indeks baris baru."""
+    b = {"r": None, "jenis": jenis, "no": no, "uraian": uraian, "sat": sat if jenis in ("item", "subitem") else "",
+         "vol": vol, "harga": harga, "status": "tanpa" if jenis in ("item", "subitem") else "", "kode": "",
+         "analisa": "", "ket": "ditambahkan di aplikasi" if jenis in ("item", "subitem") else "",
+         "sembunyi": False, "vol_ref": None}
+    if jenis == "subitem":
+        induk = next((x["uraian"] for x in reversed(data["rab"]["baris"][:i_sesudah + 1])
+                      if x["jenis"] in ("induk", "item")), None)
+        b["induk"] = induk
+    if jenis in ("item", "subitem"):
+        b["jumlah"] = (vol or 0) * (harga or 0)
+    data["rab"]["baris"].insert(i_sesudah + 1, b)
+    if data.get("pekerjaan") is not None:
+        data["pekerjaan"] = pekerjaan_dari_rab(data, susun=False)
+    tandai_edit(data, struktur=True)
+    return i_sesudah + 1
+
+
+def hapus_rab(data, i):
+    """Hapus baris RAB ke-i (bobot item lain dihitung ulang; jadwal & volume mingguan item lain tetap)."""
+    data["rab"]["baris"].pop(i)
+    if data.get("pekerjaan") is not None:
+        data["pekerjaan"] = pekerjaan_dari_rab(data, susun=False)
+    tandai_edit(data, struktur=True)
+
+
+# ----------------------------------------------------------------- CCO / addendum
+def cco_baris_awal(data):
+    """Baris CCO awal dari RAB (= MC-0): volume & harga CCO = MC-0."""
+    hasil = []
+    for b in data["rab"]["baris"]:
+        if b["jenis"] not in ("grup", "subgrup", "induk", "item", "subitem"):
+            continue
+        x = {"jenis": b["jenis"], "no": b.get("no") or "", "uraian": b.get("uraian") or "", "sat": b.get("sat") or None,
+             "baru": False}
+        if b["jenis"] in ("item", "subitem"):
+            x.update(vol0=b.get("vol"), harga0=b.get("harga"), vol1=b.get("vol"), harga1=b.get("harga"))
+        hasil.append(x)
+    return hasil
+
+
+def cco_aktif(data):
+    c = data.get("cco") or {}
+    return c if c.get("baris") and c.get("mulai") else None
+
+
+def cco_mulai(data, mulai, ke="I"):
+    """Mulai CCO baru dari RAB (belum ada perubahan)."""
+    import jadwal as jd
+    t = jd.ke_tanggal(mulai)
+    if not t:
+        raise ValueError(f"Tanggal addendum '{mulai}' tidak terbaca (pakai dd/mm/yyyy).")
+    data["cco"] = {"ke": ke or "I", "mulai": t.isoformat(), "baris": cco_baris_awal(data)}
+    tandai_edit(data, struktur=True)
+
+
+def cco_set_info(data, mulai=None, ke=None):
+    import jadwal as jd
+    c = data["cco"]
+    if mulai is not None:
+        t = jd.ke_tanggal(mulai)
+        if not t:
+            raise ValueError(f"Tanggal addendum '{mulai}' tidak terbaca (pakai dd/mm/yyyy).")
+        c["mulai"] = t.isoformat()
+    if ke is not None:
+        c["ke"] = ke.strip() or "I"
+    tandai_edit(data, struktur=True)
+
+
+def cco_dari_addendum(data, rab_add, log=print):
+    """Isi CCO dari RAB addendum (hasil baca_rab.baca): item dicocokkan ke MC-0, item baru disisipkan."""
+    import cco
+    rows = cco_baris_awal(data)
+    cco.gabung_addendum(rows, rab_add, log=log)
+    for r in rows:
+        r.pop("ada", None)
+    data["cco"]["baris"] = aman_json(rows)
+    tandai_edit(data, struktur=True)
+
+
+def cco_ubah(data, i, nilai):
+    """nilai {vol1, harga1, uraian, sat, no} untuk baris CCO ke-i (uraian/sat/no hanya untuk item baru)."""
+    r = data["cco"]["baris"][i]
+    for k in ("vol1", "harga1"):
+        if k in nilai:
+            r[k] = nilai[k]
+    if r.get("baru"):
+        for k in ("uraian", "sat", "no"):
+            if k in nilai:
+                r[k] = nilai[k]
+    tandai_edit(data, struktur=True)
+
+
+def cco_tambah(data, i_sesudah, jenis="item"):
+    rows = data["cco"]["baris"]
+    r = {"jenis": jenis, "no": "", "uraian": "Item tambah", "sat": "" if jenis != "induk" else None, "baru": True}
+    if jenis in ("item", "subitem"):
+        r.update(vol0=None, harga0=None, vol1=0.0, harga1=0.0)
+    rows.insert(i_sesudah + 1, r)
+    tandai_edit(data, struktur=True)
+    return i_sesudah + 1
+
+
+def cco_hapus(data, i):
+    if not data["cco"]["baris"][i].get("baru"):
+        raise ValueError("Item MC-0 tidak bisa dihapus: isi volume CCO 0 bila pekerjaan dihilangkan.")
+    data["cco"]["baris"].pop(i)
+    tandai_edit(data, struktur=True)
+
+
+def cco_ringkas(data):
+    import cco
+    return cco.ringkas((data.get("cco") or {}).get("baris") or [])
+
+
+def minggu_addendum(data):
+    """Nomor minggu jadwal tempat addendum mulai berlaku (None bila tidak ada CCO)."""
+    c = cco_aktif(data)
+    if not c:
+        return None
+    t = _tgl(c["mulai"])
+    for n, a, b in (data.get("jadwal") or {}).get("minggu") or []:
+        if t and _tgl(a) <= t <= _tgl(b):
+            return int(n)
+    return None
+
+
+def baca_cco_excel(path):
+    """Isian CCO dari sheet CCO file laporan fisik (kolom MC0 H/I, CCO K/L) + penanda mulai & addendum ke-."""
+    import cco
+    import mc100
+    pn = cco.baca_penanda(path) or {}
+    if not pn.get("sheet"):
+        return None
+    mc = mc100.baca_mc0(path, sheet=pn["sheet"])
+    rows = []
+    for b in mc["baris"]:
+        if b["jenis"] == "kosong":
+            continue
+        x = {"jenis": b["jenis"], "no": b.get("no") or "", "uraian": b.get("uraian") or "", "sat": b.get("sat"),
+             "baru": False}
+        if b["jenis"] in ("item", "subitem"):
+            x.update(vol0=b.get("vol"), harga0=b.get("harga"), vol1=b.get("vol0"), harga1=b.get("harga0"),
+                     baru=b.get("vol") is None and b.get("harga") is None)
+        rows.append(x)
+    # induk baru (tanpa item MC-0 di bawahnya sebelum item baru) ikut ditandai baru
+    for i, x in enumerate(rows):
+        if x["jenis"] == "induk":
+            anak = []
+            for y in rows[i + 1:]:
+                if y["jenis"] not in ("item", "subitem"):
+                    break
+                anak.append(y)
+            if anak and all(y.get("baru") for y in anak):
+                x["baru"] = True
+    mulai = pn.get("mulai")
+    return {"ke": pn.get("ke") or "I", "mulai": mulai.isoformat() if mulai else "", "baris": aman_json(rows)}
+
+
 def nilai_rab(data):
     """(real cost, ppn, total) dari RAB tersimpan."""
     rc = sum(float(b.get("jumlah") or 0) for b in data["rab"]["baris"] if b["jenis"] in ("item", "subitem"))
@@ -601,6 +771,11 @@ def rencana_bangun(data, folder, output=None, langkah=None):
     pilih = [k for k in URUTAN if k in set(langkah or data.get("langkah") or BISA_BANGUN) and k in BISA_BANGUN]
     if "mc0" not in pilih:
         pilih.insert(0, "mc0")
+    cco_ok = bool(cco_aktif(data))
+    if cco_ok and langkah is None and "cco" not in pilih:
+        pilih.insert(pilih.index("mc0") + 1, "cco")
+    if not cco_ok:
+        pilih = [k for k in pilih if k != "cco"]
     item = item_pekerjaan(data)
     if not item:
         pilih = [k for k in pilih if k == "mc0"]
@@ -617,6 +792,10 @@ def rencana_bangun(data, folder, output=None, langkah=None):
         "minggu_mingguan": "semua", "bulan_bulanan": "semua",
         "harian": dict({"minggu": "semua", "libur": "", "ahsp": "", "pdf": False}, **(data.get("harian") or {})),
     }
+    if cco_ok and "cco" in pilih:
+        c = data["cco"]
+        r["cco"] = {"cco_data": _tulis_json(os.path.join(kerja, "cco.json"), c["baris"]),
+                    "mulai": str(c.get("mulai") or "")[:10], "ke": c.get("ke") or "I"}
     if item:
         r["porsi"] = _tulis_json(os.path.join(kerja, "porsi.json"),
                                  [{"uraian": x["uraian"], "porsi": x.get("porsi") or {}} for x in item])
