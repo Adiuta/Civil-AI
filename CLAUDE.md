@@ -79,14 +79,18 @@ PyInstaller di GitHub Actions). `VERSION` = `2-beta`. Data pengguna di `%APPDATA
   - Uji UI Qt di Windows: skrip uji widget PySide6 + tangkapan layar `widget.grab().save(...)`.
 
 ## Status terakhir & langkah berikutnya (untuk Claude Code)
-- **Status Git (`ccr-4a35d140-4cjspa`)**: Perubahan sesi ini berada di **working tree lokal (belum di-commit, belum di-push, dan belum build exe)** di file:
-  `.github/workflows/build-exe.yml`, `skills/laporan-pengawasan/CHANGELOG.md`, `SKILL.md`, `build_exe.py`, `requirements.txt`, `scripts/app_laporan.py`, `scripts/buat_laporan.py`, `scripts/buat_ppt.py`, `scripts/gui_estimasi.py`, `scripts/gui_laporan.py`, `scripts/ui.py`, `scripts/gui/*`, `CLAUDE.md`, serta penghapusan `template/Laporan Pengawasan.xlsx`.
-- **Verifikasi terakhir**:
-  - `py_compile`, `cek_privasi.py` (`bersih`), `app_laporan.py --cek`, `app_laporan.py --uji`, uji Excel lanjut sheet, uji UI Qt `Laporan Pengawasan`, dan uji `buat_ppt.py` dengan `0 kelompok` (Mingguan & Bulanan, masing-masing 7 slide) semuanya **lulus**.
-- **Tugas tertunda / urutan kerja berikutnya (sesuai kesepakatan user)**:
-  1. **Konfirmasi akhir Laporan Pengawasan**: pastikan hasil `PPT Mingguan & Bulanan` pada file proyek realisasi `0 kelompok` sudah berjalan mulus di mesin pengguna.
-  2. **Perombakan alur & UI Laporan Fisik** (belum dikerjakan, baru Level 2 `dash_fisik` + `GudangFisik`):
-     - Buat alur bertingkat konsisten dengan Pengawasan: Level 2 hanya list proyek + `+ Buat Proyek` (+ lanjut Excel) → proyek baru buka wizard setup awal (lokasi simpan, format mentah/PDF, file referensi RAB/MC-0, data kontrak) → proyek lama langsung buka ruang kerja (skip setup).
-     - Halaman utama pekerjaan menampilkan urutan bertahap yang belum dikerjakan di 1 file Excel utama (`MC-0` → `Kurva S` → `Mingguan` → `Bulanan` → `Harian` → `CCO` → `Realisasi` → `MC-100`).
-  3. **Peninjauan alur Estimasi RAB**: pertahankan isi 10 tab & seluruh fitur lama, rapikan alur proyek baru vs lanjut bila diminta setelah Laporan Fisik selesai.
-  4. **Finalisasi**: setelah semua modul disetujui pengguna, perbarui `CHANGELOG.md`, jalankan seluruh tes, commit dengan pesan netral, push ke `ccr-4a35d140-4cjspa`, dan jalankan `build-exe.yml` bila diminta.
+- **Git**: perombakan Qt + perbaikan Laporan Pengawasan + Laporan Fisik tahap 1-2 sudah di-commit & push ke
+  `ccr-4a35d140-4cjspa` (belum build exe).
+- **Laporan Fisik = data proyek jadi sumber utama, Excel hanya output** (keputusan pengguna):
+  - `scripts/data_fisik.py`: `data_laporan.json` di `data\proyek_fisik\<id>\` (kontrak, RAB hasil scan, jadwal
+    porsi per minggu, volume "dalam minggu ini" per item per minggu, status edit/excel) + `riwayat/`, `sumber/`
+    (salinan RAB), `riwayat_excel/`. CLI: `impor` (dari Excel), `bangun` (bangun ulang Excel lewat
+    `laporan_berantai`), `excel` (tulis sel Mingguan yang berubah + perbarui Bulanan & MC-100), `ringkas`.
+  - Opsi pendukung: `laporan_lengkap --rab-json`, `kurva_s --porsi`, `mingguan --isi data --volume`.
+  - `scripts/gui/panel_fisik.py`: `BarDataFisik` (Ambil dari Excel / Simpan ke Excel / Bangun Ulang),
+    `PanelMingguan` (editor, simpan otomatis), `PanelKurva`. Simpan ke Excel lewat tombol; Excel satu arah +
+    impor manual.
+- **Tugas berikutnya (tahap 3, bertahap)**: RAB / MC-0, Jadwal (Kurva S), Data Kontrak, CCO, Harian diedit di
+  aplikasi dari data proyek (proyek baru dari RAB langsung jadi data proyek, wizard setup seperti Pengawasan);
+  CCO & Mingguan Add belum bisa dibangun ulang dari data. Uji Harian pada bangun ulang belum dilakukan.
+- Lalu: peninjauan alur Estimasi RAB bila diminta; build `build-exe.yml` hanya bila diminta.

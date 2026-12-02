@@ -54,6 +54,7 @@ import ui  # noqa: E402
 from gui.dialog_fisik import JendelaCCO, JendelaKurvaS, JendelaLengkap, JendelaMasukan  # noqa: E402
 from gui.dialog_proyek import DialogPeriode, DialogProyek, DialogSetupPengawasan, JendelaFoto, JendelaUpdate  # noqa: E402
 from gui.proyek_fisik import GudangFisik, KUNCI_FISIK, URUTAN_TAHAP, deteksi_tahap_excel, ringkas_tahap  # noqa: E402
+from gui.panel_fisik import BarDataFisik, KonteksFisik, PanelKurva, PanelMingguan  # noqa: E402
 
 
 def _versi():
@@ -99,6 +100,11 @@ GAMBAR_PAKET = [("1_denah", "Denah"), ("2_tampak", "Tampak"), ("3_potongan", "Po
 
 PROYEK_DIR = os.path.join(DATA_APP, "proyek")
 PROYEK_FISIK_DIR = os.path.join(DATA_APP, "proyek_fisik")
+
+
+def df_perlu_simpan(data):
+    import data_fisik
+    return data_fisik.perlu_simpan_excel(data)
 KUNCI_PROYEK = ("kontrak", "logo", "catatan", "kendala", "fisik", "fisik_file", "output", "mode_paket",
                 "periode_minggu", "periode_bulan", "pilih_mingguan", "pilih_bulanan", "format", "tanpa_pdf",
                 "riwayat", "gambar", "excel_hasil", "akhir_n_real")
@@ -616,6 +622,7 @@ class App(QMainWindow):
                     self._segarkan_dash_fisik()
             elif nama == "fisik":
                 self._label_fisik()
+                self.muat_data_fisik()
         elif nama == "estimasi" and self.estimasi is not None:
             if ke_ruang:
                 self.estimasi.buka_ruang()
@@ -835,15 +842,26 @@ class App(QMainWindow):
         pl.addStretch(1)
         lay.addWidget(k_prog)
 
+        # data proyek (sumber utama) + editor Mingguan & kurva S; Excel = output
+        self.kt_fisik = KonteksFisik()
+        self._job_data_fisik = False
+        self.bar_data_fisik = BarDataFisik(self, self.kt_fisik)
+        lay.addWidget(self.bar_data_fisik)
+
         nb = self.nb_fisik = ui.NotebookSegmen()
         lay.addWidget(nb)
+        self.pn_mingguan = PanelMingguan(self.kt_fisik)
+        self.pn_kurva = PanelKurva(self.kt_fisik)
+        self.pn_mingguan.berubah.connect(self._data_fisik_berubah)
         t_lengkap, t_per = QWidget(), QWidget()
         t_lengkap.setObjectName("transparan")
         t_per.setObjectName("transparan")
-        nb.add(t_lengkap, "Laporan Lengkap")
+        nb.add(self.pn_mingguan, "Laporan Mingguan")
+        nb.add(self.pn_kurva, "Kurva S")
+        nb.add(t_lengkap, "Buat dari RAB")
         nb.add(t_per, "Per Laporan")
-        nb.select(0 if self.cfg.get("tab_fisik", 0) == 0 else 1)
-        nb.berubah.connect(lambda idx: self.cfg.__setitem__("tab_fisik", idx))
+        nb.select(min(max(int(self.cfg.get("tab_fisik2", 0) or 0), 0), 3))
+        nb.berubah.connect(lambda idx: self.cfg.__setitem__("tab_fisik2", idx))
 
         # --- Tab 1: Laporan Lengkap
         ll_lay = QVBoxLayout(t_lengkap)
@@ -1624,6 +1642,35 @@ class App(QMainWindow):
         except Exception as e:  # noqa: BLE001
             print("proyek fisik:", e)
 
+    def folder_data_fisik(self):
+        return os.path.join(self.gudang_fisik.dir_proyek, self.fisik_pid) if self.fisik_pid else ""
+
+    def muat_data_fisik(self):
+        """Muat data_laporan.json proyek fisik aktif ke panel (bar status, Mingguan, Kurva S)."""
+        if not hasattr(self, "kt_fisik"):
+            return
+        try:
+            self.kt_fisik.muat(self.folder_data_fisik())
+        except Exception as e:  # noqa: BLE001
+            self.kt_fisik.data = None
+            ui.galat(self, "Data proyek", f"Data proyek tidak terbaca:\n{e}")
+        self.bar_data_fisik.segarkan()
+        self.pn_mingguan.muat()
+        self.pn_kurva.muat()
+
+    def _data_fisik_berubah(self):
+        self.bar_data_fisik.segarkan()
+        self.pn_kurva.muat()
+
+    def impor_data_fisik(self, path):
+        """Ambil data dari file Excel laporan fisik ke data proyek aktif (proses latar)."""
+        if not (path and os.path.exists(path) and self.fisik_pid):
+            return
+        self.pn_mingguan.simpan_sekarang()
+        self._job_data_fisik = True
+        self.jalankan([os.path.join(HERE, "data_fisik.py"), "impor", path, "--proyek", self.folder_data_fisik()],
+                      "Ambil data dari Excel", hasil=None)
+
     def _folder_fisik_aktif(self):
         d = self.cfg_fisik()
         fk = d.get("file_kerja") or ""
@@ -1660,6 +1707,11 @@ class App(QMainWindow):
             return
         self.fisik_data["file_kerja"] = os.path.normpath(p)
         self.simpan_fisik()
+        d = self.kt_fisik.data
+        if d is None or ui.tanya_ya_tidak(
+                self, "Ambil Data", "Ambil data laporan dari file ini ke aplikasi (menimpa data proyek yang ada; "
+                                    "data lama tetap dicadangkan)?"):
+            self.impor_data_fisik(os.path.normpath(p))
 
     def _buka_file_fisik(self):
         p = self.cfg_fisik().get("file_kerja") or ""
@@ -1705,12 +1757,16 @@ class App(QMainWindow):
         self.dash_fisik.muat(rows, self.fisik_pid)
 
     def _ke_dash_fisik(self):
+        if hasattr(self, "pn_mingguan"):
+            self.pn_mingguan.simpan_sekarang()
         self.simpan_fisik()
         self._segarkan_dash_fisik()
         self.hal["fisik"].setCurrentIndex(0)
         self._perbarui_log_visibilitas()
 
     def _buka_ruang_fisik(self, pid=None):
+        if hasattr(self, "pn_mingguan"):
+            self.pn_mingguan.simpan_sekarang()
         if pid and pid != self.fisik_pid:
             d = self.gudang_fisik.baca(pid)
             if d is None:
@@ -1718,6 +1774,7 @@ class App(QMainWindow):
             self.fisik_pid, self.fisik_data = pid, d
             self.cfg["proyek_fisik_aktif"] = pid
         self._label_fisik()
+        self.muat_data_fisik()
         self.hal["fisik"].setCurrentIndex(1)
         self._perbarui_log_visibilitas()
 
@@ -1752,6 +1809,7 @@ class App(QMainWindow):
             return
         pid = self.gudang_fisik.baru(nama, {"file_kerja": p})
         self._buka_ruang_fisik(pid)
+        self.impor_data_fisik(p)
 
     def _ganti_nama_dash_fisik(self, pid):
         d = self.gudang_fisik.baca(pid) or {}
@@ -2794,6 +2852,16 @@ class App(QMainWindow):
                 self._label_proyek()
                 self._segarkan_dash_pengawasan()
                 self._muat_antrean_pengawasan()
+            elif self.halaman == "fisik" and self._job_data_fisik:
+                self.muat_data_fisik()
+                out = (self.kt_fisik.data or {}).get("output") or ""
+                if out and os.path.exists(out):
+                    self.fisik_data["file_kerja"] = out
+                self.fisik_data["riwayat"] = {
+                    "laporan": getattr(self, "judul_proses", "Laporan Fisik"),
+                    "waktu": dt.datetime.now().strftime("%d/%m/%Y %H:%M"),
+                }
+                self.simpan_fisik()
             elif self.halaman == "fisik":
                 fk = hasil if (hasil and str(hasil).lower().endswith((".xlsx", ".xlsm")) and os.path.exists(hasil)) else ""
                 if not fk:
@@ -2837,8 +2905,27 @@ class App(QMainWindow):
             self.jalankan(args_n, jdl_n, hsl_n)
             return
         if self.halaman != "fisik":
+            self._job_data_fisik = False
             return
         judul = getattr(self, "judul_proses", "Proses")
+        job_data, self._job_data_fisik = self._job_data_fisik, False
+        if job_data:
+            if kode != 0:
+                self.muat_data_fisik()
+                ui.galat(self, judul, "Gagal. Pesan terakhir:\n\n" + "\n".join(log[-12:]))
+            elif hasil and os.path.exists(hasil) and ui.tanya_ya_tidak(
+                    self, judul, f"Selesai.\n\nFile Excel:\n{hasil}\n\nBuka file sekarang?"):
+                buka(hasil)
+            return
+        # laporan dibuat dari menu lama (RAB / per laporan): data proyek ikut diperbarui dari file Excel hasil
+        fk_baru = self.fisik_data.get("file_kerja") or ""
+        if kode == 0 and fk_baru and os.path.exists(fk_baru) and fk_baru.lower().endswith(".xlsx"):
+            d = self.kt_fisik.data
+            if d is None or not df_perlu_simpan(d) or ui.tanya_ya_tidak(
+                    self, "Data Proyek", "Ada perubahan di aplikasi yang belum disimpan ke Excel.\n\n"
+                                         "Perbarui data proyek dari file Excel hasil (perubahan aplikasi tertimpa, "
+                                         "data lama dicadangkan)?"):
+                QTimer.singleShot(300, lambda p_=fk_baru: self.impor_data_fisik(p_))
         if kode == 0 and hasil and os.path.exists(hasil):
             if ui.tanya_ya_tidak(self, judul, f"Selesai.\n\nHasil:\n{hasil}\n\nBuka file sekarang?"):
                 buka(hasil)
@@ -2907,6 +2994,11 @@ class App(QMainWindow):
             return
         if self.proses:
             self.proses.terminate()
+        if hasattr(self, "pn_mingguan"):
+            try:
+                self.pn_mingguan.simpan_sekarang()
+            except Exception:  # noqa: BLE001
+                pass
         if getattr(self, "estimasi", None) is not None:
             try:
                 self.estimasi.simpan_sekarang()

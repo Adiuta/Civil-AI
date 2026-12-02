@@ -20,6 +20,7 @@ Skema data_laporan.json (versi 1):
 CLI:
     python data_fisik.py impor "LAPORAN FISIK.xlsx" --proyek <folder proyek>
     python data_fisik.py bangun --proyek <folder proyek> [--output "Laporan Fisik X.xlsx"]
+    python data_fisik.py excel --proyek <folder proyek>   (tulis volume Mingguan ke Excel yang ada)
     python data_fisik.py ringkas --proyek <folder proyek>
 """
 import copy
@@ -85,12 +86,16 @@ def muat(folder):
         return json.load(f)
 
 
-def simpan(folder, data):
-    """Tulis data (atomik); versi sebelumnya dicadangkan ke riwayat/ (SIMPAN_RIWAYAT terakhir)."""
+def simpan(folder, data, jeda_cadangan=0):
+    """Tulis data (atomik); versi sebelumnya dicadangkan ke riwayat/ (SIMPAN_RIWAYAT terakhir).
+    jeda_cadangan = menit: cadangan baru hanya bila cadangan terakhir lebih lama dari ini (simpan otomatis editor)."""
     os.makedirs(folder, exist_ok=True)
     p = path_data(folder)
-    if os.path.isfile(p):
-        rw = os.path.join(folder, "riwayat")
+    rw = os.path.join(folder, "riwayat")
+    ada_cad = sorted(glob.glob(os.path.join(rw, "data_laporan-*.json")))
+    baru_saja = bool(jeda_cadangan and ada_cad and
+                     (dt.datetime.now().timestamp() - os.path.getmtime(ada_cad[-1])) < jeda_cadangan * 60)
+    if os.path.isfile(p) and not baru_saja:
         os.makedirs(rw, exist_ok=True)
         shutil.copy2(p, os.path.join(rw, f"data_laporan-{dt.datetime.now():%Y%m%d-%H%M%S}.json"))
         for lama in sorted(glob.glob(os.path.join(rw, "data_laporan-*.json")))[:-SIMPAN_RIWAYAT]:
@@ -255,10 +260,11 @@ def minggu(data, w):
             ini = dl.get(w)
             sd = round(lalu + (ini or 0), 6)
             vol = x.get("vol") or 0
-            pct = round(sd / vol * 100, 3) if vol else 0.0
-            thd = round(pct * (x.get("bobot") or 0) / 100, 3)
-            real += thd
-            b.update(sd_lalu=lalu, ini=ini, sd_ini=sd, persen=pct, thd_bobot=thd)
+            pct = sd / vol * 100 if vol else 0.0
+            thd = pct * (x.get("bobot") or 0) / 100
+            real += thd  # dijumlah tanpa pembulatan per baris (sama dengan sheet Mingguan)
+            b.update(sd_lalu=lalu, ini=ini, sd_ini=sd, persen=round(pct, 3), thd_bobot=round(thd, 3),
+                     lebih=bool(vol) and sd > vol + 1e-9)
         baris.append(b)
     nomor = nomor_minggu(data)
     _, kum = rencana(data)
@@ -275,6 +281,71 @@ def realisasi_kumulatif(data):
     return [minggu(data, w)["realisasi"] for w in nomor if w <= akhir]
 
 
+def _kini():
+    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def tandai_edit(data):
+    """Catat ada perubahan di aplikasi yang belum ditulis ke Excel."""
+    data.setdefault("status", {})["edit"] = _kini()
+
+
+def perlu_simpan_excel(data):
+    st = data.get("status") or {}
+    return bool(st.get("edit")) and st.get("edit", "") > st.get("excel", "")
+
+
+BULAN3 = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+
+
+def romawi(n):
+    import jadwal as jd
+    return jd.ROMAWI[int(n)] if 0 < int(n) < len(jd.ROMAWI) else str(n)
+
+
+def label_minggu(data, w):
+    for n, a, b in (data.get("jadwal") or {}).get("minggu") or []:
+        if int(n) == int(w):
+            ta, tb = _tgl(a), _tgl(b)
+            if ta and tb:
+                return (f"Minggu {romawi(n)}  ·  {ta.day:02d} {BULAN3[ta.month - 1]} – "
+                        f"{tb.day:02d} {BULAN3[tb.month - 1]} {tb.year}")
+            return f"Minggu {romawi(n)}"
+    return f"Minggu {w}"
+
+
+def isi_rencana(data, w, timpa=False):
+    """Isi volume 'dalam minggu ini' minggu w dari rencana (volume x porsi minggu itu / bobot item), dibatasi sisa
+    volume. timpa=False: isian yang sudah ada dibiarkan. -> jumlah item yang diisi."""
+    n = 0
+    for x in item_pekerjaan(data):
+        dl = x.setdefault("dalam", {})
+        if str(w) in dl and not timpa:
+            continue
+        p = float((x.get("porsi") or {}).get(str(w)) or 0)
+        vol, bobot = x.get("vol") or 0, x.get("bobot") or 0
+        if not (p and vol and bobot):
+            continue
+        lalu = sum(float(v) for k, v in dl.items() if int(k) < int(w))
+        v = round(min(vol * p / bobot, max(vol - lalu, 0)), 3)
+        if v:
+            dl[str(w)] = v
+            n += 1
+    if n:
+        tandai_edit(data)
+    return n
+
+
+def kosongkan_minggu(data, w):
+    n = 0
+    for x in item_pekerjaan(data):
+        if (x.get("dalam") or {}).pop(str(w), None) is not None:
+            n += 1
+    if n:
+        tandai_edit(data)
+    return n
+
+
 def set_volume(data, i_pekerjaan, w, nilai):
     """Ubah volume 'dalam minggu ini' item ke-i (indeks di data['pekerjaan']) minggu w. nilai None/0 = kosong."""
     x = data["pekerjaan"][i_pekerjaan]
@@ -285,6 +356,7 @@ def set_volume(data, i_pekerjaan, w, nilai):
         dl.pop(str(int(w)), None)
     else:
         dl[str(int(w))] = float(nilai)
+    tandai_edit(data)
 
 
 # ----------------------------------------------------------------- bangun ulang Excel dari data
@@ -365,10 +437,78 @@ def bangun(folder, output=None, langkah=None):
         lb.jalankan(r)
     finally:
         shutil.rmtree(os.path.join(folder, "_bangun"), ignore_errors=True)
-    if output and os.path.abspath(output) != os.path.abspath(data.get("output") or ""):
-        data["output"] = os.path.abspath(output)
-        simpan(folder, data)
+    data = muat(folder)
+    data["output"] = r["output"]
+    data.setdefault("status", {})["excel"] = _kini()
+    simpan(folder, data)
     return r["output"]
+
+
+def simpan_ke_excel(folder, path=None, turunan=True, log=print):
+    """Tulis volume 'dalam minggu ini' dari data proyek ke sheet Mingguan file Excel yang ada (hanya sel yang
+    berbeda), lalu perbarui Bulanan & MC-100 (keduanya menyalin angka Mingguan saat dibuat). Real Pel = rumus link
+    ke Mingguan, ikut otomatis. Susunan item berbeda -> minta bangun ulang."""
+    import jadwal as jd
+    import kantor
+    data = muat(folder)
+    path = os.path.abspath(path or data.get("output") or "")
+    if not os.path.isfile(path):
+        raise SystemExit(f"File Excel tidak ada: {path}\nPakai 'Bangun Ulang Excel' untuk membuatnya dari data proyek.")
+    try:
+        mg = jd.baca_mingguan(path)
+    except SystemExit as e:
+        raise SystemExit(f"{e}\nPakai 'Bangun Ulang Excel'.")
+    item_d = item_pekerjaan(data)
+    item_x = [b for b in mg["baris"] if b["jenis"] in ("item", "subitem")]
+    pas = jd.cocokkan(item_d, item_x)
+    if len(pas) != len(item_d) or len(item_d) != len(item_x):
+        raise SystemExit(f"Susunan item di Excel ({len(item_x)}) tidak sama dengan data proyek ({len(item_d)}). "
+                         "Pakai 'Bangun Ulang Excel'.")
+    tulis = []
+    for ia, ib in pas:
+        dl, bx = item_d[ia].get("dalam") or {}, item_x[ib]
+        for i, (n, _, _, c) in enumerate(mg["minggu"]):
+            baru = dl.get(str(n))
+            baru = float(baru) if baru not in (None, "") else None
+            lama = bx["dalam"][i] if i < len(bx["dalam"]) else None
+            if abs((baru or 0) - (lama or 0)) > 1e-9:
+                tulis.append((bx["r"], c + 1, baru))
+    st = data.setdefault("status", {})
+    if not tulis:
+        log("Excel sudah sesuai data proyek (tidak ada sel Mingguan yang berubah).")
+    else:
+        kantor.cek_folder_tulis(path)
+        cad = cadangkan_excel(folder, path)
+        log(f"Menulis {len(tulis)} sel 'dalam minggu ini' ke sheet '{mg['sheet']}' ... (cadangan: {cad})")
+        k = kantor.buka(path)
+        try:
+            for r, c, v in tulis:
+                k.tulis(mg["sheet"], r, c, v)
+            k.simpan(path)
+        finally:
+            k.tutup()
+        if turunan:
+            import openpyxl
+            wb = openpyxl.load_workbook(path, read_only=True)
+            names = list(wb.sheetnames)
+            wb.close()
+            ada_lk = langkah_dari_sheet(names)
+            lk = [x for x in ("bulanan", "mc100") if x in ada_lk]
+            if lk:
+                import laporan_berantai as lb
+                r = rencana_bangun(data, folder, path, ["mc0"])
+                r["langkah"] = lk
+                try:
+                    lb.jalankan(r)
+                finally:
+                    shutil.rmtree(os.path.join(folder, "_bangun"), ignore_errors=True)
+            if "harian" in ada_lk:
+                log("  * Laporan Harian tidak diperbarui otomatis: buat ulang dari menu Harian bila perlu.")
+    st["excel"] = _kini()
+    data["output"] = path
+    simpan(folder, data)
+    log(f"Selesai: {path}")
+    return path
 
 
 def ringkas(data):
@@ -387,7 +527,7 @@ def ringkas(data):
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Data proyek Laporan Fisik: impor dari Excel / bangun ulang Excel")
-    ap.add_argument("aksi", choices=["impor", "bangun", "ringkas"])
+    ap.add_argument("aksi", choices=["impor", "bangun", "excel", "ringkas"])
     ap.add_argument("file", nargs="?", default="", help="impor: file Excel laporan fisik")
     ap.add_argument("--proyek", required=True, help="folder proyek (tempat data_laporan.json)")
     ap.add_argument("--output", default="", help="bangun: file Excel hasil (default: output tersimpan)")
@@ -398,6 +538,7 @@ def main():
             raise SystemExit(f"File tidak ada: {a.file}")
         lama = muat(a.proyek) if ada(a.proyek) else None
         data = impor_excel(a.file, a.proyek, lama)
+        data["status"] = {"excel": _kini()}
         simpan(a.proyek, data)
         print(f"Tersimpan: {path_data(a.proyek)}")
     elif a.aksi == "bangun":
@@ -405,6 +546,10 @@ def main():
             raise SystemExit("Data proyek belum ada: impor dari Excel dulu.")
         lk = [x.strip() for x in a.langkah.split(",") if x.strip()] or None
         print(f"Selesai: {bangun(a.proyek, a.output or None, lk)}")
+    elif a.aksi == "excel":
+        if not ada(a.proyek):
+            raise SystemExit("Data proyek belum ada: impor dari Excel dulu.")
+        simpan_ke_excel(a.proyek, a.output or None)
     else:
         print(ringkas(muat(a.proyek)))
 

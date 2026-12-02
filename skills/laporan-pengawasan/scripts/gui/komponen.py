@@ -495,6 +495,7 @@ class KurvaWidget(QWidget):
             if putus:
                 pen.setStyle(Qt.PenStyle.DashLine)
             p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)  # garis saja (kuas titik seri sebelumnya jangan mengisi path)
             if len(titik) >= 2:
                 path = QPainterPath()
                 path.moveTo(*titik[0])

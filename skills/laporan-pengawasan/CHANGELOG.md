@@ -21,6 +21,23 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik tahap 2: Laporan Mingguan dipratinjau & diedit di aplikasi
+- **Ruang kerja proyek fisik** kini berisi kartu **Data Proyek** (status: belum ada / Excel sesuai / belum disimpan
+  ke Excel) dengan tombol **Ambil dari Excel…**, **Simpan ke Excel**, **Bangun Ulang Excel…**, dan segmen baru
+  **Laporan Mingguan** · **Kurva S** · Buat dari RAB (dulu "Laporan Lengkap") · Per Laporan.
+- **Editor Laporan Mingguan**: pilih minggu (‹ ›), tabel seperti sheet Mingguan (volume, bobot, s/d minggu lalu,
+  **dalam minggu ini** = diketik langsung, s/d minggu ini, % pekerjaan, % thd bobot); Rencana / Realisasi / Deviasi
+  langsung dihitung; item melebihi volume kontrak ditandai merah; tombol **Isi Sesuai Rencana** dan **Kosongkan
+  Minggu Ini**. Tersimpan otomatis ke data proyek (cadangan riwayat tiap 10 menit).
+- **Kurva S**: grafik rencana vs realisasi + tabel per minggu (rencana / realisasi per minggu & kumulatif, deviasi).
+- **Simpan ke Excel** (`data_fisik.py excel`): hanya sel "dalam minggu ini" yang berubah ditulis ke sheet
+  Mingguan (Excel dicadangkan dulu), lalu Bulanan & MC-100 diperbarui; Real Pel ikut lewat rumus. Susunan item
+  berbeda → diarahkan ke Bangun Ulang. Diuji: realisasi di Excel = hitungan aplikasi.
+- **Lanjut dari File Excel…** / **Pilih File Excel…** langsung mengambil data dari file itu; laporan yang dibuat
+  dari menu lama (Buat dari RAB / Per Laporan) otomatis memperbarui data proyek (ditanya dulu bila ada perubahan
+  aplikasi yang belum disimpan ke Excel).
+- Perbaikan grafik kurva (QPainter): garis seri tidak lagi terisi warna.
+
 ### Laporan Fisik tahap 1: data proyek jadi sumber utama, Excel hanya output
 - **`data_fisik.py` (baru)**: data laporan fisik disimpan di folder proyek (`data_laporan.json`): data kontrak,
   RAB hasil scan (lengkap dengan status analisa), jadwal (porsi bobot per minggu tiap item), volume "dalam minggu
