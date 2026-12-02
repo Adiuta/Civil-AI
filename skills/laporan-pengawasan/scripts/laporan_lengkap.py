@@ -311,6 +311,8 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
                 if j in ("item", "subitem"):
                     isi[KOL_BOBOT - 2] = rumus_bobot(rm, a0 + off, tot_mc)
                 k.tulis_baris(sh_mc, rm, 2, isi)
+                if j in ("item", "subitem") and b.get("vol_mc0") is not None:
+                    k.tulis(sh_mc, rm, 11, b["vol_mc0"])  # volume MC.O hasil ukur ulang (selain itu = kontrak)
                 if j in ("item", "subitem"):
                     k.tulis(sh_mc, rm, KOL_SELISIH, f'=IF(N(U{rm})=0,"",ROUND(N(U{rm}),3)-N(U{rm})+ROW()*1E-12)')
                     k.tulis(sh_mc, rm, KOL_BULAT, f"=ROUND(N(U{rm}),3)")

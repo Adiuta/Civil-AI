@@ -21,6 +21,23 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik: tabel tiap laporan di aplikasi (MC-0, Time Schedule, Bulanan, MC-100)
+- Segmen ruang kerja mengikuti alur laporan: **RAB · MC-0 · Time Schedule · Mingguan · Bulanan · Realisasi /
+  Kurva S · MC-100 · CCO · Kontrak · Lainnya**.
+- **MC-0**: tabel seperti sheet MC O (Kontrak vol/harga/jumlah · MC.O vol/jumlah · tambah · kurang · bobot +
+  REAL COST / PPN / TOTAL / PEMBULATAN). **Volume MC.O (hasil ukur ulang) bisa diedit** (kuning = berbeda dari
+  kontrak); bobot & jadwal ikut volume MC-0; bangun ulang menulis volume itu ke kolom MC.O. Ambil dari Excel ikut
+  membaca volume MC.O yang berbeda.
+- **Time Schedule**: kolom Volume & Sat ditambahkan (porsi bobot per minggu tetap diedit di sini).
+- **Bulanan** (pilih bulan; bulan I = minggu 1–4) & **MC-100** (volume = realisasi s/d minggu terakhir): tabel
+  lengkap seperti sheetnya, **hanya tampil** (turunan Laporan Mingguan, ikut berubah otomatis).
+- Uraian / satuan / volume kontrak / harga tetap hanya diedit di tab RAB.
+- Pembulatan total = ROUNDDOWN ke ratusan (sama dengan sheet).
+- **Tampilan dirampingkan**: kartu "Tahap File" dihapus; status & tombol Data Proyek (Ambil dari Excel / Simpan ke
+  Excel / Bangun Ulang) masuk ke kartu kepala proyek (tombol "Pilih File Excel…" yang dobel dihapus); baris
+  ringkasan tiap tab (pilih minggu/bulan, rencana/realisasi/deviasi, total, tombol) tanpa kartu sendiri; grafik &
+  tabel Realisasi / Kurva S dalam satu kartu.
+
 ### Laporan Fisik tahap 4: CCO / addendum dari data proyek, sisip / hapus baris RAB
 - **Tab CCO / Addendum**: mulai CCO (tanggal berlaku, addendum ke-; minggu addendum ditampilkan), volume & harga
   CCO diketik per item (dihilangkan = 0), **Isi dari RAB Addendum…** (pilih sheet → item dicocokkan ke MC-0, item

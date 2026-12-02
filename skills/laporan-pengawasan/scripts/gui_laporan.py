@@ -56,6 +56,7 @@ from gui.dialog_proyek import DialogPeriode, DialogProyek, DialogSetupPengawasan
 from gui.proyek_fisik import GudangFisik, KUNCI_FISIK, URUTAN_TAHAP, deteksi_tahap_excel, ringkas_tahap  # noqa: E402
 from gui.panel_fisik import BarDataFisik, KonteksFisik, PanelKurva, PanelMingguan  # noqa: E402
 from gui.editor_fisik import PanelCCO, PanelJadwal, PanelKontrak, PanelRAB, WizardProyekFisik  # noqa: E402
+from gui.tabel_fisik import PanelBulanan, PanelMC0, PanelMC100  # noqa: E402
 
 
 def _versi():
@@ -794,10 +795,14 @@ class App(QMainWindow):
     }
 
     def _bar_fisik(self):
+        """Satu kartu kepala proyek: judul + buka file/folder, lalu baris data proyek (status & tombol Excel)."""
         k = ui.Kartu()
-        b = QHBoxLayout(k)
-        b.setContentsMargins(18, 12, 18, 12)
+        self._lay_bar_fisik = QVBoxLayout(k)
+        self._lay_bar_fisik.setContentsMargins(18, 12, 18, 12)
+        self._lay_bar_fisik.setSpacing(10)
+        b = QHBoxLayout()
         b.setSpacing(10)
+        self._lay_bar_fisik.addLayout(b)
         b.addWidget(ui.buat_tombol("‹ Daftar Proyek", self._ke_dash_fisik))
         b.addWidget(ui.LencanaIkon("▦", "SUKSES_LEMBUT", "SUKSES", 36))
 
@@ -813,11 +818,11 @@ class App(QMainWindow):
         atas.addWidget(self.lbl_fisik_nama, 1)
         self.lbl_fisik_info = QLabel("")
         self.lbl_fisik_info.setObjectName("sub")
+        self.lbl_fisik_info.setVisible(False)  # file & status sudah tampil di baris Data Proyek
         info.addLayout(atas)
         info.addWidget(self.lbl_fisik_info)
         b.addLayout(info, 1)
 
-        b.addWidget(ui.buat_tombol("Pilih File Excel…", self._pilih_file_fisik))
         self.b_buka_fisik = ui.buat_tombol("Buka File", self._buka_file_fisik, gaya="lembut")
         self.b_buka_fisik.setEnabled(False)
         b.addWidget(self.b_buka_fisik)
@@ -827,29 +832,14 @@ class App(QMainWindow):
     def _hal_fisik(self, lay):
         lay.addWidget(self._bar_fisik())
 
-        # Strip progres tahapan file proyek aktif (otomatis terdeteksi dari sheet Excel)
-        k_prog = ui.Kartu()
-        pl = QHBoxLayout(k_prog)
-        pl.setContentsMargins(16, 10, 16, 10)
-        pl.setSpacing(6)
-        lp = QLabel("TAHAP FILE")
-        lp.setObjectName("seksi")
-        pl.addWidget(lp)
-        self._pil_tahap = {}
-        for k_, lbl_t in URUTAN_TAHAP:
-            pil = ui.Pil(lbl_t)
-            self._pil_tahap[k_] = pil
-            pl.addWidget(pil)
-        pl.addStretch(1)
-        lay.addWidget(k_prog)
-
-        # data proyek (sumber utama) + editor Mingguan & kurva S; Excel = output
+        # data proyek (sumber utama) + tabel tiap laporan; Excel = output. Status & tombol Excel di kartu kepala.
         self.kt_fisik = KonteksFisik()
         self._job_data_fisik = False
         self.bar_data_fisik = BarDataFisik(self, self.kt_fisik)
-        lay.addWidget(self.bar_data_fisik)
+        self._lay_bar_fisik.addWidget(ui.garis("h"))
+        self._lay_bar_fisik.addWidget(self.bar_data_fisik)
 
-        nb = self.nb_fisik = ui.NotebookSegmen()
+        nb = self.nb_fisik = ui.NotebookSegmen(padat=True)
         lay.addWidget(nb)
         self.pn_mingguan = PanelMingguan(self.kt_fisik)
         self.pn_kurva = PanelKurva(self.kt_fisik)
@@ -857,7 +847,10 @@ class App(QMainWindow):
         self.pn_rab = PanelRAB(self.kt_fisik)
         self.pn_kontrak = PanelKontrak(self.kt_fisik)
         self.pn_cco = PanelCCO(self.kt_fisik)
-        for pn in (self.pn_mingguan, self.pn_jadwal, self.pn_rab, self.pn_kontrak, self.pn_cco):
+        self.pn_mc0 = PanelMC0(self.kt_fisik)
+        self.pn_bulanan = PanelBulanan(self.kt_fisik)
+        self.pn_mc100 = PanelMC100(self.kt_fisik)
+        for pn in (self.pn_mingguan, self.pn_jadwal, self.pn_rab, self.pn_kontrak, self.pn_cco, self.pn_mc0):
             pn.berubah.connect(lambda p_=pn: self._data_fisik_berubah(p_))
         t_lain = QWidget()
         t_lain.setObjectName("transparan")
@@ -870,15 +863,19 @@ class App(QMainWindow):
         lain_lay.addWidget(t_per)
         lain_lay.addWidget(t_lengkap)
         lain_lay.addStretch(1)
-        nb.add(self.pn_mingguan, "Laporan Mingguan")
-        nb.add(self.pn_kurva, "Kurva S")
-        nb.add(self.pn_jadwal, "Jadwal")
-        nb.add(self.pn_rab, "RAB / MC-0")
-        nb.add(self.pn_cco, "CCO / Addendum")
-        nb.add(self.pn_kontrak, "Data Kontrak")
-        nb.add(t_lain, "Laporan Lain")
-        nb.select(min(max(int(self.cfg.get("tab_fisik3", 0) or 0), 0), 6))
-        nb.berubah.connect(lambda idx: self.cfg.__setitem__("tab_fisik3", idx))
+        # urutan = alur laporan fisik: RAB -> MC-0 -> Time Schedule -> Mingguan -> Bulanan -> Realisasi -> MC-100
+        nb.add(self.pn_rab, "RAB")
+        nb.add(self.pn_mc0, "MC-0")
+        nb.add(self.pn_jadwal, "Time Schedule")
+        nb.add(self.pn_mingguan, "Mingguan")
+        nb.add(self.pn_bulanan, "Bulanan")
+        nb.add(self.pn_kurva, "Realisasi / Kurva S")
+        nb.add(self.pn_mc100, "MC-100")
+        nb.add(self.pn_cco, "CCO")
+        nb.add(self.pn_kontrak, "Kontrak")
+        nb.add(t_lain, "Lainnya")
+        nb.select(min(max(int(self.cfg.get("tab_fisik4", 3) or 0), 0), 9))
+        nb.berubah.connect(lambda idx: self.cfg.__setitem__("tab_fisik4", idx))
 
         # --- Tab 1: Laporan Lengkap
         ll_lay = QVBoxLayout(t_lengkap)
@@ -1672,13 +1669,15 @@ class App(QMainWindow):
             self.kt_fisik.data = None
             ui.galat(self, "Data proyek", f"Data proyek tidak terbaca:\n{e}")
         self.bar_data_fisik.segarkan()
-        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_cco, self.pn_kontrak):
+        for pn in (self.pn_rab, self.pn_mc0, self.pn_jadwal, self.pn_mingguan, self.pn_bulanan, self.pn_kurva,
+                   self.pn_mc100, self.pn_cco, self.pn_kontrak):
             pn.muat()
 
     def _data_fisik_berubah(self, sumber=None):
         """Satu panel mengubah data proyek: panel lain & bar status ikut disegarkan (panel sumber sudah)."""
         self.bar_data_fisik.segarkan()
-        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_cco, self.pn_kontrak):
+        for pn in (self.pn_rab, self.pn_mc0, self.pn_jadwal, self.pn_mingguan, self.pn_bulanan, self.pn_kurva,
+                   self.pn_mc100, self.pn_cco, self.pn_kontrak):
             if pn is not sumber:
                 pn.muat()
 
@@ -1819,7 +1818,7 @@ class App(QMainWindow):
                 ui.galat(self, "Proyek Baru", f"Gagal menyusun data proyek:\n{e}")
                 return
             self._buka_ruang_fisik(pid)
-            self.nb_fisik.select(2)  # Jadwal: periksa time schedule hasil susun otomatis
+            self.nb_fisik.select(2)  # Time Schedule: periksa jadwal hasil susun otomatis
             if h.get("bangun"):
                 self.bar_data_fisik._jalankan(["bangun", "--output", h["output"]], "Buat Excel laporan fisik",
                                               h["output"])

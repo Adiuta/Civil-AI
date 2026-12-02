@@ -18,6 +18,7 @@ from gui.komponen import (  # noqa: F401
     ScrollHalaman,
     SegmenPilihan,
     atur_tabel,
+    baris_polos,
     buat_tombol,
     daftar_penyegar,
     galat,

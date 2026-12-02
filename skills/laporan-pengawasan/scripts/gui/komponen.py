@@ -95,6 +95,13 @@ class Kartu(QFrame):
         self.setObjectName("kartu_lembut" if lembut else "kartu")
 
 
+def baris_polos():
+    """Wadah transparan tanpa kartu (baris ringkasan / tombol di atas tabel)."""
+    w = QWidget()
+    w.setObjectName("transparan")
+    return w
+
+
 class KartuKlik(QFrame):
     """Kartu interaktif yang dapat diklik untuk membuka halaman/aksi."""
 

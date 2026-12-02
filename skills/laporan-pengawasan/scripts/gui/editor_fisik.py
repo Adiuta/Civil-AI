@@ -114,9 +114,9 @@ class PanelKontrak(_PanelData):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(14)
-        bar = ui.Kartu()
+        bar = ui.baris_polos()
         bl = QHBoxLayout(bar)
-        bl.setContentsMargins(18, 10, 18, 10)
+        bl.setContentsMargins(4, 0, 4, 0)
         ket = QLabel("Data kontrak dipakai di Database, COVER & tanda tangan semua laporan. Tanggal SPK & waktu "
                      "pelaksanaan menentukan minggu jadwal.")
         ket.setObjectName("sub")
@@ -313,9 +313,9 @@ class PanelRAB(_PanelData):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
-        atas = ui.Kartu()
+        atas = ui.baris_polos()
         al = QHBoxLayout(atas)
-        al.setContentsMargins(18, 10, 18, 10)
+        al.setContentsMargins(4, 0, 4, 0)
         al.setSpacing(8)
         self.p_rc = ui.Pil("Real cost —", "AKSEN_LEMBUT", "AKSEN")
         self.p_tot = ui.Pil("Total —", "SUKSES_LEMBUT", "SUKSES")
@@ -448,7 +448,7 @@ class PanelRAB(_PanelData):
 
 # ------------------------------------------------------------------ jadwal (time schedule)
 class PanelJadwal(_PanelData):
-    K0 = 4  # kolom minggu pertama
+    K0 = 6  # kolom minggu pertama
 
     def __init__(self, konteks, parent=None):
         super().__init__(konteks, parent)
@@ -457,9 +457,9 @@ class PanelJadwal(_PanelData):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
-        atas = ui.Kartu()
+        atas = ui.baris_polos()
         al = QHBoxLayout(atas)
-        al.setContentsMargins(18, 10, 18, 10)
+        al.setContentsMargins(4, 0, 4, 0)
         al.setSpacing(8)
         self.lbl = QLabel("")
         self.lbl.setObjectName("sub")
@@ -495,7 +495,8 @@ class PanelJadwal(_PanelData):
         self.tv.setRowCount(0)
         self._baris = []
         nomor = df.nomor_minggu(d) if d else []
-        kol = [("no", "No", 46, "center"), ("uraian", "Uraian Pekerjaan", 280, "w"), ("bobot", "Bobot", 68, "e"),
+        kol = [("no", "No", 46, "center"), ("uraian", "Uraian Pekerjaan", 280, "w"), ("vol", "Volume", 74, "e"),
+               ("sat", "Sat", 50, "center"), ("bobot", "Bobot", 68, "e"),
                ("sum", "Σ", 68, "e")] + [(f"w{w}", df.romawi(w), 64, "e") for w in nomor]
         ui.atur_tabel(self.tv, kol, stretch_kol=(), baris_tinggi=28)
         self.tv.setColumnWidth(1, 300)
@@ -532,9 +533,11 @@ class PanelJadwal(_PanelData):
             sel = df.selisih_porsi(x)
             salah = abs(sel) > 0.0005
             n_salah += 1 if salah else 0
-            self.tv.setItem(r, 2, _sel(angka(x.get("bobot"), 3, False), "e"))
+            self.tv.setItem(r, 2, _sel(angka(x.get("vol")), "e"))
+            self.tv.setItem(r, 3, _sel(x.get("sat") or "", "center"))
+            self.tv.setItem(r, 4, _sel(angka(x.get("bobot"), 3, False), "e"))
             jml = sum(float(v) for v in (x.get("porsi") or {}).values())
-            self.tv.setItem(r, 3, _sel(angka(jml, 3, False), "e", bg=c_salah if salah else None,
+            self.tv.setItem(r, 5, _sel(angka(jml, 3, False), "e", bg=c_salah if salah else None,
                                        tip=f"selisih {angka(sel, 3, False)}" if salah else ""))
             for c, w in enumerate(nomor):
                 v = (x.get("porsi") or {}).get(str(w))
@@ -548,8 +551,9 @@ class PanelJadwal(_PanelData):
             self._baris.append(None)
             self.tv.setItem(r, 0, _sel(""))
             self.tv.setItem(r, 1, _sel(jdl, "w", tebal=True))
-            self.tv.setItem(r, 2, _sel(""))
-            self.tv.setItem(r, 3, _sel(angka(sum(per), 3, False) if jdl.startswith("RENCANA") else "", "e", tebal=True))
+            for c in range(2, 5):
+                self.tv.setItem(r, c, _sel(""))
+            self.tv.setItem(r, 5, _sel(angka(sum(per), 3, False) if jdl.startswith("RENCANA") else "", "e", tebal=True))
             for c, v in enumerate(isi):
                 self.tv.setItem(r, self.K0 + c, _sel(angka(v, 3, False), "e", tebal=True))
         self._mengisi = False
@@ -947,9 +951,9 @@ class PanelCCO(_PanelData):
         lay.setSpacing(12)
 
         # belum ada CCO
-        self.k_mulai = ui.Kartu()
+        self.k_mulai = ui.baris_polos()
         km = QVBoxLayout(self.k_mulai)
-        km.setContentsMargins(20, 16, 20, 16)
+        km.setContentsMargins(4, 0, 4, 0)
         km.setSpacing(10)
         j = QLabel("Belum ada CCO / Addendum")
         j.setStyleSheet("font-size: 15px; font-weight: 700;")
@@ -980,9 +984,9 @@ class PanelCCO(_PanelData):
         li = QVBoxLayout(self.w_isi)
         li.setContentsMargins(0, 0, 0, 0)
         li.setSpacing(12)
-        atas = ui.Kartu()
+        atas = ui.baris_polos()
         al = QVBoxLayout(atas)
-        al.setContentsMargins(18, 10, 18, 10)
+        al.setContentsMargins(4, 0, 4, 0)
         al.setSpacing(8)
         r1 = QHBoxLayout()
         r1.addWidget(QLabel("Addendum ke-"))

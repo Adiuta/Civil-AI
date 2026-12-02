@@ -184,6 +184,18 @@ def impor_excel(path, folder, data_lama=None, log=print):
     log(f"Membaca RAB (sheet '{sh_rab}') ...")
     rab = br.baca(snap, sheet=sh_rab, ikut_sembunyi=True)
     rab = {k: v for k, v in rab.items() if k not in ("path", "asli")}
+    if "mc0" in langkah:  # volume MC.O (ukur ulang) yang berbeda dari kontrak
+        try:
+            import mc100
+            mc = mc100.baca_mc0(path)
+            it_r = [b for b in rab["baris"] if b["jenis"] in ("item", "subitem")]
+            it_m = [b for b in mc["baris"] if b["jenis"] in ("item", "subitem")]
+            if len(it_r) == len(it_m):
+                for b, m in zip(it_r, it_m):
+                    if m.get("vol0") is not None and b.get("vol") is not None and abs(m["vol0"] - b["vol"]) > 1e-9:
+                        b["vol_mc0"] = m["vol0"]
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! volume MC.O tidak terbaca: {e}")
     log("Membaca data kontrak (Database) ...")
     kontrak = {}
     try:
@@ -390,11 +402,146 @@ def set_kontrak(data, key, teks):
 
 
 # ----------------------------------------------------------------- RAB & jadwal dari data proyek
+def baris_mc0(data):
+    """Baris RAB dengan volume MC-0 (vol_mc0 bila diukur ulang, selain itu volume kontrak) & jumlah MC-0."""
+    hasil = []
+    for b in data["rab"]["baris"]:
+        b = dict(b)
+        if b["jenis"] in ("item", "subitem") and b.get("vol_mc0") is not None:
+            b["vol"] = b["vol_mc0"]
+            b["jumlah"] = (b["vol"] or 0) * (b.get("harga") or 0)
+        hasil.append(b)
+    return hasil
+
+
 def baris_jadwal(data):
-    """Baris time schedule (jadwal.baris_dari_rab) dari RAB tersimpan (bobot dibagi tepat 100)."""
+    """Baris time schedule (jadwal.baris_dari_rab) dari MC-0 tersimpan (TS mengambil volume & bobot MC-0)."""
     import jadwal as jd
-    rab = dict(data["rab"], path="")
+    rab = dict(data["rab"], path="", baris=baris_mc0(data))
     return jd.baris_dari_rab(rab)
+
+
+def set_vol_mc0(data, i_baris, nilai):
+    """Volume MC.O (hasil ukur ulang MC-0) baris RAB ke-i; None / sama dengan kontrak = ikut kontrak."""
+    b = data["rab"]["baris"][i_baris]
+    if b["jenis"] not in ("item", "subitem"):
+        raise ValueError("Baris ini bukan item pekerjaan.")
+    if nilai is None or (b.get("vol") is not None and abs(float(nilai) - float(b["vol"])) < 1e-9):
+        b.pop("vol_mc0", None)
+    else:
+        b["vol_mc0"] = float(nilai)
+    if data.get("pekerjaan") is not None:
+        data["pekerjaan"] = pekerjaan_dari_rab(data, susun=False)
+    tandai_edit(data, struktur=True)
+
+
+def _total(rc, ppn):
+    tot = rc * (1 + ppn)
+    return {"rc": rc, "ppn": rc * ppn, "total": tot, "bulat": int(tot // 100 * 100)}  # ROUNDDOWN(-2) seperti sheet
+
+
+def tabel_mc0(data):
+    """Tabel MC-0 seperti sheet MC O: kontrak | MC.O | tambah | kurang | bobot (+ total)."""
+    ppn = float(data["rab"].get("ppn") or 0.11)
+    bobot = iter([x.get("bobot") for x in item_pekerjaan(data)])
+    baris, rk, rm, tb, kr = [], 0.0, 0.0, 0.0, 0.0
+    for i, b in enumerate(data["rab"]["baris"]):
+        x = {"i": i, "jenis": b["jenis"], "no": b.get("no") or "", "uraian": b.get("uraian") or "",
+             "sat": b.get("sat") or ""}
+        if b["jenis"] in ("item", "subitem"):
+            vk, h = b.get("vol") or 0.0, b.get("harga") or 0.0
+            vm = b.get("vol_mc0") if b.get("vol_mc0") is not None else vk
+            x.update(vol=vk, harga=h, jumlah=vk * h, vol_mc0=vm, ukur=b.get("vol_mc0") is not None,
+                     jumlah_mc0=vm * h, tambah=max(vm - vk, 0), kurang=max(vk - vm, 0), bobot=next(bobot, None))
+            x.update(j_tambah=x["tambah"] * h, j_kurang=x["kurang"] * h)
+            rk += x["jumlah"]
+            rm += x["jumlah_mc0"]
+            tb += x["j_tambah"]
+            kr += x["j_kurang"]
+        baris.append(x)
+    return {"baris": baris, "kontrak": _total(rk, ppn), "mc0": _total(rm, ppn), "tambah": tb, "kurang": kr,
+            "ppn_persen": ppn * 100}
+
+
+# ----------------------------------------------------------------- laporan bulanan & MC-100 (turunan Mingguan)
+MINGGU_PER_BULAN = 4
+
+
+def daftar_bulan(data):
+    """[(no bulan, [no minggu])]: bulan I = minggu 1-4, II = 5-8, ... (sama dengan sheet Bulanan)."""
+    hasil = {}
+    for w in nomor_minggu(data):
+        hasil.setdefault((w - 1) // MINGGU_PER_BULAN + 1, []).append(w)
+    return sorted(hasil.items())
+
+
+def label_bulan(data, b):
+    mg = dict(daftar_bulan(data)).get(int(b)) or []
+    if not mg:
+        return f"Bulan {romawi(b)}"
+    a = label_minggu(data, mg[0]).split("  ·  ")[-1].split(" – ")[0]
+    z = label_minggu(data, mg[-1]).split("  ·  ")[-1].split(" – ")[-1]
+    return f"Bulan {romawi(b)}  ·  minggu {romawi(mg[0])}–{romawi(mg[-1])}  ·  {a} – {z}"
+
+
+def bulan(data, b):
+    """Tabel Laporan Bulanan bulan ke-b: s/d bulan lalu, dalam bulan ini, s/d bulan ini, %, % thd bobot;
+    rencana = rencana kumulatif minggu terakhir bulan itu."""
+    mg = dict(daftar_bulan(data)).get(int(b)) or []
+    if not mg:
+        return {"baris": [], "rencana": 0.0, "realisasi": 0.0, "deviasi": 0.0, "minggu": []}
+    w0, w1 = mg[0], mg[-1]
+    baris, real = [], 0.0
+    for x in data.get("pekerjaan") or []:
+        y = dict(x)
+        if x["jenis"] in ("item", "subitem"):
+            dl = {int(k): float(v) for k, v in (x.get("dalam") or {}).items() if v not in (None, "")}
+            lalu = sum(v for k, v in dl.items() if k < w0)
+            ini = sum(v for k, v in dl.items() if w0 <= k <= w1)
+            sd = lalu + ini
+            vol = x.get("vol") or 0
+            pct = sd / vol * 100 if vol else 0.0
+            thd = pct * (x.get("bobot") or 0) / 100
+            real += thd
+            y.update(sd_lalu=round(lalu, 6), ini=round(ini, 6) or None, sd_ini=round(sd, 6),
+                     persen=round(pct, 3), thd_bobot=round(thd, 3), lebih=bool(vol) and sd > vol + 1e-9)
+        baris.append(y)
+    nomor = nomor_minggu(data)
+    _, kum = rencana(data)
+    ren = kum[nomor.index(w1)] if w1 in nomor else 0.0
+    real = round(real, 3)
+    return {"baris": baris, "rencana": ren, "realisasi": real, "deviasi": round(real - ren, 3), "minggu": mg}
+
+
+def tabel_mc100(data):
+    """Tabel MC-100: kontrak | MC.O | MC.100 (volume = realisasi s/d minggu terakhir, harga = harga MC.O) + total."""
+    ppn = float(data["rab"].get("ppn") or 0.11)
+    item_p = item_pekerjaan(data)
+    pas = dict(_pasangan([b for b in data["rab"]["baris"] if b["jenis"] in ("item", "subitem")], item_p))
+    baris, tot = [], {"k": 0.0, "m": 0.0, "s": 0.0}
+    ii = 0
+    akhir = 0
+    for x in item_p:
+        for k, v in (x.get("dalam") or {}).items():
+            if v:
+                akhir = max(akhir, int(k))
+    for i, b in enumerate(data["rab"]["baris"]):
+        y = {"i": i, "jenis": b["jenis"], "no": b.get("no") or "", "uraian": b.get("uraian") or "",
+             "sat": b.get("sat") or ""}
+        if b["jenis"] in ("item", "subitem"):
+            vk, h = b.get("vol") or 0.0, b.get("harga") or 0.0
+            vm = b.get("vol_mc0") if b.get("vol_mc0") is not None else vk
+            p = item_p[pas[ii]] if ii in pas else None
+            v100 = sum(float(v) for v in (p.get("dalam") or {}).values() if v) if p else 0.0
+            y.update(vol=vk, harga=h, jumlah=vk * h, vol_mc0=vm, jumlah_mc0=vm * h, vol100=round(v100, 6),
+                     jumlah100=v100 * h, selisih=round(v100 - vm, 6))
+            tot["k"] += y["jumlah"]
+            tot["m"] += y["jumlah_mc0"]
+            tot["s"] += y["jumlah100"]
+            ii += 1
+        baris.append(y)
+    return {"baris": baris, "kontrak": _total(tot["k"], ppn), "mc0": _total(tot["m"], ppn),
+            "mc100": _total(tot["s"], ppn), "minggu_akhir": akhir, "ppn_persen": ppn * 100}
 
 
 def _pasangan(a, b):

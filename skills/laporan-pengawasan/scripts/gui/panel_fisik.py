@@ -74,17 +74,16 @@ class KonteksFisik:
 
 
 # ------------------------------------------------------------------ bar status & aksi Excel
-class BarDataFisik(ui.Kartu):
+class BarDataFisik(QWidget):
     """Status data proyek & tombol sinkron Excel. Aksi dijalankan lewat app.jalankan (log & antrean app)."""
 
     def __init__(self, app, konteks, parent=None):
         super().__init__(parent)
+        self.setObjectName("transparan")  # baris di dalam kartu judul proyek (bukan kartu sendiri)
         self.app, self.kt = app, konteks
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 12, 18, 12)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
-        self.ikon = ui.LencanaIkon("⛁", "TEAL_LEMBUT", "TEAL", 34)
-        lay.addWidget(self.ikon)
         kiri = QVBoxLayout()
         kiri.setSpacing(2)
         atas = QHBoxLayout()
@@ -241,9 +240,9 @@ class PanelMingguan(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
 
-        k_atas = ui.Kartu()
+        k_atas = ui.baris_polos()
         ka = QHBoxLayout(k_atas)
-        ka.setContentsMargins(16, 10, 16, 10)
+        ka.setContentsMargins(4, 0, 4, 0)
         ka.setSpacing(8)
         self.b_kiri = ui.buat_tombol("‹", lambda: self._geser(-1))
         self.b_kanan = ui.buat_tombol("›", lambda: self._geser(1))
@@ -468,15 +467,11 @@ class PanelKurva(QWidget):
         kl.setContentsMargins(14, 14, 14, 14)
         self.kurva = ui.KurvaWidget(tinggi=300)
         kl.addWidget(self.kurva)
-        lay.addWidget(k)
-        k2 = ui.Kartu()
-        k2l = QVBoxLayout(k2)
-        k2l.setContentsMargins(12, 12, 12, 12)
         self.tv = QTableWidget()
         ui.atur_tabel(self.tv, KOLOM_KV, stretch_kol=("tgl",), pilih="none", baris_tinggi=30)
         self.tv.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        k2l.addWidget(self.tv)
-        lay.addWidget(k2)
+        kl.addWidget(self.tv)  # grafik & tabel dalam satu kartu
+        lay.addWidget(k)
         lay.addStretch(1)  # halaman di QStackedWidget setinggi halaman Mingguan: isi tetap rapat di atas
 
     def muat(self):
