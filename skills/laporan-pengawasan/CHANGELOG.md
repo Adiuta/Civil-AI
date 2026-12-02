@@ -21,6 +21,30 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik: tab & kartu disusun menurut alur kerja
+- Tab utama per tahap: **1 · Data Proyek** (Data Kontrak · RAB) → **2 · Perencanaan** (MC-0 · Time Schedule) →
+  **3 · Laporan Berkala** (Mingguan · Bulanan · Realisasi Pelaksanaan) → **4 · Addendum (CCO)** →
+  **5 · Penutup (MC-100)** → **6 · Output Excel**; sub-tab hanya di tahap yang berisi lebih dari satu laporan.
+- **Kartu kepala proyek** hanya: ‹ Daftar Proyek · nama proyek · status Excel · **Simpan ke Excel**.
+- **Tab Output Excel** mengumpulkan semua urusan file Excel: status & file, Ambil dari Excel / Simpan ke Excel /
+  Bangun Ulang, Buka File Excel / Buka Folder, kop COVER, tahap yang dibuat & pengaturan Laporan Harian
+  (dipindah dari tab Kontrak; tab Data Kontrak kini hanya isian kontrak).
+- Proyek baru dari wizard langsung membuka Perencanaan › Time Schedule untuk memeriksa jadwal otomatis.
+
+### Perbaikan UI Laporan Fisik: teks mode terang, grafik time schedule, blok tidak perlu
+- **Teks tak terlihat di tema Terang** (Windows memakai mode gelap): aplikasi kini memaksa skema warna sesuai tema
+  yang dipilih (Terang/Gelap/Sistem) dan memakai gaya Qt Fusion yang selalu mengikuti palet aplikasi; palet
+  dilengkapi (tooltip, placeholder, teks nonaktif). Kotak centang tercentang kini bertanda ✓.
+- **Grafik Time Schedule seperti sheet TS**: baris pekerjaan × minggu, batang bobot rencana per minggu (angka di
+  dalam batang), kurva S kumulatif rencana di atasnya (sumbu 0–100 %), baris rencana per minggu & kumulatif.
+- **Realisasi Pelaksanaan bentuknya sama dengan Time Schedule**, ditambah garis realisasi, baris realisasi
+  kumulatif & deviasi (pengganti grafik garis biasa).
+- Dihapus: tab "Lainnya" (menu lama), ikon & label "PROYEK FISIK" / "DATA PROYEK" di kartu kepala.
+- **Tidak ada lagi blok kosong panjang di bawah tab yang pendek**: tinggi area tab mengikuti tab yang dibuka
+  (berlaku juga di Laporan Pengawasan & Estimasi RAB).
+- Tab Kontrak: kartu Kop & Pengaturan rata atas, isian masa pemeliharaan tanpa panah kecil; kolom minggu Time
+  Schedule lebih lebar (angka 100,000 tidak terpotong).
+
 ### Laporan Fisik: tabel tiap laporan di aplikasi (MC-0, Time Schedule, Bulanan, MC-100)
 - Segmen ruang kerja mengikuti alur laporan: **RAB · MC-0 · Time Schedule · Mingguan · Bulanan · Realisasi /
   Kurva S · MC-100 · CCO · Kontrak · Lainnya**.

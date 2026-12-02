@@ -326,6 +326,50 @@ class SegmenPilihan(QFrame):
                 return
 
 
+class _StackAktif(QWidget):
+    """Pengganti QStackedWidget untuk NotebookSegmen: semua halaman di satu layout, hanya halaman aktif yang tampil,
+    sehingga tinggi mengikuti halaman aktif (QStackedWidget selalu setinggi halaman terbesar -> blok kosong
+    panjang di bawah tab yang pendek)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("transparan")
+        self._lay = QVBoxLayout(self)
+        self._lay.setContentsMargins(0, 0, 0, 0)
+        self._lay.setSpacing(0)
+        self._hal = []
+        self._aktif = -1
+
+    def addWidget(self, w):
+        self._hal.append(w)
+        self._lay.addWidget(w)
+        if self._aktif < 0:
+            self._aktif = 0
+        w.setVisible(len(self._hal) - 1 == self._aktif)
+        return len(self._hal) - 1
+
+    def setCurrentIndex(self, idx):
+        if not 0 <= idx < len(self._hal):
+            return
+        self._aktif = idx
+        for i, w in enumerate(self._hal):
+            if i != idx:
+                w.setVisible(False)
+        self._hal[idx].setVisible(True)
+
+    def currentIndex(self):
+        return self._aktif
+
+    def currentWidget(self):
+        return self._hal[self._aktif] if 0 <= self._aktif < len(self._hal) else None
+
+    def widget(self, i):
+        return self._hal[i] if 0 <= i < len(self._hal) else None
+
+    def count(self):
+        return len(self._hal)
+
+
 class NotebookSegmen(QWidget):
     """Gabungan SegmenPilihan iOS + QStackedWidget."""
 
@@ -338,7 +382,7 @@ class NotebookSegmen(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
         self.segmen = SegmenPilihan((), padat=padat)
-        self.stack = QStackedWidget()
+        self.stack = _StackAktif()
         lay.addWidget(self.segmen, 0, Qt.AlignmentFlag.AlignLeft)
         lay.addWidget(self.stack, 1)
         self.segmen.berubah.connect(self._pindah)
@@ -346,14 +390,20 @@ class NotebookSegmen(QWidget):
     def add(self, widget, teks):
         self.stack.addWidget(widget)
         self.segmen.tambah(teks.strip())
+        self._sesuaikan_tinggi()
+
+    def _sesuaikan_tinggi(self):
+        self.updateGeometry()
 
     def _pindah(self, idx, _teks):
         self.stack.setCurrentIndex(idx)
+        self._sesuaikan_tinggi()
         self.berubah.emit(idx)
 
     def select(self, idx):
         self.stack.setCurrentIndex(idx)
         self.segmen.set_index(idx, sinyal=False)
+        self._sesuaikan_tinggi()
 
     def index(self):
         return self.stack.currentIndex()

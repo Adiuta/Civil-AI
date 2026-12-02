@@ -87,11 +87,8 @@ class BarDataFisik(QWidget):
         kiri = QVBoxLayout()
         kiri.setSpacing(2)
         atas = QHBoxLayout()
-        tag = QLabel("DATA PROYEK")
-        tag.setObjectName("seksi")
         self.pil = ui.Pil("—")
-        atas.addWidget(tag)
-        atas.addSpacing(6)
+        self.pil_ikut = []  # pil status lain (kartu kepala proyek) yang ikut diperbarui
         atas.addWidget(self.pil)
         atas.addStretch(1)
         kiri.addLayout(atas)
@@ -111,10 +108,14 @@ class BarDataFisik(QWidget):
         self.b_bangun.setToolTip("Buat ulang file Excel utuh dari data proyek (file lama dicadangkan).")
         self.b_ambil.setToolTip("Baca file Excel laporan fisik menjadi data proyek (menimpa data di aplikasi).")
 
+    def _status(self, teks, bg=None, fg=None):
+        for p in [self.pil] + self.pil_ikut:
+            p.atur(teks, bg, fg)
+
     def segarkan(self):
         d = self.kt.data
         if d is None:
-            self.pil.atur("Belum ada", "KARTU_2", "REDUP")
+            self._status("Belum ada", "KARTU_2", "REDUP")
             fk = (self.app.cfg_fisik() or {}).get("file_kerja") or ""
             self.lbl.setText("Data laporan belum ada di aplikasi. " + (
                 f"Klik 'Ambil dari Excel…' untuk membaca {os.path.basename(fk)}." if fk and os.path.exists(fk)
@@ -127,13 +128,13 @@ class BarDataFisik(QWidget):
         ada_x = bool(out) and os.path.exists(out)
         st = d.get("status") or {}
         if not ada_x:
-            self.pil.atur("Excel belum ada", "PERINGATAN_LEMBUT", "PERINGATAN")
+            self._status("Excel belum ada", "PERINGATAN_LEMBUT", "PERINGATAN")
         elif df.perlu_bangun(d):
-            self.pil.atur("Perlu bangun ulang Excel", "PERINGATAN_LEMBUT", "PERINGATAN")
+            self._status("Perlu bangun ulang Excel", "PERINGATAN_LEMBUT", "PERINGATAN")
         elif df.perlu_simpan_excel(d):
-            self.pil.atur("Belum disimpan ke Excel", "PERINGATAN_LEMBUT", "PERINGATAN")
+            self._status("Belum disimpan ke Excel", "PERINGATAN_LEMBUT", "PERINGATAN")
         else:
-            self.pil.atur("Excel sesuai", "SUKSES_LEMBUT", "SUKSES")
+            self._status("Excel sesuai", "SUKSES_LEMBUT", "SUKSES")
         self.b_simpan.setEnabled(True)
         n_item = len(df.item_pekerjaan(d))
         n_mg = len(df.nomor_minggu(d))
@@ -465,8 +466,10 @@ class PanelKurva(QWidget):
         k = ui.Kartu()
         kl = QVBoxLayout(k)
         kl.setContentsMargins(14, 14, 14, 14)
-        self.kurva = ui.KurvaWidget(tinggi=300)
+        from .grafik_fisik import GrafikJadwal
+        self.kurva = GrafikJadwal()  # bentuk sama dengan Time Schedule (Real Pel di Excel)
         kl.addWidget(self.kurva)
+        kl.addWidget(ui.garis("h"))
         self.tv = QTableWidget()
         ui.atur_tabel(self.tv, KOLOM_KV, stretch_kol=("tgl",), pilih="none", baris_tinggi=30)
         self.tv.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -478,15 +481,13 @@ class PanelKurva(QWidget):
         d = self.kt.data
         self.tv.setRowCount(0)
         if not d:
-            self.kurva.atur_data([], [], "Kurva S — data proyek belum ada")
+            self.kurva.atur_data([], [], [], [], [], [], judul="Realisasi Pelaksanaan — data proyek belum ada")
             return
         nomor = df.nomor_minggu(d)
         per, kum = df.rencana(d)
         real = df.realisasi_kumulatif(d)
-        label = [df.romawi(w) for w in nomor]
-        seri = [("Rencana", [v / 100 for v in kum], tema.warna("AKSEN"), True),
-                ("Realisasi", [v / 100 for v in real], tema.warna("SUKSES"), False)]
-        self.kurva.atur_data(label, seri, "Kurva S — Rencana vs Realisasi (%)", batang=per)
+        self.kurva.atur_data(d.get("pekerjaan") or [], nomor, [df.romawi(w) for w in nomor], per, kum, real,
+                             judul="Realisasi Pelaksanaan — Kurva S Rencana vs Realisasi")
         sebelum = 0.0
         for i, w in enumerate(nomor):
             r = self.tv.rowCount()

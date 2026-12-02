@@ -129,59 +129,6 @@ class PanelKontrak(_PanelData):
             e.editingFinished.connect(lambda k=key: self._ubah(k))
         lay.addWidget(self.form)
 
-        bawah = QHBoxLayout()
-        bawah.setSpacing(12)
-        g_kop = ui.Grup("Kop COVER (gambar dari PC)", catatan="Hanya path gambar yang disimpan (file tidak disalin). "
-                                                            "Kosong = nama dari data kontrak.")
-        self.ed_kop = {}
-        for key, lb in KOP:
-            r = QHBoxLayout()
-            lab = QLabel(lb)
-            lab.setFixedWidth(110)
-            e = QLineEdit()
-            e.setReadOnly(True)
-            self.ed_kop[key] = e
-            r.addWidget(lab)
-            r.addWidget(e, 1)
-            r.addWidget(ui.buat_tombol("Pilih…", lambda _=False, k=key: self._pilih_kop(k), gaya="lembut"))
-            r.addWidget(ui.buat_tombol("Hapus", lambda _=False, k=key: self._set_kop(k, ""), gaya="bahaya"))
-            g_kop.lay_isi.addLayout(r)
-        bawah.addWidget(g_kop, 3)
-
-        g_set = ui.Grup("Pengaturan laporan (bangun ulang Excel)")
-        g_set.lay_isi.addWidget(QLabel("Tahap yang dibuat:"))
-        grid = QGridLayout()
-        self.cb_lk = {}
-        for i, (k, lb) in enumerate(LANGKAH):
-            cb = QCheckBox(lb)
-            cb.setEnabled(k != "mc0")
-            cb.toggled.connect(lambda _v, kk=k: self._ubah_langkah(kk))
-            self.cb_lk[k] = cb
-            grid.addWidget(cb, i // 2, i % 2)
-        g_set.lay_isi.addLayout(grid)
-        r = QHBoxLayout()
-        r.addWidget(QLabel("Masa pemeliharaan (hari)"))
-        self.sp_pel = QSpinBox()
-        self.sp_pel.setRange(0, 3650)
-        self.sp_pel.editingFinished.connect(self._ubah_pel)
-        r.addWidget(self.sp_pel)
-        r.addStretch(1)
-        g_set.lay_isi.addLayout(r)
-        for key, lb, tip in (("minggu", "Harian: minggu ke-", "mis. semua · terakhir · 3 · 1-4"),
-                             ("libur", "Harian: hari libur", "yyyy-mm-dd=keterangan; dipisah ;"),
-                             ("ahsp", "Harian: file AHSP", "workbook AHSP untuk tenaga/bahan (opsional)")):
-            r = QHBoxLayout()
-            lab = QLabel(lb)
-            lab.setFixedWidth(130)
-            e = QLineEdit()
-            e.setPlaceholderText(tip)
-            e.editingFinished.connect(lambda k=key: self._ubah_harian(k))
-            setattr(self, f"ed_h_{key}", e)
-            r.addWidget(lab)
-            r.addWidget(e, 1)
-            g_set.lay_isi.addLayout(r)
-        bawah.addWidget(g_set, 2)
-        lay.addLayout(bawah)
         lay.addStretch(1)
         self._mengisi = False
 
@@ -193,15 +140,6 @@ class PanelKontrak(_PanelData):
             return
         self._mengisi = True
         self.form.isi(d.get("kontrak"))
-        for key, e in self.ed_kop.items():
-            e.setText((d.get("kop") or {}).get(key, ""))
-        lk = set(d.get("langkah") or [])
-        for k, cb in self.cb_lk.items():
-            cb.setChecked(k == "mc0" or k in lk)
-        self.sp_pel.setValue(int((d.get("jadwal") or {}).get("pemeliharaan", 180) or 0))
-        h = d.get("harian") or {}
-        for key in ("minggu", "libur", "ahsp"):
-            getattr(self, f"ed_h_{key}").setText(str(h.get(key) or ""))
         self._mengisi = False
 
     def _ubah(self, key):
@@ -249,6 +187,111 @@ class PanelKontrak(_PanelData):
         self.muat()
         self._simpan()
         ui.info(self, "Data Kontrak", f"{n} isian terisi dari file itu." if n else "Tidak ada isian yang dikenali.")
+
+
+
+class PanelOutput(_PanelData):
+    """Tab Output Excel: file Excel proyek (status, Ambil / Simpan / Bangun Ulang, buka file & folder), kop COVER,
+    tahap laporan yang dibuat saat bangun ulang & pengaturan Laporan Harian."""
+
+    def __init__(self, app, konteks, parent=None):
+        super().__init__(konteks, parent)
+        from .panel_fisik import BarDataFisik
+        self.app = app
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(14)
+        g_file = ui.Grup("File Excel proyek", catatan=(
+            "Excel hanya hasil: semua isi tersimpan di aplikasi. Simpan ke Excel = tulis volume Mingguan yang berubah "
+            "(+ Bulanan & MC-100); Bangun Ulang = buat file utuh dari data proyek (perlu bila RAB / MC-0 / jadwal / "
+            "kontrak / CCO / kop diubah); Ambil dari Excel = baca file laporan fisik ke aplikasi."))
+        self.bar = BarDataFisik(app, konteks)
+        g_file.lay_isi.addWidget(self.bar)
+        rb = QHBoxLayout()
+        rb.addStretch(1)
+        rb.addWidget(ui.buat_tombol("Buka File Excel", app._buka_file_fisik, gaya="lembut"))
+        rb.addWidget(ui.buat_tombol("Buka Folder", app._buka_folder_fisik))
+        g_file.lay_isi.addLayout(rb)
+        lay.addWidget(g_file)
+
+        bawah = QHBoxLayout()
+        bawah.setSpacing(12)
+        g_kop = ui.Grup("Kop COVER (gambar dari PC)", catatan="Hanya path gambar yang disimpan (file tidak disalin). "
+                                                            "Kosong = nama dari data kontrak.")
+        self.ed_kop = {}
+        for key, lb in KOP:
+            r = QHBoxLayout()
+            lab = QLabel(lb)
+            lab.setFixedWidth(110)
+            e = QLineEdit()
+            e.setReadOnly(True)
+            self.ed_kop[key] = e
+            r.addWidget(lab)
+            r.addWidget(e, 1)
+            r.addWidget(ui.buat_tombol("Pilih…", lambda _=False, k=key: self._pilih_kop(k), gaya="lembut"))
+            r.addWidget(ui.buat_tombol("Hapus", lambda _=False, k=key: self._set_kop(k, ""), gaya="bahaya"))
+            g_kop.lay_isi.addLayout(r)
+        self.g_kop_w = g_kop
+        bawah.addWidget(g_kop, 3, Qt.AlignmentFlag.AlignTop)
+
+        g_set = ui.Grup("Pengaturan laporan (bangun ulang Excel)")
+        g_set.lay_isi.addWidget(QLabel("Tahap yang dibuat:"))
+        grid = QGridLayout()
+        self.cb_lk = {}
+        for i, (k, lb) in enumerate(LANGKAH):
+            cb = QCheckBox(lb)
+            cb.setEnabled(k != "mc0")
+            cb.toggled.connect(lambda _v, kk=k: self._ubah_langkah(kk))
+            self.cb_lk[k] = cb
+            grid.addWidget(cb, i // 2, i % 2)
+        g_set.lay_isi.addLayout(grid)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Masa pemeliharaan (hari)"))
+        self.sp_pel = QSpinBox()
+        self.sp_pel.setRange(0, 3650)
+        self.sp_pel.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+        self.sp_pel.setFixedWidth(90)
+        self.sp_pel.editingFinished.connect(self._ubah_pel)
+        r.addWidget(self.sp_pel)
+        r.addStretch(1)
+        g_set.lay_isi.addLayout(r)
+        for key, lb, tip in (("minggu", "Harian: minggu ke-", "mis. semua · terakhir · 3 · 1-4"),
+                             ("libur", "Harian: hari libur", "yyyy-mm-dd=keterangan; dipisah ;"),
+                             ("ahsp", "Harian: file AHSP", "workbook AHSP untuk tenaga/bahan (opsional)")):
+            r = QHBoxLayout()
+            lab = QLabel(lb)
+            lab.setFixedWidth(130)
+            e = QLineEdit()
+            e.setPlaceholderText(tip)
+            e.editingFinished.connect(lambda k=key: self._ubah_harian(k))
+            setattr(self, f"ed_h_{key}", e)
+            r.addWidget(lab)
+            r.addWidget(e, 1)
+            g_set.lay_isi.addLayout(r)
+        self.g_set_w = g_set
+        bawah.addWidget(g_set, 2, Qt.AlignmentFlag.AlignTop)
+        lay.addLayout(bawah)
+        lay.addStretch(1)
+        self._mengisi = False
+
+    def muat(self):
+        d = self.kt.data
+        self.bar.segarkan()
+        for w in (self.g_kop_w, self.g_set_w):
+            w.setEnabled(d is not None)
+        if d is None:
+            return
+        self._mengisi = True
+        for key, e in self.ed_kop.items():
+            e.setText((d.get("kop") or {}).get(key, ""))
+        lk = set(d.get("langkah") or [])
+        for k, cb in self.cb_lk.items():
+            cb.setChecked(k == "mc0" or k in lk)
+        self.sp_pel.setValue(int((d.get("jadwal") or {}).get("pemeliharaan", 180) or 0))
+        h = d.get("harian") or {}
+        for key in ("minggu", "libur", "ahsp"):
+            getattr(self, f"ed_h_{key}").setText(str(h.get(key) or ""))
+        self._mengisi = False
 
     def _pilih_kop(self, key):
         p, _ = QFileDialog.getOpenFileName(self, "Pilih gambar kop", "", "Gambar (*.png *.jpg *.jpeg)")
@@ -481,10 +524,14 @@ class PanelJadwal(_PanelData):
         self.tv.itemChanged.connect(self._ubah)
         kl.addWidget(self.tv)
         cat = QLabel("Isi bobot rencana (%) tiap item per minggu; jumlah satu baris harus = bobot item (Σ merah bila "
-                     "belum). Kurva S rencana di tab Kurva S ikut berubah. Perubahan jadwal perlu 'Bangun Ulang Excel'.")
+                     "belum). Grafik di bawah ikut berubah. Perubahan jadwal perlu 'Bangun Ulang Excel'.")
         cat.setObjectName("kecil")
         cat.setWordWrap(True)
         kl.addWidget(cat)
+        from .grafik_fisik import GrafikJadwal
+        kl.addWidget(ui.garis("h"))
+        self.grafik = GrafikJadwal()
+        kl.addWidget(self.grafik)
         lay.addWidget(k)
         lay.addStretch(1)
 
@@ -497,7 +544,7 @@ class PanelJadwal(_PanelData):
         nomor = df.nomor_minggu(d) if d else []
         kol = [("no", "No", 46, "center"), ("uraian", "Uraian Pekerjaan", 280, "w"), ("vol", "Volume", 74, "e"),
                ("sat", "Sat", 50, "center"), ("bobot", "Bobot", 68, "e"),
-               ("sum", "Σ", 68, "e")] + [(f"w{w}", df.romawi(w), 64, "e") for w in nomor]
+               ("sum", "Σ", 72, "e")] + [(f"w{w}", df.romawi(w), 76, "e") for w in nomor]
         ui.atur_tabel(self.tv, kol, stretch_kol=(), baris_tinggi=28)
         self.tv.setColumnWidth(1, 300)
         self.tv.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
@@ -507,8 +554,9 @@ class PanelJadwal(_PanelData):
         self.b_susun.setEnabled(bool(d and nomor))
         if not d or not nomor:
             self._mengisi = False
-            self.lbl.setText("Minggu jadwal belum ada: isi Tanggal SPK & Waktu pelaksanaan di tab Data Kontrak.")
+            self.lbl.setText("Minggu jadwal belum ada: isi Tanggal SPK & Waktu pelaksanaan di tab Kontrak.")
             self.p_cek.atur("—", "KARTU_2", "REDUP")
+            self.grafik.atur_data([], [], [], [], [], judul="Time Schedule")
             _tinggi_tabel(self.tv)
             return
         for c, w in enumerate(nomor):
@@ -561,6 +609,8 @@ class PanelJadwal(_PanelData):
         self.lbl.setText(f"{len(nomor)} minggu · {df.teks_kontrak('tglspk', mg[0][1])} s/d "
                          f"{df.teks_kontrak('tglspk', mg[-1][2])} · rencana kumulatif akhir "
                          f"{angka(kum[-1] if kum else 0, 3, False)} %")
+        self.grafik.atur_data(d.get("pekerjaan") or [], nomor, [df.romawi(w) for w in nomor], per, kum,
+                              judul="Time Schedule & Kurva S Rencana")
         self.p_cek.atur(f"{n_salah} item Σ ≠ bobot" if n_salah else "Σ semua item = bobot",
                         "BAHAYA_LEMBUT" if n_salah else "SUKSES_LEMBUT", "BAHAYA" if n_salah else "SUKSES")
         _tinggi_tabel(self.tv)

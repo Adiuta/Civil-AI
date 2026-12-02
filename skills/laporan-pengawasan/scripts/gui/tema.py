@@ -4,6 +4,8 @@
 Sistem tema & palet warna bergaya iOS / Apple HIG untuk PySide6 (mode Terang & Gelap).
 Menghasilkan QSS bersih untuk seluruh kontrol Qt agar animasi, scrolling, dan sudut membulat tampil halus.
 """
+import os
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
@@ -326,6 +328,10 @@ def qss(mode=None):
     QCheckBox::indicator:checked {{
         background-color: {c["AKSEN"]};
         border-color: {c["AKSEN"]};
+        image: url({_gambar_centang()});
+    }}
+    QCheckBox::indicator:disabled {{
+        border-color: {c["GARIS"]};
     }}
     QRadioButton::indicator {{
         width: 17px;
@@ -422,6 +428,42 @@ def qss(mode=None):
     """
 
 
+_CENTANG = None
+
+
+def _gambar_centang():
+    """PNG tanda centang putih (dibuat sekali di folder sementara) untuk QCheckBox::indicator:checked."""
+    global _CENTANG
+    if _CENTANG and os.path.exists(_CENTANG):
+        return _CENTANG
+    try:
+        import tempfile
+        from PySide6.QtCore import QPointF, Qt as _Qt
+        from PySide6.QtGui import QGuiApplication, QPainter, QPen, QPixmap
+        if QGuiApplication.instance() is None:
+            return ""
+        pm = QPixmap(36, 36)
+        pm.fill(_Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor("#FFFFFF"), 5)
+        pen.setCapStyle(_Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(_Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        from PySide6.QtGui import QPainterPath
+        jalur = QPainterPath(QPointF(8, 19))
+        jalur.lineTo(QPointF(15, 26))
+        jalur.lineTo(QPointF(28, 10))
+        p.drawPath(jalur)
+        p.end()
+        path = os.path.join(tempfile.gettempdir(), "civil_ai_centang.png")
+        pm.save(path, "PNG")
+        _CENTANG = path.replace("\\", "/")
+        return _CENTANG
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def terapkan_tema(mode=None):
     """Terapkan tema Terang/Gelap/Sistem ke QApplication yang sedang berjalan."""
     global _MODE
@@ -441,6 +483,24 @@ def terapkan_tema(mode=None):
     pal.setColor(QPalette.ColorRole.ButtonText, QColor(warna("TEKS", _MODE)))
     pal.setColor(QPalette.ColorRole.Highlight, QColor(warna("AKSEN", _MODE)))
     pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
+    for peran, kunci in ((QPalette.ColorRole.ToolTipBase, "KARTU"), (QPalette.ColorRole.ToolTipText, "TEKS"),
+                         (QPalette.ColorRole.PlaceholderText, "REDUP"), (QPalette.ColorRole.BrightText, "TEKS"),
+                         (QPalette.ColorRole.Link, "AKSEN"), (QPalette.ColorRole.Light, "KARTU"),
+                         (QPalette.ColorRole.Midlight, "KARTU_2"), (QPalette.ColorRole.Mid, "GARIS"),
+                         (QPalette.ColorRole.Dark, "GARIS"), (QPalette.ColorRole.Shadow, "GARIS")):
+        pal.setColor(peran, QColor(warna(kunci, _MODE)))
+    for peran in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+        pal.setColor(QPalette.ColorGroup.Disabled, peran, QColor(warna("REDUP", _MODE)))
+    # Windows mode gelap + tema Terang (atau sebaliknya): gaya bawaan Windows 11 memakai warna sistem untuk
+    # kontrol yang tidak diatur QSS (teks putih di latar terang). Skema warna aplikasi dipaksa sesuai tema dan
+    # gaya Fusion dipakai karena selalu mengikuti palet aplikasi.
+    try:
+        from PySide6.QtCore import Qt as _Qt
+        app.styleHints().setColorScheme(_Qt.ColorScheme.Dark if g else _Qt.ColorScheme.Light)
+    except Exception:  # noqa: BLE001  (Qt < 6.8)
+        pass
+    if (app.style().name() or "").lower() != "fusion":
+        app.setStyle("Fusion")
     app.setPalette(pal)
     app.setStyleSheet(qss(_MODE))
     app.setProperty("mode_gelap", g)
