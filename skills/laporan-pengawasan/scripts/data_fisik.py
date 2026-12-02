@@ -787,6 +787,92 @@ def baca_cco_excel(path):
     return {"ke": pn.get("ke") or "I", "mulai": mulai.isoformat() if mulai else "", "baris": aman_json(rows)}
 
 
+# ----------------------------------------------------------------- Laporan Harian
+CUACA = ("Cerah", "Cerah Berawan", "Berawan", "Gerimis", "Hujan Ringan", "Hujan Lebat", "Pagi Cerah, Sore Hujan",
+         "Pagi Hujan, Siang Cerah")
+BAGIAN_HARIAN = ("pekerjaan", "tenaga", "bahan", "alat")
+
+
+def harian_hari(data):
+    return data.get("harian_hari") or {}
+
+
+def harian_minggu(data):
+    """{no minggu: [tanggal ISO]} dari isian harian tersimpan."""
+    hasil = {}
+    for t, x in sorted(harian_hari(data).items()):
+        hasil.setdefault(int(x.get("minggu") or 0), []).append(t)
+    return hasil
+
+
+def harian_set(data, tgl, bagian, nilai):
+    """Ubah satu bagian hari `tgl` (pekerjaan/bahan/alat: [[nama, jumlah, sat]], tenaga: {jenis: n}, cuaca: teks);
+    hari itu ditandai 'diubah' (dipakai apa adanya saat Excel dibuat, tidak ditimpa Susun Harian)."""
+    x = data.setdefault("harian_hari", {}).setdefault(tgl, {})
+    x[bagian] = nilai
+    x["diubah"] = True
+    data.setdefault("status", {})["harian"] = _kini()
+    tandai_edit(data)
+
+
+def harian_kembalikan(data, tgl):
+    """Hari `tgl` kembali ke hasil hitung (Susun Harian berikutnya menimpa)."""
+    x = harian_hari(data).get(tgl)
+    if x is not None:
+        x["diubah"] = False
+        data.setdefault("status", {})["harian"] = _kini()
+        tandai_edit(data)
+
+
+def harian_diubah(data):
+    """Isian hari yang diubah di aplikasi (untuk --harian-data generate_fisik)."""
+    return {t: {k: x.get(k) for k in BAGIAN_HARIAN + ("cuaca",) if x.get(k) is not None}
+            for t, x in harian_hari(data).items() if x.get("diubah")}
+
+
+def harian_usang(data):
+    """Mingguan diubah sesudah Laporan Harian terakhir disusun -> pembagian harian perlu disusun ulang."""
+    st = data.get("status") or {}
+    return bool(harian_hari(data)) and st.get("edit_mingguan", "") > st.get("harian_susun", "")
+
+
+def susun_harian(folder, timpa=False, log=print):
+    """Hitung Laporan Harian semua minggu dari file Excel proyek (volume Mingguan disimpan ke Excel dulu bila perlu)
+    lalu simpan ke data proyek. Hari yang diubah di aplikasi dipertahankan kecuali timpa=True."""
+    import generate_fisik as gf
+    data = muat(folder)
+    path = data.get("output") or ""
+    if not os.path.isfile(path):
+        raise SystemExit("File Excel proyek belum ada: buat dulu dengan 'Bangun Ulang Excel'.")
+    if perlu_bangun(data):
+        raise SystemExit("RAB / jadwal / kontrak diubah sesudah Excel dibuat: Bangun Ulang Excel dulu.")
+    if perlu_simpan_excel(data):
+        log("Volume Mingguan belum di Excel: disimpan dulu ...")
+        simpan_ke_excel(folder, turunan=False, log=log)
+        data = muat(folder)
+    h = data.get("harian") or {}
+    libur = gf.baca_libur(h.get("libur") or "")
+    ahsp = h.get("ahsp") or None
+    log("Menyusun Laporan Harian (volume Mingguan dibagi ke hari kerja, tenaga AHSP, bahan H-1, alat) ...")
+    baru = gf.rencana_harian(path, "semua", libur, ahsp if ahsp and os.path.exists(ahsp) else None)
+    lama = harian_hari(data)
+    simpan_hari, dipertahankan = {}, 0
+    for t, x in baru.items():
+        if not timpa and (lama.get(t) or {}).get("diubah"):
+            simpan_hari[t] = lama[t]
+            dipertahankan += 1
+        else:
+            simpan_hari[t] = dict(x, diubah=False)
+    data["harian_hari"] = aman_json(simpan_hari)
+    st = data.setdefault("status", {})
+    st["harian_susun"] = st["harian"] = _kini()
+    simpan(folder, data)
+    log(f"Laporan Harian: {len(baru)} hari disusun" + (f", {dipertahankan} hari isian aplikasi dipertahankan"
+                                                       if dipertahankan else ""))
+    log(f"Selesai: {path}")
+    return simpan_hari
+
+
 def nilai_rab(data):
     """(real cost, ppn, total) dari RAB tersimpan."""
     rc = sum(float(b.get("jumlah") or 0) for b in data["rab"]["baris"] if b["jenis"] in ("item", "subitem"))
@@ -867,6 +953,7 @@ def isi_rencana(data, w, timpa=False):
             n += 1
     if n:
         tandai_edit(data)
+        data["status"]["edit_mingguan"] = data["status"]["edit"]
     return n
 
 
@@ -877,6 +964,7 @@ def kosongkan_minggu(data, w):
             n += 1
     if n:
         tandai_edit(data)
+        data["status"]["edit_mingguan"] = data["status"]["edit"]
     return n
 
 
@@ -891,6 +979,7 @@ def set_volume(data, i_pekerjaan, w, nilai):
     else:
         dl[str(int(w))] = float(nilai)
     tandai_edit(data)
+    data["status"]["edit_mingguan"] = data["status"]["edit"]
 
 
 # ----------------------------------------------------------------- bangun ulang Excel dari data
@@ -939,6 +1028,8 @@ def rencana_bangun(data, folder, output=None, langkah=None):
         "minggu_mingguan": "semua", "bulan_bulanan": "semua",
         "harian": dict({"minggu": "semua", "libur": "", "ahsp": "", "pdf": False}, **(data.get("harian") or {})),
     }
+    if "harian" in pilih and harian_diubah(data):
+        r["harian"]["data"] = _tulis_json(os.path.join(kerja, "harian.json"), harian_diubah(data))
     if cco_ok and "cco" in pilih:
         c = data["cco"]
         r["cco"] = {"cco_data": _tulis_json(os.path.join(kerja, "cco.json"), c["baris"]),
@@ -1017,8 +1108,12 @@ def simpan_ke_excel(folder, path=None, turunan=True, log=print):
             if abs((baru or 0) - (lama or 0)) > 1e-9:
                 tulis.append((bx["r"], c + 1, baru))
     st = data.setdefault("status", {})
-    if not tulis:
+    harian_berubah = st.get("harian", "") > st.get("excel", "")
+    if not tulis and not harian_berubah:
         log("Excel sudah sesuai data proyek (tidak ada sel Mingguan yang berubah).")
+    elif not tulis:
+        if turunan:
+            _perbarui_turunan(data, folder, path, ["harian"], log)
     else:
         kantor.cek_folder_tulis(path)
         cad = cadangkan_excel(folder, path)
@@ -1031,27 +1126,32 @@ def simpan_ke_excel(folder, path=None, turunan=True, log=print):
         finally:
             k.tutup()
         if turunan:
-            import openpyxl
-            wb = openpyxl.load_workbook(path, read_only=True)
-            names = list(wb.sheetnames)
-            wb.close()
-            ada_lk = langkah_dari_sheet(names)
-            lk = [x for x in ("bulanan", "mc100") if x in ada_lk]
-            if lk:
-                import laporan_berantai as lb
-                r = rencana_bangun(data, folder, path, ["mc0"])
-                r["langkah"] = lk
-                try:
-                    lb.jalankan(r)
-                finally:
-                    shutil.rmtree(os.path.join(folder, "_bangun"), ignore_errors=True)
-            if "harian" in ada_lk:
-                log("  * Laporan Harian tidak diperbarui otomatis: buat ulang dari menu Harian bila perlu.")
+            _perbarui_turunan(data, folder, path, ["bulanan", "harian", "mc100"], log)
     st["excel"] = _kini()
     data["output"] = path
     simpan(folder, data)
     log(f"Selesai: {path}")
     return path
+
+
+def _perbarui_turunan(data, folder, path, jenis, log=print):
+    """Buat ulang sheet turunan Mingguan yang sudah ada di file (Bulanan, Harian, MC-100) dari data proyek."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True)
+    names = list(wb.sheetnames)
+    wb.close()
+    ada_lk = langkah_dari_sheet(names)
+    lk = [x for x in ("bulanan", "harian", "mc100") if x in jenis and x in ada_lk]
+    if not lk:
+        return
+    import laporan_berantai as lb
+    r = rencana_bangun(data, folder, path, ["mc0"] + lk)
+    r["langkah"] = lk
+    try:
+        lb.jalankan(r)
+    finally:
+        shutil.rmtree(os.path.join(folder, "_bangun"), ignore_errors=True)
+    del log
 
 
 def ringkas(data):
@@ -1070,7 +1170,8 @@ def ringkas(data):
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Data proyek Laporan Fisik: impor dari Excel / bangun ulang Excel")
-    ap.add_argument("aksi", choices=["impor", "bangun", "excel", "ringkas"])
+    ap.add_argument("aksi", choices=["impor", "bangun", "excel", "harian", "ringkas"])
+    ap.add_argument("--timpa", action="store_true", help="harian: timpa juga hari yang diubah di aplikasi")
     ap.add_argument("file", nargs="?", default="", help="impor: file Excel laporan fisik")
     ap.add_argument("--proyek", required=True, help="folder proyek (tempat data_laporan.json)")
     ap.add_argument("--output", default="", help="bangun: file Excel hasil (default: output tersimpan)")
@@ -1089,6 +1190,10 @@ def main():
             raise SystemExit("Data proyek belum ada: impor dari Excel dulu.")
         lk = [x.strip() for x in a.langkah.split(",") if x.strip()] or None
         print(f"Selesai: {bangun(a.proyek, a.output or None, lk)}")
+    elif a.aksi == "harian":
+        if not ada(a.proyek):
+            raise SystemExit("Data proyek belum ada: impor dari Excel dulu.")
+        susun_harian(a.proyek, timpa=a.timpa)
     elif a.aksi == "excel":
         if not ada(a.proyek):
             raise SystemExit("Data proyek belum ada: impor dari Excel dulu.")

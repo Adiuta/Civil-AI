@@ -57,6 +57,7 @@ from gui.proyek_fisik import GudangFisik, KUNCI_FISIK, URUTAN_TAHAP, deteksi_tah
 from gui.panel_fisik import BarDataFisik, KonteksFisik, PanelKurva, PanelMingguan  # noqa: E402
 from gui.editor_fisik import PanelCCO, PanelJadwal, PanelKontrak, PanelOutput, PanelRAB, WizardProyekFisik  # noqa: E402
 from gui.tabel_fisik import PanelBulanan, PanelMC0, PanelMC100  # noqa: E402
+from gui.harian_fisik import PanelHarian  # noqa: E402
 
 
 def _versi():
@@ -818,8 +819,8 @@ class App(QMainWindow):
     # tab bertingkat = alur kerja laporan fisik
     TAHAP_FISIK = (("1 · Data Proyek", (("Data Kontrak", "pn_kontrak"), ("RAB", "pn_rab"))),
                    ("2 · Perencanaan", (("MC-0", "pn_mc0"), ("Time Schedule", "pn_jadwal"))),
-                   ("3 · Laporan Berkala", (("Mingguan", "pn_mingguan"), ("Bulanan", "pn_bulanan"),
-                                            ("Realisasi Pelaksanaan", "pn_kurva"))),
+                   ("3 · Laporan Berkala", (("Mingguan", "pn_mingguan"), ("Harian", "pn_harian"),
+                                            ("Bulanan", "pn_bulanan"), ("Realisasi Pelaksanaan", "pn_kurva"))),
                    ("4 · Addendum (CCO)", (("", "pn_cco"),)),
                    ("5 · Penutup (MC-100)", (("", "pn_mc100"),)),
                    ("6 · Output Excel", (("", "pn_output"),)))
@@ -834,8 +835,8 @@ class App(QMainWindow):
             self.cfg[f"tab_fisik5_{tahap}"] = sub
 
     def _panel_fisik(self):
-        return (self.pn_kontrak, self.pn_rab, self.pn_mc0, self.pn_jadwal, self.pn_mingguan, self.pn_bulanan,
-                self.pn_kurva, self.pn_cco, self.pn_mc100, self.pn_output)
+        return (self.pn_kontrak, self.pn_rab, self.pn_mc0, self.pn_jadwal, self.pn_mingguan, self.pn_harian,
+                self.pn_bulanan, self.pn_kurva, self.pn_cco, self.pn_mc100, self.pn_output)
 
     def _hal_fisik(self, lay):
         lay.addWidget(self._bar_fisik())
@@ -848,6 +849,7 @@ class App(QMainWindow):
         self.pn_mc0 = PanelMC0(self.kt_fisik)
         self.pn_jadwal = PanelJadwal(self.kt_fisik)
         self.pn_mingguan = PanelMingguan(self.kt_fisik)
+        self.pn_harian = PanelHarian(self, self.kt_fisik)
         self.pn_bulanan = PanelBulanan(self.kt_fisik)
         self.pn_kurva = PanelKurva(self.kt_fisik)
         self.pn_cco = PanelCCO(self.kt_fisik)
@@ -856,7 +858,7 @@ class App(QMainWindow):
         self.bar_data_fisik = self.pn_output.bar
         self.bar_data_fisik.pil_ikut.append(self.pil_fisik_kepala)
         for pn in (self.pn_mingguan, self.pn_jadwal, self.pn_rab, self.pn_kontrak, self.pn_cco, self.pn_mc0,
-                   self.pn_output):
+                   self.pn_output, self.pn_harian):
             pn.berubah.connect(lambda p_=pn: self._data_fisik_berubah(p_))
 
         nb = self.nb_fisik = ui.NotebookSegmen()

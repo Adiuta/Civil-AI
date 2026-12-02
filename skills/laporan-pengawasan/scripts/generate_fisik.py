@@ -385,6 +385,13 @@ def baca_libur(spec):
     return hasil
 
 
+# isian Laporan Harian dari aplikasi (data proyek): {"YYYY-MM-DD": {pekerjaan [[nama, vol, sat]], tenaga {jenis: n},
+# bahan [[nama, jml, sat]], alat [[nama, jml, sat]], cuaca}} menimpa hasil hitung hari itu; HARIAN_REKAM (dict) bila
+# diisi menampung rencana tiap hari hasil hitung (dipakai aplikasi untuk menampilkan & mengedit Laporan Harian).
+HARIAN_TIMPA = {}
+HARIAN_REKAM = None
+
+
 def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=None, catatan=None, ai=None,
                lokasi=None, link=False):
     """Satu sheet berisi laporan harian semua tanggal pada minggu-minggu terpilih (1 halaman per hari),
@@ -543,6 +550,12 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
             P = lambda dr, dc: (peta_b[r0 + dr], peta_k[c0 + dc])  # noqa: E731  (posisi relatif blok)
             hari_libur = t in libur
             hari_ini = [] if hari_libur else per_hari.get(t, [])
+            kunci_t = t.strftime("%Y-%m-%d")
+            timpa = HARIAN_TIMPA.get(kunci_t) if not hari_libur else None
+            if timpa and timpa.get("pekerjaan") is not None:
+                hari_ini = [(x[0], float(x[1] or 0), x[2] if len(x) > 2 else "", "") for x in timpa["pekerjaan"]
+                            if x and x[0]]
+            cuaca_t = (timpa or {}).get("cuaca") or "Cerah"
             # kop + tanda tangan (1) — nilai langsung, bukan rumus nama range
             for r, c, k in pos_kop:
                 _tulis(dst, peta_b[r], peta_k[c], rumus_kop.get(k) or kop.get(k))
@@ -557,7 +570,7 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 _tulis(dst, peta_b[pos[0]], peta_k[pos[1] + 2], HARI[t.weekday()])
             # cuaca statis (4)
             for r, c in pos_cuaca:
-                _tulis(dst, peta_b[r], peta_k[c], "Cerah")
+                _tulis(dst, peta_b[r], peta_k[c], cuaca_t)
             # pekerjaan hari ini (judul kelompok + item) & volume (2)
             for dr in range(10, 21):
                 for dc in (12, 13, 14, 15):
@@ -596,6 +609,8 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
             if hari_ini:
                 orang.setdefault("Pelaksana", 1)
                 orang.setdefault("Petugas K3", 1)
+            if timpa and timpa.get("tenaga") is not None:
+                orang = {k: v for k, v in timpa["tenaga"].items() if v}
             # baris tenaga: Pelaksana, K3, Mandor, Kepala Tukang, 4 baris tukang, Pekerja. Tukang yang tidak ada
             # di template (mis. Tukang Las dari AHSP) menggantikan baris tukang bawaan yang hari itu nol.
             nama_t = [txt(src.cell(r0 + dr, c0 + 1).value) for dr in range(10, 19)]
@@ -631,6 +646,8 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 for dc in (5, 6, 7, 8):
                     _tulis(dst, *P(dr, dc), None)
             bahan = sorted(((bn, sat), jml) for (bn, sat), jml in (drop.get(t) or {}).items() if jml)
+            if timpa and timpa.get("bahan") is not None:
+                bahan = [((x[0], x[2] if len(x) > 2 else ""), float(x[1] or 0)) for x in timpa["bahan"] if x and x[0]]
             if len(bahan) > 10:
                 catatan.append((f"{tgl_indo(t)}: {len(bahan)} jenis bahan didatangkan, hanya 10 muat di laporan: "
                                 + ", ".join(b[0][0] for b in bahan[10:]),) + sel_hari)
@@ -650,6 +667,16 @@ def gen_harian(wbv, d, wb_out, minggu, libur=None, judul_sheet=None, ahsp_data=N
                 if cache_ai[kunci_ai]:
                     alat = cache_ai[kunci_ai]
                     pakai_ai += 1
+            if timpa and timpa.get("alat") is not None:
+                alat = [(x[0], x[1], x[2] if len(x) > 2 else "") for x in timpa["alat"] if x and x[0]]
+            if HARIAN_REKAM is not None:
+                HARIAN_REKAM[kunci_t] = {
+                    "minggu": k_mg, "hari": HARI[t.weekday()],
+                    "libur": (libur.get(t) or "libur") if hari_libur else "",
+                    "pekerjaan": [[n, round(float(v or 0), 3), s] for n, v, s, *_ in hari_ini],
+                    "tenaga": {k: v for k, v in orang.items() if v},
+                    "bahan": [[bn, round(float(j), 2), s] for (bn, s), j in bahan],
+                    "alat": [[an, j, s] for an, j, s in alat], "cuaca": cuaca_t}
             for dr in range(10, 20):
                 for dc in (9, 10, 11):
                     _tulis(dst, *P(dr, dc), None)
@@ -938,6 +965,25 @@ def ke_pdf(path_xlsx):
             shutil.rmtree(tmp, ignore_errors=True)
     print("  * PDF tidak dibuat (butuh Microsoft Excel atau LibreOffice).")
     return None
+
+
+def rencana_harian(path_xlsx, minggu_spec="semua", libur=None, ahsp_path=None):
+    """Rencana Laporan Harian tiap tanggal (pekerjaan + volume, tenaga, bahan, alat, cuaca) dari file laporan fisik,
+    dihitung seperti --generate harian tetapi tanpa menyimpan workbook. -> {"YYYY-MM-DD": {...}}"""
+    global HARIAN_REKAM
+    d = lf.muat(path_xlsx)
+    d["_path"] = path_xlsx
+    wbv = d["_wb"]
+    n_real = len(d["real"])
+    resolver, _, _ = siapkan_ahsp(wbv, d, ahsp_path)
+    tersedia_m = sorted(sheet_periode(wbv, "MINGGUAN", "MINGGU"))
+    mg = bl.pilih_periode(minggu_spec, [k for k in tersedia_m if k <= n_real] or tersedia_m)
+    HARIAN_REKAM = {}
+    try:
+        gen_harian(wbv, d, openpyxl.Workbook(), mg, libur or {}, None, resolver, [], None, {})
+        return dict(HARIAN_REKAM)
+    finally:
+        HARIAN_REKAM = None
 
 
 # ----------------------------------------------------------------- utama

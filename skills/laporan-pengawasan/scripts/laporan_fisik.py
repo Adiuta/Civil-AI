@@ -650,6 +650,8 @@ def main():
     ap.add_argument("--tanpa-pdf", action="store_true", help="--generate: hanya Excel, tanpa PDF")
     ap.add_argument("--libur", default="", help="--generate harian: tanggal libur dipisah ';', boleh dengan "
                     "keterangan, mis. '17-08-2026=HUT RI; 25 Desember 2026=Natal'. Selain itu semua hari kerja")
+    ap.add_argument("--harian-data", default="", help="--generate harian: JSON isian harian dari aplikasi "
+                    "(menimpa hasil hitung tanggal itu)")
     ap.add_argument("--paket", action="append", default=[], help="hanya paket ini (boleh diulang)")
     ap.add_argument("--output", default="", help="folder hasil (default: <induk DATA FISIK>/LAPORAN FISIK)")
     a = ap.parse_args()
@@ -706,6 +708,11 @@ def main():
             print(f"Selesai: {dasar}.pdf")
         if a.generate:
             import generate_fisik as gf
+            if a.harian_data and os.path.exists(a.harian_data):
+                import json as _json
+                with open(a.harian_data, encoding="utf-8") as f_:
+                    gf.HARIAN_TIMPA = _json.load(f_)
+                print(f"  isian harian dari aplikasi: {len(gf.HARIAN_TIMPA)} hari")
             jenis = [x.strip().lower() for x in a.generate.split(",") if x.strip()]
             salah = [x for x in jenis if x not in ("harian", "mingguan", "bulanan", "kurva")]
             if salah:

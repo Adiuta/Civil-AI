@@ -21,6 +21,19 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik: editor Laporan Harian di aplikasi
+- Sub-tab **3 · Laporan Berkala › Harian** (urutan: Mingguan · Harian · Bulanan · Realisasi Pelaksanaan): pilih
+  minggu & hari (‹ › pindah hari/minggu); tabel **Pekerjaan yang dilaksanakan** (uraian, volume, satuan),
+  **Tenaga kerja** (jenis, jumlah), **Bahan didatangkan** (nama, jumlah, satuan), **Peralatan** (nama, jumlah,
+  satuan) + **Cuaca** — semua sel bisa diedit, **+ Baris / Hapus Baris** tiap tabel.
+- **Susun Harian dari Mingguan** (`data_fisik.py harian`): menghitung semua hari seperti Laporan Harian Excel
+  (volume Mingguan dibagi ke hari kerja, tenaga AHSP, bahan drop H-1, alat, cuaca) tanpa menyimpan file, lalu
+  disimpan ke data proyek; volume Mingguan disimpan ke Excel dulu bila perlu. Hari yang diedit ("diubah")
+  dipertahankan; **Kembalikan Hari Ini ke Hasil Hitung** untuk membatalkan.
+- Hari yang diedit dipakai apa adanya saat **Bangun Ulang** (`laporan_fisik --harian-data`) dan **Simpan ke
+  Excel** (sheet Harian yang sudah ada ikut dibuat ulang bersama Bulanan & MC-100).
+- Peringatan bila volume Mingguan berubah sesudah Laporan Harian disusun.
+
 ### Laporan Fisik: tab & kartu disusun menurut alur kerja
 - Tab utama per tahap: **1 · Data Proyek** (Data Kontrak · RAB) → **2 · Perencanaan** (MC-0 · Time Schedule) →
   **3 · Laporan Berkala** (Mingguan · Bulanan · Realisasi Pelaksanaan) → **4 · Addendum (CCO)** →

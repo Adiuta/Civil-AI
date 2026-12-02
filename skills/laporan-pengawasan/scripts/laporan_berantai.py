@@ -120,6 +120,8 @@ def rencana_langkah(r):
                 a += ["--libur", h["libur"]]
             if h.get("ahsp"):
                 a += ["--ahsp", h["ahsp"]]
+            if h.get("data"):
+                a += ["--harian-data", h["data"]]
             if not h.get("pdf"):
                 a.append("--tanpa-pdf")
             hasil.append((x, "laporan_fisik", a))
