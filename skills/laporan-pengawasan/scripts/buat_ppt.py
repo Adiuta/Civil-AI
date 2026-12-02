@@ -469,6 +469,8 @@ def slide_progres(deck, nama, d, p, narasi, sumber):
 
 
 def slide_kurva(deck, nama, d, p):
+    if not d.get("minggu"):
+        return
     s = deck.slide(f"Kurva S — {nama}", f"Rencana vs realisasi kumulatif s/d {p['jenis'].lower()} ke-{p['rom']}")
     nw = len(d["minggu"])
     cd = CategoryChartData()
@@ -518,6 +520,8 @@ def slide_kurva(deck, nama, d, p):
 
 
 def slide_kelompok(deck, nama, p):
+    if not p.get("kelompok"):
+        return
     s = deck.slide(f"Progres per Kelompok Pekerjaan — {nama}", f"{p['jenis']} ke-{p['rom']} • {p['periode']}")
     baris = [["No", "Uraian Pekerjaan", "Bobot (%)", "Progres (%)", "Capaian"]]
     tb, tp = 0.0, 0.0
@@ -767,7 +771,8 @@ def buat_satu(a, no, mingguan, paket, cfg, tpl_dir, src_root, ai, out_dir):
         slide_info(deck, nama, d, cfg, pk["src"])
         slide_progres(deck, nama, d, p, narasi, sumber)
         slide_kurva(deck, nama, d, p)
-        slide_kelompok(deck, nama, p)
+        if p.get("kelompok"):
+            slide_kelompok(deck, nama, p)
         slide_kegiatan(deck, nama, d, p, kendala)
         slide_foto(deck, nama, p)
         if not p["foto"] and not p["sudah_selesai_sebelumnya"]:

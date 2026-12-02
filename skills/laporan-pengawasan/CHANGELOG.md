@@ -21,6 +21,26 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Pengawasan: sumber laporan fisik versi baru & output tanpa subfolder
+- **Uraian Progres Report tidak lagi kosong**: kelompok pekerjaan bernomor huruf (A, B, C, … — format laporan
+  fisik hasil aplikasi) sekarang dikenali, selain Romawi (I, II, …). Berlaku untuk TS, Progres Report mingguan &
+  bulanan, realisasi per kelompok, dan tabel bobot Laporan Akhir. Sub-kelompok `A.1` juga dikenali.
+- **BAB III 3.1 Mobilisasi Personil Konsultan Supervisi hanya berisi personil konsultan** (Team Leader,
+  Inspector); personil kontraktor tidak lagi ikut. Waktu mobilisasi = SPK paling awal s/d akhir paling lambat
+  dari semua paket.
+- **Excel Laporan Pengawasan langsung di folder output** yang diset (tanpa subfolder "LAPORAN MINGGUAN DAN
+  BULANAN" / subfolder per paket). Tombol buka Excel tetap menemukan file di letak lama.
+
+### Perombakan UI/UX ke Qt (PySide6) bergaya iOS & pembersihan direktori
+- **Migrasi UI ke Qt (`PySide6-Essentials`)**: menggantikan Tkinter/CustomTkinter dengan Qt6 asli agar animasi gulir, sudut membulat, kontrol segmen, grafik kurva S (`QPainter`), dan perpindahan tema Terang/Gelap/Sistem berjalan mulus tanpa flicker.
+- **Struktur folder lebih rapi (`scripts/gui/`)**: komponen tampilan dan dialog dipisahkan secara modular ke `scripts/gui/tema.py`, `scripts/gui/komponen.py`, `scripts/gui/dialog_proyek.py`, dan `scripts/gui/dialog_fisik.py`, sementara seluruh link skrip CLI, `Buka GUI.bat`, `jalankan.bat`, dan `build_exe.py` tetap utuh.
+- **Pembersihan kode mati**: menghapus fungsi dan dialog lama yang sudah tidak terpakai (`JendelaInput`, `JendelaCetak`, `paket_di`, dan handler tab fisik lama).
+- **Laporan Pengawasan tidak lagi berbelit (dari 3 tab menjadi 2 segmen)**:
+  - **Buat Laporan**: menyatukan daftar **Sumber Laporan Fisik** (mode segmen *Satu Paket / Gabungan*, tombol langsung **Atur Foto…** & **Ilustrasi…**, klik 2× baris untuk atur foto), **6 kartu Buat Laporan**, **Pengaturan Output** (*Segmented Control* format dokumen & folder simpan), dan **AI Lokal** dalam kartu lipat berindikator status langsung.
+  - **Data & Pengaturan Proyek**: kontrak pengawasan 2 kolom ringkas, baris logo/kop/TTD dengan pratinjau, 4 slot ilustrasi paket sejajar 1 baris, catatan pengawas, serta daftar kontraktor fisik otomatis dalam kartu lipat.
+- **Bar Aktivitas / Log Proses yang dapat dilipat**: tampil ringkas 1 baris saat idle agar area kerja lega, dan terbuka otomatis saat proses berjalan atau terjadi error.
+- **Penyelarasan dialog & Estimasi RAB**: seluruh 10 tab Estimasi RAB (termasuk edit sel tabel langsung, kurva S QPainter, editor analisa, dan harga daerah) serta seluruh dialog diperbarui ke Qt bergaya iOS.
+
 ### Format berantai RAB → MC-0 → TS: baris hide tetap tersembunyi
 - **Baris yang di-hide di RAB masukan sekarang ikut, tetap tersembunyi** di RAB, MC-0, TS, Mingguan, Realisasi
   Pelaksanaan, Bulanan dan CCO (sebelumnya dibuang). Itemnya tetap dihitung (jumlah & bobot); hasil Scan menampilkan

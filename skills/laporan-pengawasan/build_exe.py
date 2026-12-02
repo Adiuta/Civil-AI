@@ -38,10 +38,21 @@ args = [
     "--collect-data", "docx",
     "--collect-data", "pptx",
     "--collect-all", "pymupdf",
-    "--collect-all", "customtkinter",   # tema & aset tampilan
     "--hidden-import", "gui_laporan",
+    "--hidden-import", "gui.tema",
+    "--hidden-import", "gui.komponen",
+    "--hidden-import", "gui.dialog_proyek",
+    "--hidden-import", "gui.dialog_fisik",
     "--exclude-module", "matplotlib",
     "--exclude-module", "numpy",
+    "--exclude-module", "tkinter",
+    "--exclude-module", "customtkinter",
+    "--exclude-module", "PySide6.QtWebEngineWidgets",
+    "--exclude-module", "PySide6.QtWebEngineCore",
+    "--exclude-module", "PySide6.QtQuick",
+    "--exclude-module", "PySide6.QtQml",
+    "--exclude-module", "PySide6.QtMultimedia",
+    "--exclude-module", "PySide6.Qt3DCore",
 ]
 if os.path.exists(os.path.join(AKAR, "INFO_BUILD.json")):  # info build (ditulis workflow) untuk pembaruan otomatis
     args += data("INFO_BUILD.json")

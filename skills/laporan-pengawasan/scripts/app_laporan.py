@@ -42,14 +42,22 @@ import estimasi_db  # noqa: E402,F401
 import estimasi_hitung  # noqa: E402,F401
 import estimasi_excel  # noqa: E402,F401
 import gui_estimasi  # noqa: E402,F401
+import gui.tema  # noqa: E402,F401
+import gui.komponen  # noqa: E402,F401
+import gui.dialog_proyek  # noqa: E402,F401
+import gui.dialog_fisik  # noqa: E402,F401
+import gui.proyek_fisik  # noqa: E402,F401
 
 
 def cek():
     """Uji kelengkapan bundel: semua library penting bisa diimpor & file bawaan ada. Kode keluar 0 = OK."""
     hasil, gagal = [], False
-    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "tkinter", "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor", "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "customtkinter", "ui", "sampul", "mingguan", "bulanan", "mc100", "cco", "laporan_berantai", "realisasi", "analisa_sheet",
-             "estimasi_db", "estimasi_hitung", "estimasi_excel", "gui_estimasi",
-             "openpyxl.chart", "openpyxl.formula.translate"]
+    modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
+             "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor",
+             "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "ui", "gui.tema", "gui.komponen",
+             "gui.dialog_proyek", "gui.dialog_fisik", "gui.proyek_fisik", "gui_laporan", "sampul", "mingguan",
+             "bulanan", "mc100", "cco", "laporan_berantai", "realisasi", "analisa_sheet", "estimasi_db",
+             "estimasi_hitung", "estimasi_excel", "gui_estimasi", "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom", "pywintypes", "win32timezone"]
     for m in modul:
@@ -182,7 +190,7 @@ def main():
     except Exception:  # noqa: BLE001
         pass
     import gui_laporan
-    gui_laporan.App().mainloop()
+    raise SystemExit(gui_laporan.main())
 
 
 if __name__ == "__main__":

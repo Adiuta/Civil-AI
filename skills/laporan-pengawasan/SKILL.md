@@ -26,7 +26,7 @@ Isian GUI disimpan per **proyek** di `%APPDATA%\laporan-pengawasan\data\proyek\<
 ```
 laporan-pengawasan/
 ├── SKILL.md
-├── Buka GUI.bat              <- GUI (Tkinter): pilih folder, model AI, periode, tombol aksi
+├── Buka GUI.bat              <- GUI (PySide6): kelola proyek, sumber laporan fisik, model AI, periode, tombol aksi
 ├── jalankan.bat              <- menu teks: laporan lengkap / PPT mingguan / PPT bulanan
 ├── setup_ai_lokal.bat        <- pasang Ollama + model, simpan log uji
 ├── PANDUAN-AI-LOKAL.md       <- pasang Ollama + model untuk narasi offline
@@ -35,7 +35,7 @@ laporan-pengawasan/
 ├── konfigurasi_laporan.json      <- catatan mingguan/bulanan, kendala, kota, dll.
 ├── template/                 <- template BAWAAN (dipakai jika proyek tidak punya folder template/)
 │   ├── TEMPLATE COVER.docx, TEMPLATE LAPORAN AKHIR.docx, TEMPLATE BELAKANG.docx, TEMPLATE BREAK.docx
-│   ├── Laporan Pengawasan.xlsm (sheet Database, TS, M (1)) + Laporan Pengawasan.xlsx
+│   ├── Laporan Pengawasan.xlsm (sheet Database, TS, M (1))
 │   └── (opsional) TEMPLATE PRESENTASI.pptx  <- master slide kantor; jika ada, dipakai buat_ppt.py
 ├── src/                      <- logo_perusahaan.png, logo_opd.png, tanda tangan direktur.png (tanda tangan tidak disimpan di git)
 └── scripts/

@@ -107,6 +107,16 @@ def is_romawi(v):
     return isinstance(v, str) and v.strip() != "" and bool(RE_ROMAWI.match(v.strip()))
 
 
+def is_kelompok(v):
+    """Nomor kelompok pekerjaan: Romawi (I, II, ...) atau huruf besar tunggal (A, B, ...)."""
+    return is_romawi(v) or (isinstance(v, str) and bool(re.fullmatch(r"[A-Z]", v.strip())))
+
+
+def is_subkelompok(v):
+    """Nomor sub-kelompok: I.1, II.3, A.1, B.2, ..."""
+    return isinstance(v, str) and bool(re.fullmatch(r"(?:[IVX]+|[A-Z])\.\d+", v.strip()))
+
+
 def tgl_id(d):
     return f"{d.day:02d} {BULAN[d.month - 1]} {d.year}"
 
@@ -348,13 +358,13 @@ def baca_rab(ws):
             real_cost = float(j); break
         bs = txt(b)
         if not mulai:
-            if is_romawi(bs) and txt(c):
+            if is_kelompok(bs) and txt(c):
                 mulai = True
             else:
                 continue
-        if is_romawi(bs) and txt(c):
+        if is_kelompok(bs) and txt(c):
             rows.append({"jenis": "group", "no": bs, "nama": txt(c)}); parent = None
-        elif re.match(r"^[IVX]+\.\d+$", bs):
+        elif is_subkelompok(bs):
             rows.append({"jenis": "sub", "no": bs, "nama": txt(c)}); parent = None
         elif isinstance(j, (int, float)) and j and (txt(c) or txt(d_)) and f != "JUMLAH":
             nm = nama_item(c, d_, parent)
@@ -399,7 +409,7 @@ def baca_ts(ws):
         b, cc = txt(ws.cell(r, 2).value), txt(ws.cell(r, 3).value)
         if txt(ws.cell(r, 5).value).upper() == "JUMLAH" or txt(ws.cell(r, 2).value).upper() == "RENCANA":
             break
-        if is_romawi(b) and cc:
+        if is_kelompok(b) and cc:
             cur = {"no": b, "nama": cc, "minggu": [0.0] * len(cols)}; groups.append(cur); continue
         if cur is None:
             continue
@@ -433,9 +443,9 @@ def baca_item_jadwal(ws):
             break
         b, c, d_ = txt(ws.cell(r, 2).value), ws.cell(r, 3).value, ws.cell(r, 4).value
         bobot = ws.cell(r, col_b).value
-        if is_romawi(b) and txt(c):
+        if is_kelompok(b) and txt(c):
             rows.append({"jenis": "group", "no": b, "nama": re.sub(r"\s+", " ", txt(c))}); parent = None
-        elif re.match(r"^[IVX]+\.\d+$", b):
+        elif is_subkelompok(b):
             rows.append({"jenis": "sub", "no": b, "nama": re.sub(r"\s+", " ", txt(c))}); parent = None
         elif isinstance(bobot, (int, float)) and bobot > 0 and (txt(c) or txt(d_)):
             rows.append({"jenis": "item", "no": b if b and txt(c) != "-" else "-",
@@ -479,9 +489,9 @@ def baca_mingguan(ws):
             jumlah_row = r; break
         b, c, d_ = txt(ws.cell(r, 2).value), ws.cell(r, 3).value, ws.cell(r, 4).value
         bobot = ws.cell(r, 10).value
-        if is_romawi(b) and txt(c):
+        if is_kelompok(b) and txt(c):
             cur_g = b; parent = None; continue
-        if re.match(r"^[IVX]+\.\d+$", b):
+        if is_subkelompok(b):
             parent = None; continue
         if not isinstance(bobot, (int, float)) or not bobot:
             if txt(c) and txt(c) not in ("0", "-"):
@@ -1317,9 +1327,103 @@ def ekspor_pdf(fn, path):
                            "sebelumnya yang masih terbuka, atau pilih folder hasil di disk lokal.") from pertama
 
 
-def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None):
+def daftar_sheet_excel(path):
+    """Kembalikan {'sheets': [...], 'minggu': [1, ...], 'bulan': [1, ...]} dari file Excel pengawasan."""
+    hasil = {"sheets": [], "minggu": [], "bulan": []}
+    if not path or not os.path.isfile(path):
+        return hasil
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True)
+        names = list(wb.sheetnames)
+        wb.close()
+    except Exception:  # noqa: BLE001
+        return hasil
+    hasil["sheets"] = names
+    for nm in names:
+        m = re.match(r"^([MB])\s*\((\d+)\)$", nm.strip(), re.I)
+        if m:
+            (hasil["minggu"] if m.group(1).upper() == "M" else hasil["bulan"]).append(int(m.group(2)))
+    hasil["minggu"].sort()
+    hasil["bulan"].sort()
+    return hasil
+
+
+def _salin_sheet_tersimpan(wb, xl, out_xlsx, lembar):
+    """Salin sheet M (k) / B (b) lama di out_xlsx yang tidak ada di `lembar` ke `wb`,
+    lalu bersihkan prefiks workbook eksternal agar rumus tetap terhubung ke TS & Database."""
+    if not os.path.exists(out_xlsx):
+        return set()
+    lembar_set = set(lembar)
+    try:
+        r_wb = openpyxl.load_workbook(out_xlsx, read_only=True)
+        lama_names = [s for s in r_wb.sheetnames if re.match(r"^[MB] \(\d+\)$", s) and s not in lembar_set]
+        r_wb.close()
+    except Exception:  # noqa: BLE001
+        return set()
+    if not lama_names:
+        return set()
+    tmp_dir = tempfile.mkdtemp(prefix="lap_pengawasan_lama_")
+    tmp_old = os.path.join(tmp_dir, "lama.xlsx")
+    shutil.copy2(out_xlsx, tmp_old)
+    wb_old = None
+    tersimpan = set()
+    try:
+        wb_old = xl.Workbooks.Open(os.path.abspath(tmp_old))
+        tag_full = os.path.dirname(os.path.abspath(tmp_old)) + f"\\[{wb_old.Name}]"
+        tag_ext = f"[{wb_old.Name}]"
+        for s in lama_names:
+            try:
+                wb.Worksheets(s).Delete()
+            except Exception:  # noqa: BLE001
+                pass
+            wb_old.Worksheets(s).Copy(None, wb.Worksheets(wb.Worksheets.Count))
+            ws_baru = wb.Worksheets(wb.Worksheets.Count)
+            if ws_baru.Name != s:
+                try:
+                    ws_baru.Name = s
+                except Exception:  # noqa: BLE001
+                    pass
+            for tag in (tag_full, tag_ext):
+                try:
+                    ws_baru.Cells.Replace(tag, "", 2)
+                except Exception:  # noqa: BLE001
+                    pass
+            tersimpan.add(ws_baru.Name)
+    finally:
+        if wb_old is not None:
+            try:
+                wb_old.Close(False)
+            except Exception:  # noqa: BLE001
+                pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    return tersimpan
+
+
+def _urutkan_sheet(wb):
+    def kunci(nama):
+        u = nama.strip().upper()
+        if u == "DATABASE":
+            return (0, 0, "")
+        if u == "TS":
+            return (1, 0, "")
+        if u == "TS ADD":
+            return (2, 0, "")
+        m = re.match(r"^(B|M)\s*\((\d+)\)$", u)
+        if m:
+            return (3 if m.group(1) == "B" else 4, int(m.group(2)), "")
+        return (5, 0, u)
+
+    urut = sorted((ws.Name for ws in wb.Worksheets), key=kunci)
+    for pos, nm in enumerate(urut, 1):
+        ws = wb.Worksheets(nm)
+        if ws.Index != pos:
+            ws.Move(wb.Worksheets(pos))
+
+
+def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None, lanjut=True):
     """Simpan .xlsx, dan (jika pdf_dir) ekspor PDF berurutan: TS, B (1..), M (1..).
-    lembar: hanya ekspor sheet-sheet ini (mis. ["M (7)"]) — dipakai laporan mingguan/bulanan saja.
+    lembar: hanya ekspor/buat baru sheet periode ini (mis. ["M (7)"]); bila lanjut=True dan out_xlsx
+    sudah ada, sheet M/B periode lain yang ada di out_xlsx tetap dipertahankan (sambung sheet).
     Kembalikan daftar path PDF sesuai urutan itu."""
     hasil = []
     try:
@@ -1336,11 +1440,25 @@ def selesai_excel(wb, xl, out_xlsx, pdf_dir, awalan="", lembar=None):
                 ekspor_pdf(lambda q: wb.Worksheets(s).ExportAsFixedFormat(0, q), p)
                 hasil.append(p)
         if lembar is not None:
-            # laporan mingguan / bulanan: file hanya berisi sheet periode yang dipilih (+ Database & TS); sheet M / B
-            # lain dihapus (sheet M & B hanya merujuk Database & TS, jadi tidak ada rumus yang putus)
+            tersimpan = _salin_sheet_tersimpan(wb, xl, out_xlsx, lembar) if lanjut else set()
+            simpan_mb = set(lembar) | tersimpan
             for ws in list(wb.Worksheets):
-                if re.match(r"^[MB] \(\d+\)$", ws.Name) and ws.Name not in lembar:
+                if re.match(r"^[MB] \(\d+\)$", ws.Name) and ws.Name not in simpan_mb:
                     ws.Delete()
+            _urutkan_sheet(wb)
+            if tersimpan:
+                xl.CalculateFull()
+                wb.Worksheets("Database").Activate()
+                log(f"    + menyambung Excel: mempertahankan {len(tersimpan)} sheet lama "
+                    f"({', '.join(sorted(tersimpan))})")
+        if os.path.exists(out_xlsx):
+            cad_dir = os.path.join(os.path.dirname(os.path.abspath(out_xlsx)), "_cadangan")
+            os.makedirs(cad_dir, exist_ok=True)
+            nm_b, ext_b = os.path.splitext(os.path.basename(out_xlsx))
+            try:
+                shutil.copy2(out_xlsx, os.path.join(cad_dir, f"{nm_b} {dt.datetime.now():%Y%m%d-%H%M%S}{ext_b}"))
+            except OSError:
+                pass
         # simpan di folder temp lokal dulu, lalu dipindah (Excel gagal menyimpan langsung ke Google Drive / jaringan)
         tmp_x = os.path.join(tempfile.mkdtemp(prefix="lap_pengawasan_x_"), os.path.basename(out_xlsx))
         wb.SaveAs(os.path.abspath(tmp_x), 51)
@@ -1400,9 +1518,9 @@ def isi_tabel_bobot(t_bobot, item):
     tmpl = {"group": None, "item": None, "sub": None, "dash": None}
     for r in rows[1:-1]:
         no = r.cells[0].text.strip()
-        if is_romawi(no) and tmpl["group"] is None:
+        if is_kelompok(no) and tmpl["group"] is None:
             tmpl["group"] = copy.deepcopy(r._tr)
-        elif re.match(r"^[IVX]+\.\d+$", no) and tmpl["sub"] is None:
+        elif is_subkelompok(no) and tmpl["sub"] is None:
             tmpl["sub"] = copy.deepcopy(r._tr)
         elif no == "-" and tmpl["dash"] is None:
             tmpl["dash"] = copy.deepcopy(r._tr)
@@ -1498,18 +1616,17 @@ def isi_tabel_laporan_akhir(path_in, path_out, paket, cfg):
         p.paragraph_format.keep_together = True   # dan tidak terbelah di pergantian halaman
         isi_tabel_bobot(t, d.get("item") or d["rab"])
 
-    # tabel personil: tim konsultan sekali, lalu tim kontraktor tiap paket
+    # tabel personil (3.1 Mobilisasi Personil Konsultan Supervisi): hanya tim konsultan pengawas
     t_p = next((t for t in doc.tables if "PERSONIL" in t.rows[0].cells[1].text.upper()), None)
     if t_p is not None:
         tmp = copy.deepcopy(t_p.rows[1]._tr)
         for r in list(t_p.rows[1:]):
             r._tr.getparent().remove(r._tr)
         d0 = paket[0][1]
-        baris = [(nm, jab, periode(d0["tglspk"], d0["tgl_akhir"]))
+        mulai = min(d["tglspk"] for _, d in paket)
+        akhir = max(d["tgl_akhir"] for _, d in paket)
+        baris = [(nm, jab, periode(mulai, akhir))
                  for nm, jab in orang_tim(d0["konsultan_tim"], d0.get("konsultan", ""), "konsultan")]
-        for label, d in paket:
-            per = periode(d["tglspk"], d["tgl_akhir"])
-            baris += [(nm, jab, per) for nm, jab in orang_tim(d["kontraktor_tim"], d.get("kontraktor", ""), "kontraktor")]
         for i, (nm, jab, per) in enumerate(baris, 1):
             tr = copy.deepcopy(tmp)
             t_p._tbl.append(tr)
@@ -2316,6 +2433,8 @@ def main():
                     help="hanya paket ini (boleh diulang / sebagian nama). Default: semua paket")
     ap.add_argument("--tanpa-pdf", action="store_true", help="Jangan buat PDF gabungan")
     ap.add_argument("--hanya-pdf", action="store_true", help="Hasil PDF saja (Excel/Word bahan PDF dihapus)")
+    ap.add_argument("--timpa", action="store_true",
+                    help="Timpa Excel pengawasan dari awal (default: sambung/tambah sheet pada file yang ada)")
     ap.add_argument("--pdf", action="store_true", help=argparse.SUPPRESS)  # kompatibel versi lama
     ap.add_argument("--data", default="LAPORAN FISIK.xlsx")
     a = ap.parse_args()
@@ -2400,8 +2519,7 @@ def main():
                 log(f"    {pk['label'] or 'paket'}: {', '.join(lembar)}")
             nama = f"Laporan Pengawasan {pk['label']}" if multi else nama_hasil("Laporan Pengawasan", out_dir, "")
             lbl = f"[{pk['label']}] " if multi else ""
-            folder_x = os.path.join(out_dir, pk["label"] if multi else "LAPORAN MINGGUAN DAN BULANAN")
-            os.makedirs(folder_x, exist_ok=True)
+            folder_x = out_dir  # langsung di folder output yang diset (tanpa subfolder)
             # hasil cukup .xlsx (tanpa makro): template diisi di salinan kerja di folder sementara, lalu disimpan
             # sebagai .xlsx di folder hasil; salinan kerja dihapus. .xlsm sisa versi lama di folder hasil dibuang.
             lama = os.path.join(folder_x, nama + ".xlsm")
@@ -2414,8 +2532,10 @@ def main():
             try:
                 wb, xl = buat_excel(pk["d"], cfg, tpl_x, os.path.join(kerja_dir, "kerja.xlsm"), pk["src"], peringatan,
                                     lbl)
-                pk["xlsx"] = os.path.join(folder_x, nama + ".xlsx")
-                pk["pdf"] = selesai_excel(wb, xl, pk["xlsx"], pdf_dir, f"{i:02d} ", lembar)
+                tujuan_x = os.path.join(kerja_dir if a.hanya_pdf else folder_x, nama + ".xlsx")
+                pk["xlsx"] = None if a.hanya_pdf else tujuan_x
+                pk["pdf"] = selesai_excel(wb, xl, tujuan_x, pdf_dir, f"{i:02d} ", lembar,
+                                          lanjut=(not a.timpa and not a.hanya_pdf))
             finally:
                 shutil.rmtree(kerja_dir, ignore_errors=True)
         if not paket:
