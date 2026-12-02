@@ -336,11 +336,9 @@ KONTRAK = (
                              ("pelaksana", "Pelaksana"), ("k3", "Petugas K3"),
                              ("konsultan", "Konsultan pengawas"), ("dirkonsultan", "Direktur konsultan"),
                              ("teamleader", "Team leader"), ("inspector", "Inspector"))),
-    ("Pejabat & Kop OPD", (("ppk", "PPK"), ("nipppk", "NIP PPK"), ("pptk", "PPTK"), ("nippptk", "NIP PPTK"),
-                           ("opd1", "Jabatan OPD baris 1"), ("opd2", "Jabatan OPD baris 2"),
-                           ("opd3", "Jabatan OPD baris 3"), ("pemda", "Kop: pemerintah"),
-                           ("dinas1", "Kop: dinas baris 1"), ("dinas2", "Kop: dinas baris 2"),
-                           ("alamat", "Kop: alamat"))),
+    ("Satker & Pejabat", (("satker", "Satker (Satuan Kerja / Dinas)"), ("ppk", "PPK"), ("nipppk", "NIP PPK"),
+                          ("pptk", "PPTK"), ("nippptk", "NIP PPTK"), ("opd1", "Jabatan OPD baris 1"),
+                          ("opd2", "Jabatan OPD baris 2"), ("opd3", "Jabatan OPD baris 3"))),
 )
 KUNCI_WAKTU = ("tglspk", "tglspmk", "waktu")
 
@@ -353,6 +351,11 @@ def teks_kontrak(key, v):
         t = _tgl(v)
         if t:
             return f"{t.day:02d}/{t.month:02d}/{t.year}"
+    if key in ("nilaispk", "pagu"):
+        import laporan_lengkap as ll
+        n = ll._rupiah(v)
+        if n is not None:
+            return f"{n:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
     if isinstance(v, float) and v.is_integer():
         return str(int(v))
     return str(v)
@@ -878,6 +881,42 @@ def nilai_rab(data):
     rc = sum(float(b.get("jumlah") or 0) for b in data["rab"]["baris"] if b["jenis"] in ("item", "subitem"))
     ppn = float(data["rab"].get("ppn") or 0.11)
     return rc, ppn, rc * (1 + ppn)
+
+
+def proyek_kosong():
+    """Data proyek baru tanpa isi: data kontrak diketik di aplikasi, RAB diambil dari file di tab RAB."""
+    return {
+        "versi": VERSI, "sumber": {"jenis": "kosong", "file": "", "snapshot": "", "sheet_rab": ""},
+        "output": "", "langkah": ["mc0", "kurva", "mingguan"], "kontrak": {}, "kop": {},
+        "rab": {"sheet": "", "baris": [], "ppn": 0.11, "info": {}, "kepala": {}, "ada_sheet_analisa": False},
+        "jadwal": {"minggu": [], "pemeliharaan": 180}, "pekerjaan": [],
+        "harian": {"minggu": "semua", "libur": "", "ahsp": ""}, "status": {},
+    }
+
+
+def pasang_rab(data, rab, folder):
+    """Pasang hasil scan RAB (baca_rab.baca) ke data proyek: salinan file RAB ke folder/sumber, isian kontrak yang
+    masih kosong diisi dari kop RAB, jadwal item disusun otomatis bila minggu sudah ada (volume mingguan item yang
+    sama dipertahankan)."""
+    d_sumber = os.path.join(folder, "sumber")
+    os.makedirs(d_sumber, exist_ok=True)
+    snap = ""
+    if rab.get("path") and os.path.isfile(rab["path"]):
+        snap = os.path.join(d_sumber, os.path.basename(rab["path"]))
+        if os.path.abspath(snap) != os.path.abspath(rab["path"]):
+            shutil.copy2(rab["path"], snap)
+    data["sumber"] = {"jenis": "rab", "file": rab.get("path") or "",
+                      "snapshot": os.path.relpath(snap, folder) if snap else "", "sheet_rab": rab.get("sheet", ""),
+                      "waktu": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+    k = data.setdefault("kontrak", {})
+    for key, v in (rab.get("info") or {}).items():
+        if v not in (None, "") and not k.get(key):
+            k[key] = aman_json(v)
+    data["rab"] = aman_json({kk: v for kk, v in rab.items() if kk not in ("path", "asli")})
+    if not (data.get("jadwal") or {}).get("minggu"):
+        data.setdefault("jadwal", {})["minggu"] = minggu_dari_kontrak(k)
+    data["pekerjaan"] = pekerjaan_dari_rab(data, susun=bool(data["jadwal"]["minggu"]))
+    tandai_edit(data, struktur=True)
 
 
 def proyek_dari_rab(rab, kontrak, folder, output, langkah=None, pemeliharaan=180, log=print):

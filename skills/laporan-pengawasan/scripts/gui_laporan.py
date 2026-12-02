@@ -55,7 +55,7 @@ from gui.dialog_fisik import JendelaCCO, JendelaKurvaS, JendelaLengkap, JendelaM
 from gui.dialog_proyek import DialogPeriode, DialogProyek, DialogSetupPengawasan, JendelaFoto, JendelaUpdate  # noqa: E402
 from gui.proyek_fisik import GudangFisik, KUNCI_FISIK, URUTAN_TAHAP, deteksi_tahap_excel, ringkas_tahap  # noqa: E402
 from gui.panel_fisik import BarDataFisik, KonteksFisik, PanelKurva, PanelMingguan  # noqa: E402
-from gui.editor_fisik import PanelCCO, PanelJadwal, PanelKontrak, PanelOutput, PanelRAB, WizardProyekFisik  # noqa: E402
+from gui.editor_fisik import PanelCCO, PanelJadwal, PanelKontrak, PanelOutput, PanelRAB  # noqa: E402
 from gui.tabel_fisik import PanelBulanan, PanelMC0, PanelMC100  # noqa: E402
 from gui.harian_fisik import PanelHarian  # noqa: E402
 
@@ -378,6 +378,8 @@ class App(QMainWindow):
         ui.segarkan_semua()
         if hasattr(self, "tv"):
             self._segarkan_warna_paket()
+        if hasattr(self, "kt_fisik") and self.kt_fisik.data is not None:
+            self.muat_data_fisik()  # warna sel tabel (latar edit / kuning / merah) mengikuti tema baru
 
     # ------------------------------------------------------------ susunan utama
     def _bangun(self):
@@ -1820,46 +1822,18 @@ class App(QMainWindow):
         self._perbarui_log_visibilitas()
 
     def _proyek_fisik_baru(self):
-        """Proyek baru: wizard (scan RAB -> data kontrak -> output) langsung jadi data proyek; atau proyek kosong."""
+        """Proyek baru: cukup nama, langsung ke ruang kerja tab Data Proyek › Data Kontrak (data kontrak diketik,
+        RAB diambil dari file di tab RAB, lokasi file Excel dipilih saat Excel dibuat)."""
         if hasattr(self, "pn_mingguan"):
             self.pn_mingguan.simpan_sekarang()
-        k_aktif = (self.kt_fisik.data or {}).get("kontrak") if hasattr(self, "kt_fisik") else None
-        from PySide6.QtWidgets import QDialog
-        wz = WizardProyekFisik(self, kontrak_awal=k_aktif)
-        if wz.exec() != QDialog.DialogCode.Accepted or not wz.hasil:
+        nama = self._tanya_nama("Proyek Laporan Fisik Baru")
+        if not nama:
             return
-        h = wz.hasil
-        if not wz.kosong:
-            import data_fisik as dfm
-            pid = self.gudang_fisik.baru(h["nama"], {"file_kerja": h["output"]})
-            folder = os.path.join(self.gudang_fisik.dir_proyek, pid)
-            try:
-                data = dfm.proyek_dari_rab(h["rab"], h["kontrak"], folder, h["output"], h["langkah"])
-                dfm.simpan(folder, data)
-            except Exception as e:  # noqa: BLE001
-                ui.galat(self, "Proyek Baru", f"Gagal menyusun data proyek:\n{e}")
-                return
-            self._buka_ruang_fisik(pid)
-            self.ke_tab_fisik(1, 1)  # Perencanaan > Time Schedule: periksa jadwal hasil susun otomatis
-            if h.get("bangun"):
-                self.bar_data_fisik._jalankan(["bangun", "--output", h["output"]], "Buat Excel laporan fisik",
-                                              h["output"])
-            return
-        nama = h["nama"]
-        isi = {}
-        if self.fisik_data and ui.tanya_ya_tidak(
-                self, "Proyek Baru",
-                "Salin data kontrak, nama OPD & kop dari proyek fisik yang sedang dibuka?"):
-            leng = self.fisik_data.get("lengkap") or {}
-            isi["lengkap"] = {
-                "data": dict(leng.get("data") or {}),
-                "kop_dinas": leng.get("kop_dinas", ""),
-                "kop_kontraktor": leng.get("kop_kontraktor", ""),
-                "kop_pengawas": leng.get("kop_pengawas", ""),
-                "kuning": leng.get("kuning", True),
-            }
-        pid = self.gudang_fisik.baru(nama, isi)
+        import data_fisik as dfm
+        pid = self.gudang_fisik.baru(nama, {})
+        dfm.simpan(os.path.join(self.gudang_fisik.dir_proyek, pid), dfm.proyek_kosong())
         self._buka_ruang_fisik(pid)
+        self.ke_tab_fisik(0, 0)
 
     def _fisik_dari_excel(self):
         p, _ = QFileDialog.getOpenFileName(

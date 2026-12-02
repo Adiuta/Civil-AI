@@ -15,7 +15,7 @@ import data_fisik as df
 from . import komponen as ui
 from . import tema
 from .editor_fisik import _PanelData, _sel, _tinggi_tabel
-from .panel_fisik import angka, baca_angka
+from .panel_fisik import angka, baca_angka, rp, vol
 
 
 def _kartu_tabel(induk_lay, kolom, stretch=("uraian",), catatan="", edit=False):
@@ -49,7 +49,7 @@ def _baris_total(tv, label, nilai, kolom_nilai, n_kolom):
         tv.setItem(r, c, _sel(""))
     tv.setItem(r, 1, _sel(label, "e", tebal=True))
     for c, v in nilai.items():
-        tv.setItem(r, c, _sel(angka(v, 2), "e", tebal=True))
+        tv.setItem(r, c, _sel(rp(v), "e", tebal=True))
 
 
 def _isi_total(tv, total, peta, n_kolom, ppn_persen):
@@ -120,10 +120,10 @@ class PanelMC0(_PanelData):
             self._idx.append(b["i"])
             item, judul, kiri = _kiri(b)
             if item:
-                nilai = kiri + [b["sat"], angka(b["vol"]), angka(b["harga"], 2), angka(b["jumlah"], 2),
-                                angka(b["vol_mc0"]), angka(b["jumlah_mc0"], 2), angka(b["tambah"] or None),
-                                angka(b["j_tambah"] or None, 2), angka(b["kurang"] or None),
-                                angka(b["j_kurang"] or None, 2),
+                nilai = kiri + [b["sat"], vol(b["vol"]), rp(b["harga"]), rp(b["jumlah"]),
+                                vol(b["vol_mc0"]), rp(b["jumlah_mc0"]), vol(b["tambah"] or None),
+                                rp(b["j_tambah"] or None), vol(b["kurang"] or None),
+                                rp(b["j_kurang"] or None),
                                 angka(b["bobot"], 3, False) if b.get("bobot") is not None else ""]
             else:
                 nilai = kiri + [""] * (len(KOLOM_MC0) - 2)
@@ -244,8 +244,8 @@ class PanelBulanan(_PanelData):
             self.tv.insertRow(r)
             item, judul, kiri = _kiri(x)
             if item:
-                nilai = kiri + [angka(x.get("vol")), x.get("sat") or "", angka(x.get("bobot"), 3, False),
-                                angka(x["sd_lalu"] or None), angka(x["ini"]), angka(x["sd_ini"] or None),
+                nilai = kiri + [vol(x.get("vol")), x.get("sat") or "", angka(x.get("bobot"), 3, False),
+                                vol(x["sd_lalu"] or None), vol(x["ini"]), vol(x["sd_ini"] or None),
                                 angka(x["persen"], 2, False) if x["sd_ini"] else "",
                                 angka(x["thd_bobot"], 3, False) if x["sd_ini"] else ""]
             else:
@@ -303,10 +303,10 @@ class PanelMC100(_PanelData):
             self.tv.insertRow(r)
             item, judul, kiri = _kiri(b)
             if item:
-                nilai = kiri + [b["sat"], angka(b["vol"]), angka(b["harga"], 2), angka(b["jumlah"], 2),
-                                angka(b["vol_mc0"]), angka(b["jumlah_mc0"], 2), angka(b["vol100"] or None),
-                                angka(b["jumlah100"] or None, 2),
-                                (("+" if b["selisih"] > 0 else "") + angka(b["selisih"])) if b["selisih"] else ""]
+                nilai = kiri + [b["sat"], vol(b["vol"]), rp(b["harga"]), rp(b["jumlah"]),
+                                vol(b["vol_mc0"]), rp(b["jumlah_mc0"]), vol(b["vol100"] or None),
+                                rp(b["jumlah100"] or None),
+                                (("+" if b["selisih"] > 0 else "") + vol(b["selisih"])) if b["selisih"] else ""]
             else:
                 nilai = kiri + [""] * (len(KOLOM_MC100) - 2)
             for c, v in enumerate(nilai):

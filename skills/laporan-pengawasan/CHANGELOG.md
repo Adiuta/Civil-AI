@@ -21,6 +21,30 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik: proyek baru langsung ke ruang kerja, format angka & uang
+- **+ Buat Proyek** cukup mengisi nama, lalu langsung membuka **1 · Data Proyek › Data Kontrak** (wizard di awal
+  dihapus). RAB diambil di tab **RAB › Ambil RAB dari File…** (pilih sheet, AHSP bawaan untuk item tanpa analisa;
+  isian kontrak yang kosong terisi dari kop RAB; volume mingguan item yang sama dipertahankan bila RAB diganti).
+  Jadwal tersusun otomatis begitu RAB ada dan Tanggal SPK & Waktu pelaksanaan terisi. Lokasi file Excel dipilih
+  saat Excel pertama kali dibuat.
+- **Isian uang** (Nilai SPK, Pagu, Harga Satuan RAB, Harga CCO): titik ribuan & koma desimal muncul otomatis saat
+  mengetik (mis. ketik 42549108,41 → 42.549.108,41).
+- **Tampilan angka**: volume 2 desimal (10,20), uang dengan pemisah ribuan 2 desimal (154.047,30), bobot 3
+  desimal (4,099) di semua tabel (RAB, MC-0, Time Schedule, Mingguan, Harian, Bulanan, MC-100, CCO).
+- **Time Schedule**: kolom Σ dihapus — hanya satu kolom Bobot (dibulatkan 3 desimal); bila jumlah porsi per minggu
+  belum sama dengan bobot, sel Bobot merah (tooltip: jumlah porsi & selisih).
+- Warna sel tabel (kolom edit, kuning, merah) ikut berganti saat tema Terang/Gelap diganti (sebelumnya warna tema
+  lama tertinggal: sel gelap dengan teks gelap di tema Terang).
+
+### Laporan Fisik: kop COVER berupa gambar & isian Satker di Data Kontrak
+- Isian teks "Kop: pemerintah / dinas baris 1 / dinas baris 2 / alamat" diganti **input gambar kop** di tab
+  Data Kontrak: Kop dinas · Kop kontraktor · Kop pengawas, masing-masing dengan **pratinjau gambar**, Pilih Gambar…
+  & Hapus (dipindah dari tab Output Excel; hanya path gambar yang disimpan).
+- Isian baru **Satker (Satuan Kerja / Dinas)** (grup "Satker & Pejabat", juga di wizard proyek baru): ditulis ke
+  sheet Database (label SATKER, sel F7), dibaca kembali saat Ambil dari Excel, dan dikenali dari file data kontrak
+  (SATKER / SATUAN KERJA / SKPD).
+- Ambil dari Excel kini juga membaca blok data tambahan Database (kop teks, pagu, satker).
+
 ### Laporan Fisik: editor Laporan Harian di aplikasi
 - Sub-tab **3 · Laporan Berkala › Harian** (urutan: Mingguan · Harian · Bulanan · Realisasi Pelaksanaan): pilih
   minggu & hari (‹ › pindah hari/minggu); tabel **Pekerjaan yang dilaksanakan** (uraian, volume, satuan),

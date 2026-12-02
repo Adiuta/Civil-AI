@@ -25,7 +25,7 @@ import data_fisik as df
 from . import komponen as ui
 from . import tema
 from .editor_fisik import _PanelData, _sel, _tinggi_tabel
-from .panel_fisik import angka, baca_angka
+from .panel_fisik import angka, baca_angka, vol
 
 BAGIAN = (("pekerjaan", "Pekerjaan yang dilaksanakan", (("Uraian pekerjaan", 260, "w"), ("Volume", 80, "e"),
                                                          ("Sat", 56, "center"))),
@@ -76,7 +76,10 @@ class _TabelBagian(QWidget):
             r = self.tv.rowCount()
             self.tv.insertRow(r)
             for c, v in enumerate(b):
-                teks = angka(v) if (c > 0 and isinstance(v, (int, float))) else ("" if v is None else str(v))
+                if c > 0 and isinstance(v, (int, float)):
+                    teks = angka(v, 0) if self.kunci == "tenaga" else vol(v)
+                else:
+                    teks = "" if v is None else str(v)
                 self.tv.setItem(r, c, _sel(teks, self.kolom[c][2], edit=edit, bg=c_edit if c > 0 else None))
         self._mengisi = False
         for b in (self.b_tambah, self.b_hapus):

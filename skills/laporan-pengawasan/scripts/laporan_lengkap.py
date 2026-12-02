@@ -59,7 +59,7 @@ DB_LABEL = (("KEGIATAN", "kegiatan"), ("SUB KEGIATAN", "subkegiatan"), ("PEKERJA
             ("NIP PPTK", "nippptk"))
 DATA_KOSONG = {k: "" for _, k in DB_LABEL}
 DATA_KOSONG.update({"dirkontraktor": "", "dirkonsultan": "", "opd1": "", "opd2": "", "opd3": "",
-                    "pemda": "", "dinas1": "", "dinas2": "", "alamat": "", "pagu": None})
+                    "pemda": "", "dinas1": "", "dinas2": "", "alamat": "", "pagu": None, "satker": ""})
 
 
 # MC-0: U = bobot persis (jumlah / real cost x 100), V = bobot 3 desimal yang dipakai TS & laporan (total tepat 100),
@@ -437,6 +437,7 @@ ALIAS_KONTRAK = {
     "waktu": ("WAKTU PELAKSANAAN", "JANGKA WAKTU", "JANGKA WAKTU PELAKSANAAN", "MASA PELAKSANAAN"),
     "tahun": ("TAHUN ANGGARAN", "TA", "T.A."),
     "pagu": ("PAGU", "PAGU ANGGARAN", "NILAI PAGU", "HPS"),
+    "satker": ("SATKER", "SATUAN KERJA", "SATUAN KERJA / DINAS", "SATUAN KERJA PERANGKAT DAERAH", "SKPD", "NAMA SKPD"),
     "kontraktor": ("PENYEDIA/ KONTRAKTOR", "PENYEDIA/KONTRAKTOR", "PENYEDIA", "KONTRAKTOR", "PENYEDIA JASA",
                    "KONTRAKTOR PELAKSANA"),
     "dirkontraktor": ("DIREKTUR KONTRAKTOR", "DIREKTUR PENYEDIA"),
@@ -698,7 +699,7 @@ def ref_periode(tata, jenis, n, kolom):
 
 
 DB_TAMBAHAN = (("KOP PEMERINTAH", "pemda"), ("KOP DINAS 1", "dinas1"), ("KOP DINAS 2", "dinas2"),
-               ("KOP ALAMAT", "alamat"), ("PAGU", "pagu"))
+               ("KOP ALAMAT", "alamat"), ("PAGU", "pagu"), ("SATKER", "satker"))
 DB_PAGU = "Database!$F$6"
 # kunci data -> sel Database (untuk rumus link); nama range template dipakai bila ada
 NAMA_DB = {"kegiatan": "kegiatan", "subkegiatan": "subkegiatan", "pekerjaan": "pekerjaan", "lokasi": "lokasi",
@@ -707,7 +708,7 @@ NAMA_DB = {"kegiatan": "kegiatan", "subkegiatan": "subkegiatan", "pekerjaan": "p
            "pelaksana": "pelaksana", "k3": "petugask3", "konsultan": "konsultan", "dirkonsultan": "dirkonsultan",
            "teamleader": "teamleader", "inspector": "inspector", "ppk": "ppk", "nipppk": "nipppk", "pptk": "pptk",
            "nippptk": "nippptk", "pemda": "Database!$F$2", "dinas1": "Database!$F$3", "dinas2": "Database!$F$4",
-           "alamat": "Database!$F$5", "pagu": DB_PAGU}
+           "alamat": "Database!$F$5", "pagu": DB_PAGU, "satker": "Database!$F$7"}
 
 
 def db_ref(key, P=None):

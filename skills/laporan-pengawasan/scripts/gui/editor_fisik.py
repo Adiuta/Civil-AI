@@ -33,7 +33,7 @@ import data_fisik as df
 
 from . import komponen as ui
 from . import tema
-from .panel_fisik import angka, baca_angka
+from .panel_fisik import DelegasiUang, angka, baca_angka, pasang_format_uang, rp, vol
 
 LANGKAH = (("mc0", "MC-0 (wajib)"), ("kurva", "Kurva S"), ("mingguan", "Laporan Mingguan"),
            ("realpel", "Realisasi Pelaksanaan"), ("bulanan", "Laporan Bulanan"), ("harian", "Laporan Harian"),
@@ -75,6 +75,48 @@ class _PanelData(QWidget):
 
 
 # ------------------------------------------------------------------ data kontrak & pengaturan
+class _InputGambar(QWidget):
+    """Input gambar: judul, pratinjau, tombol Pilih / Hapus."""
+    pilih = Signal()
+    hapus = Signal()
+
+    def __init__(self, judul, parent=None):
+        super().__init__(parent)
+        self.setObjectName("transparan")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        lb = QLabel(judul)
+        lb.setStyleSheet("font-weight: 600;")
+        lay.addWidget(lb)
+        self.pratinjau = QLabel("Belum ada gambar")
+        self.pratinjau.setObjectName("kecil")
+        self.pratinjau.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pratinjau.setFixedHeight(96)
+        self.pratinjau.setStyleSheet(f"border: 1px dashed {tema.warna('GARIS')}; border-radius: 10px;")
+        lay.addWidget(self.pratinjau)
+        self.lbl_path = QLabel("")
+        self.lbl_path.setObjectName("kecil")
+        lay.addWidget(self.lbl_path)
+        rb = QHBoxLayout()
+        rb.addWidget(ui.buat_tombol("Pilih Gambar…", self.pilih.emit, gaya="lembut"))
+        rb.addWidget(ui.buat_tombol("Hapus", self.hapus.emit, gaya="bahaya"))
+        rb.addStretch(1)
+        lay.addLayout(rb)
+
+    def atur(self, path):
+        from PySide6.QtGui import QPixmap
+        if path and os.path.exists(path):
+            pm = QPixmap(path)
+            self.pratinjau.setPixmap(pm.scaled(260, 86, Qt.AspectRatioMode.KeepAspectRatio,
+                                               Qt.TransformationMode.SmoothTransformation))
+        else:
+            self.pratinjau.setPixmap(QPixmap())
+            self.pratinjau.setText("Gambar tidak ditemukan" if path else "Belum ada gambar")
+        self.lbl_path.setText(os.path.basename(path) if path else "")
+        self.lbl_path.setToolTip(path or "")
+
+
 class FormKontrak(QWidget):
     """Grid isian data kontrak (3 kolom grup) — dipakai panel & wizard."""
 
@@ -91,6 +133,8 @@ class FormKontrak(QWidget):
                 lab = QLabel(lb + (" (dd/mm/yyyy)" if key in ("tglspk", "tglspmk") else ""))
                 lab.setObjectName("kecil")
                 e = QLineEdit()
+                if key in ("nilaispk", "pagu"):
+                    pasang_format_uang(e)  # titik ribuan & koma desimal otomatis
                 self.ed[key] = e
                 g.lay_isi.addWidget(lab)
                 g.lay_isi.addWidget(e)
@@ -128,6 +172,20 @@ class PanelKontrak(_PanelData):
         for key, e in self.form.ed.items():
             e.editingFinished.connect(lambda k=key: self._ubah(k))
         lay.addWidget(self.form)
+        g_kop = ui.Grup("Kop COVER (gambar)", catatan="Gambar kop dinas / kontraktor / konsultan untuk sampul. Hanya "
+                                                      "path gambar yang disimpan (file tidak disalin). Kosong = nama "
+                                                      "dinas / perusahaan dari data kontrak.")
+        rk = QHBoxLayout()
+        rk.setSpacing(12)
+        self.kop = {}
+        for key, lb in KOP:
+            g = _InputGambar(lb)
+            g.pilih.connect(lambda k=key: self._pilih_kop(k))
+            g.hapus.connect(lambda k=key: self._set_kop(k, ""))
+            self.kop[key] = g
+            rk.addWidget(g, 1)
+        g_kop.lay_isi.addLayout(rk)
+        lay.addWidget(g_kop)
 
         lay.addStretch(1)
         self._mengisi = False
@@ -140,6 +198,8 @@ class PanelKontrak(_PanelData):
             return
         self._mengisi = True
         self.form.isi(d.get("kontrak"))
+        for key, g in self.kop.items():
+            g.atur((d.get("kop") or {}).get(key, ""))
         self._mengisi = False
 
     def _ubah(self, key):
@@ -159,6 +219,26 @@ class PanelKontrak(_PanelData):
             if ui.tanya_ya_tidak(self, "Jadwal", f"Minggu pelaksanaan sekarang {n} minggu.\n\nSusun ulang jadwal "
                                                  "(time schedule) otomatis? Volume mingguan yang sudah diisi tetap."):
                 df.susun_ulang_jadwal(d)
+        self._simpan()
+
+    def _pilih_kop(self, key):
+        p, _ = QFileDialog.getOpenFileName(self, "Pilih gambar kop", "", "Gambar (*.png *.jpg *.jpeg)")
+        if p:
+            self._set_kop(key, os.path.normpath(p))
+
+    def _set_kop(self, key, path):
+        d = self.kt.data
+        if d is None:
+            return
+        kop = d.setdefault("kop", {})
+        if kop.get(key, "") == path:
+            return
+        if path:
+            kop[key] = path
+        else:
+            kop.pop(key, None)
+        self.kop[key].atur(path)
+        df.tandai_edit(d, struktur=True)
         self._simpan()
 
     def _muat_file(self):
@@ -216,24 +296,6 @@ class PanelOutput(_PanelData):
 
         bawah = QHBoxLayout()
         bawah.setSpacing(12)
-        g_kop = ui.Grup("Kop COVER (gambar dari PC)", catatan="Hanya path gambar yang disimpan (file tidak disalin). "
-                                                            "Kosong = nama dari data kontrak.")
-        self.ed_kop = {}
-        for key, lb in KOP:
-            r = QHBoxLayout()
-            lab = QLabel(lb)
-            lab.setFixedWidth(110)
-            e = QLineEdit()
-            e.setReadOnly(True)
-            self.ed_kop[key] = e
-            r.addWidget(lab)
-            r.addWidget(e, 1)
-            r.addWidget(ui.buat_tombol("Pilih…", lambda _=False, k=key: self._pilih_kop(k), gaya="lembut"))
-            r.addWidget(ui.buat_tombol("Hapus", lambda _=False, k=key: self._set_kop(k, ""), gaya="bahaya"))
-            g_kop.lay_isi.addLayout(r)
-        self.g_kop_w = g_kop
-        bawah.addWidget(g_kop, 3, Qt.AlignmentFlag.AlignTop)
-
         g_set = ui.Grup("Pengaturan laporan (bangun ulang Excel)")
         g_set.lay_isi.addWidget(QLabel("Tahap yang dibuat:"))
         grid = QGridLayout()
@@ -269,7 +331,8 @@ class PanelOutput(_PanelData):
             r.addWidget(e, 1)
             g_set.lay_isi.addLayout(r)
         self.g_set_w = g_set
-        bawah.addWidget(g_set, 2, Qt.AlignmentFlag.AlignTop)
+        bawah.addWidget(g_set, 1, Qt.AlignmentFlag.AlignTop)
+        bawah.addStretch(1)
         lay.addLayout(bawah)
         lay.addStretch(1)
         self._mengisi = False
@@ -277,13 +340,10 @@ class PanelOutput(_PanelData):
     def muat(self):
         d = self.kt.data
         self.bar.segarkan()
-        for w in (self.g_kop_w, self.g_set_w):
-            w.setEnabled(d is not None)
+        self.g_set_w.setEnabled(d is not None)
         if d is None:
             return
         self._mengisi = True
-        for key, e in self.ed_kop.items():
-            e.setText((d.get("kop") or {}).get(key, ""))
         lk = set(d.get("langkah") or [])
         for k, cb in self.cb_lk.items():
             cb.setChecked(k == "mc0" or k in lk)
@@ -292,26 +352,6 @@ class PanelOutput(_PanelData):
         for key in ("minggu", "libur", "ahsp"):
             getattr(self, f"ed_h_{key}").setText(str(h.get(key) or ""))
         self._mengisi = False
-
-    def _pilih_kop(self, key):
-        p, _ = QFileDialog.getOpenFileName(self, "Pilih gambar kop", "", "Gambar (*.png *.jpg *.jpeg)")
-        if p:
-            self._set_kop(key, os.path.normpath(p))
-
-    def _set_kop(self, key, path):
-        d = self.kt.data
-        if d is None:
-            return
-        kop = d.setdefault("kop", {})
-        if kop.get(key, "") == path:
-            return
-        if path:
-            kop[key] = path
-        else:
-            kop.pop(key, None)
-        self.ed_kop[key].setText(path)
-        df.tandai_edit(d, struktur=True)
-        self._simpan()
 
     def _ubah_langkah(self, _k):
         d = self.kt.data
@@ -350,9 +390,15 @@ EDIT_RAB = {0: "no", 1: "uraian", 2: "sat", 3: "vol", 4: "harga"}
 
 
 class PanelRAB(_PanelData):
+    _sig_daftar = Signal(object, str)
+    _sig_rab = Signal(object, str)
+
     def __init__(self, konteks, parent=None):
         super().__init__(konteks, parent)
         self._mengisi = False
+        self._path_rab = ""
+        self._sig_daftar.connect(self._on_daftar)
+        self._sig_rab.connect(self._on_rab)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
@@ -368,6 +414,10 @@ class PanelRAB(_PanelData):
         al.addWidget(self.lbl, 1)
         for p in (self.p_kuning, self.p_rc, self.p_tot):
             al.addWidget(p)
+        self.b_ambil = ui.buat_tombol("Ambil RAB dari File…", self._ambil_rab, gaya="aksi")
+        self.b_ambil.setToolTip("Scan file RAB kontraktor (pilih sheet RAB). Isian RAB di aplikasi diganti; volume "
+                                "mingguan item yang sama dipertahankan.")
+        al.addWidget(self.b_ambil)
         self.b_sisip = ui.buat_tombol("+ Sisip Baris ▾", None, gaya="lembut")
         menu = QMenu(self.b_sisip)
         for jenis, lb in (("item", "Item pekerjaan"), ("subitem", "Sub-item ( - )"), ("induk", "Judul pekerjaan"),
@@ -382,6 +432,7 @@ class PanelRAB(_PanelData):
         kl.setContentsMargins(12, 12, 12, 12)
         self.tv = QTableWidget()
         ui.atur_tabel(self.tv, KOLOM_RAB, stretch_kol=("uraian",), baris_tinggi=30)
+        self.tv.setItemDelegateForColumn(4, DelegasiUang(self.tv))
         self.tv.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
                                 QAbstractItemView.EditTrigger.EditKeyPressed |
                                 QAbstractItemView.EditTrigger.AnyKeyPressed)
@@ -405,7 +456,8 @@ class PanelRAB(_PanelData):
         self.tv.setRowCount(0)
         if not d or not (d.get("rab") or {}).get("baris"):
             self._mengisi = False
-            self.lbl.setText("RAB belum ada di data proyek.")
+            self.lbl.setText("RAB belum ada: klik 'Ambil RAB dari File…' (file RAB kontraktor), atau sisip baris "
+                             "untuk mengetik RAB sendiri.")
             _tinggi_tabel(self.tv)
             return
         item_p = df.item_pekerjaan(d)
@@ -422,8 +474,8 @@ class PanelRAB(_PanelData):
             bg = c_kuning if kuning else None
             bobot = next(bobot_iter, None) if item else None
             vals = [b.get("no") or "", ("    – " if b["jenis"] == "subitem" else "") + (b.get("uraian") or ""),
-                    b.get("sat") or "", angka(b.get("vol")) if item else "",
-                    angka(b.get("harga"), 2) if item else "", angka(b.get("jumlah"), 2) if item else "",
+                    b.get("sat") or "", vol(b.get("vol")) if item else "",
+                    rp(b.get("harga")) if item else "", rp(b.get("jumlah")) if item else "",
                     angka(bobot, 3, False) if item and bobot is not None else "",
                     LABEL_STATUS.get(b.get("status"), "") if item else "", b.get("ket") or ""]
             for c, v in enumerate(vals):
@@ -437,6 +489,75 @@ class PanelRAB(_PanelData):
                            "PERINGATAN" if n_kuning else "REDUP")
         self.lbl.setText(f"Sheet sumber '{d['rab'].get('sheet', '')}' · {len(item_p)} item")
         _tinggi_tabel(self.tv)
+
+    # -- ambil RAB dari file (scan di thread, pilih sheet)
+    def _ambil_rab(self):
+        d = self.kt.data
+        if d is None:
+            return
+        if (d.get("rab") or {}).get("baris") and not ui.tanya_ya_tidak(
+                self, "Ambil RAB dari File", "RAB di aplikasi akan diganti dengan RAB dari file (volume mingguan item "
+                                             "yang sama dipertahankan, data lama dicadangkan). Lanjutkan?"):
+            return
+        p, _ = QFileDialog.getOpenFileName(self, "Pilih file RAB kontraktor", "", "Excel (*.xlsx *.xlsm)")
+        if not p:
+            return
+        self._path_rab = path = os.path.normpath(p)
+        self.b_ambil.setEnabled(False)
+        self.lbl.setText("Memeriksa sheet di file…")
+
+        def kerja():
+            try:
+                import baca_rab as br
+                self._sig_daftar.emit(br.daftar_sheet(path)[1], "")
+            except BaseException as e:  # noqa: BLE001
+                self._sig_daftar.emit(None, str(e))
+        threading.Thread(target=kerja, daemon=True).start()
+
+    def _on_daftar(self, daftar, err):
+        from .dialog_fisik import PilihSheet
+        if err:
+            self.b_ambil.setEnabled(True)
+            ui.galat(self, "Ambil RAB", err)
+            self.muat()
+            return
+        dlg = PilihSheet(self, os.path.basename(self._path_rab), daftar)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.hasil:
+            self.b_ambil.setEnabled(True)
+            self.muat()
+            return
+        path, sheet, kel = self._path_rab, dlg.hasil, dlg.kelompok
+        self.lbl.setText(f"Membaca sheet '{sheet}'…")
+        import buat_laporan as bl
+        ahsp_bawaan = os.path.join(bl.SKILL_DIR, "template", "ahsp_ck_2025.json")
+
+        def kerja():
+            try:
+                import ahsp_ck as ck
+                import baca_rab as br
+                rab = br.baca(path, sheet=sheet, kelompok=kel, ikut_sembunyi=True)
+                if not rab["ada_sheet_analisa"]:
+                    data_ck = ck.muat(ahsp_bawaan)
+                    rab = br.baca(path, data_ck, sheet=sheet, kelompok=kel, ikut_sembunyi=True)
+                self._sig_rab.emit(rab, "")
+            except BaseException as e:  # noqa: BLE001
+                self._sig_rab.emit(None, str(e))
+        threading.Thread(target=kerja, daemon=True).start()
+
+    def _on_rab(self, rab, err):
+        import baca_rab as br
+        self.b_ambil.setEnabled(True)
+        if err:
+            ui.galat(self, "Ambil RAB", err)
+            self.muat()
+            return
+        df.pasang_rab(self.kt.data, rab, self.kt.folder)
+        self.muat()
+        self._simpan()
+        n, hit, kuning = br.ringkas(rab)
+        jadwal = "jadwal disusun otomatis" if (self.kt.data.get("jadwal") or {}).get("minggu") else \
+            "jadwal disusun setelah Tanggal SPK & Waktu pelaksanaan diisi di Data Kontrak"
+        ui.info(self, "Ambil RAB", f"RAB sheet '{rab['sheet']}': {n} item, KUNING {len(kuning)}; {jadwal}.")
 
     def _sisip(self, jenis):
         d = self.kt.data
@@ -491,7 +612,7 @@ class PanelRAB(_PanelData):
 
 # ------------------------------------------------------------------ jadwal (time schedule)
 class PanelJadwal(_PanelData):
-    K0 = 6  # kolom minggu pertama
+    K0 = 5  # kolom minggu pertama
 
     def __init__(self, konteks, parent=None):
         super().__init__(konteks, parent)
@@ -523,7 +644,7 @@ class PanelJadwal(_PanelData):
         self.tv.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.tv.itemChanged.connect(self._ubah)
         kl.addWidget(self.tv)
-        cat = QLabel("Isi bobot rencana (%) tiap item per minggu; jumlah satu baris harus = bobot item (Σ merah bila "
+        cat = QLabel("Isi bobot rencana (%) tiap item per minggu; jumlah satu baris harus = bobot item (bobot merah bila "
                      "belum). Grafik di bawah ikut berubah. Perubahan jadwal perlu 'Bangun Ulang Excel'.")
         cat.setObjectName("kecil")
         cat.setWordWrap(True)
@@ -543,8 +664,7 @@ class PanelJadwal(_PanelData):
         self._baris = []
         nomor = df.nomor_minggu(d) if d else []
         kol = [("no", "No", 46, "center"), ("uraian", "Uraian Pekerjaan", 280, "w"), ("vol", "Volume", 74, "e"),
-               ("sat", "Sat", 50, "center"), ("bobot", "Bobot", 68, "e"),
-               ("sum", "Σ", 72, "e")] + [(f"w{w}", df.romawi(w), 76, "e") for w in nomor]
+               ("sat", "Sat", 50, "center"), ("bobot", "Bobot", 72, "e")] +             [(f"w{w}", df.romawi(w), 76, "e") for w in nomor]
         ui.atur_tabel(self.tv, kol, stretch_kol=(), baris_tinggi=28)
         self.tv.setColumnWidth(1, 300)
         self.tv.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
@@ -581,12 +701,13 @@ class PanelJadwal(_PanelData):
             sel = df.selisih_porsi(x)
             salah = abs(sel) > 0.0005
             n_salah += 1 if salah else 0
-            self.tv.setItem(r, 2, _sel(angka(x.get("vol")), "e"))
+            self.tv.setItem(r, 2, _sel(vol(x.get("vol")), "e"))
             self.tv.setItem(r, 3, _sel(x.get("sat") or "", "center"))
-            self.tv.setItem(r, 4, _sel(angka(x.get("bobot"), 3, False), "e"))
+            # satu kolom bobot (dibulatkan 3 desimal); merah bila jumlah porsi per minggu belum = bobot
             jml = sum(float(v) for v in (x.get("porsi") or {}).values())
-            self.tv.setItem(r, 5, _sel(angka(jml, 3, False), "e", bg=c_salah if salah else None,
-                                       tip=f"selisih {angka(sel, 3, False)}" if salah else ""))
+            self.tv.setItem(r, 4, _sel(angka(x.get("bobot"), 3, False), "e", bg=c_salah if salah else None,
+                                       tip=(f"Jumlah porsi minggu {angka(jml, 3, False)} — selisih "
+                                            f"{angka(sel, 3, False)}") if salah else ""))
             for c, w in enumerate(nomor):
                 v = (x.get("porsi") or {}).get(str(w))
                 self.tv.setItem(r, self.K0 + c, _sel(angka(v, 3, False) if v else "", "e", edit=True,
@@ -599,9 +720,9 @@ class PanelJadwal(_PanelData):
             self._baris.append(None)
             self.tv.setItem(r, 0, _sel(""))
             self.tv.setItem(r, 1, _sel(jdl, "w", tebal=True))
-            for c in range(2, 5):
+            for c in range(2, 4):
                 self.tv.setItem(r, c, _sel(""))
-            self.tv.setItem(r, 5, _sel(angka(sum(per), 3, False) if jdl.startswith("RENCANA") else "", "e", tebal=True))
+            self.tv.setItem(r, 4, _sel(angka(sum(per), 3, False) if jdl.startswith("RENCANA") else "", "e", tebal=True))
             for c, v in enumerate(isi):
                 self.tv.setItem(r, self.K0 + c, _sel(angka(v, 3, False), "e", tebal=True))
         self._mengisi = False
@@ -611,7 +732,7 @@ class PanelJadwal(_PanelData):
                          f"{angka(kum[-1] if kum else 0, 3, False)} %")
         self.grafik.atur_data(d.get("pekerjaan") or [], nomor, [df.romawi(w) for w in nomor], per, kum,
                               judul="Time Schedule & Kurva S Rencana")
-        self.p_cek.atur(f"{n_salah} item Σ ≠ bobot" if n_salah else "Σ semua item = bobot",
+        self.p_cek.atur(f"{n_salah} item porsi ≠ bobot (merah)" if n_salah else "Porsi semua item = bobot",
                         "BAHAYA_LEMBUT" if n_salah else "SUKSES_LEMBUT", "BAHAYA" if n_salah else "SUKSES")
         _tinggi_tabel(self.tv)
 
@@ -911,7 +1032,7 @@ class WizardProyekFisik(QDialog):
             item = b["jenis"] in ("item", "subitem")
             bg = c_kuning if br.perlu_peringatan(b) else None
             vals = [b.get("no") or "", ("    – " if b["jenis"] == "subitem" else "") + (b.get("uraian") or ""),
-                    b.get("sat") or "", angka(b.get("vol")) if item else "", angka(b.get("harga"), 2) if item else "",
+                    b.get("sat") or "", vol(b.get("vol")) if item else "", rp(b.get("harga")) if item else "",
                     LABEL_STATUS.get(b.get("status"), "") if item else ""]
             for c, v in enumerate(vals):
                 self.tv.setItem(r, c, _sel(v, ("center", "w", "center", "e", "e", "w")[c],
@@ -1078,6 +1199,7 @@ class PanelCCO(_PanelData):
         kl.setContentsMargins(12, 12, 12, 12)
         self.tv = QTableWidget()
         ui.atur_tabel(self.tv, KOLOM_CCO, stretch_kol=("uraian",), baris_tinggi=30)
+        self.tv.setItemDelegateForColumn(6, DelegasiUang(self.tv))
         self.tv.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
                                 QAbstractItemView.EditTrigger.EditKeyPressed |
                                 QAbstractItemView.EditTrigger.AnyKeyPressed)
@@ -1122,10 +1244,10 @@ class PanelCCO(_PanelData):
             j1 = (v1 or 0) * (h1 or 0) if item else None
             tk = ((v1 or 0) - (v0 or 0)) * (h1 or 0) if item else None
             vals = [r_.get("no") or "", ("    – " if r_["jenis"] == "subitem" else "") + (r_.get("uraian") or ""),
-                    r_.get("sat") or "", angka(v0) if item and v0 is not None else ("-" if item else ""),
-                    angka(h0, 2) if item and h0 is not None else ("-" if item else ""),
-                    angka(v1) if item else "", angka(h1, 2) if item else "", angka(j1, 2) if item else "",
-                    (("+" if tk > 0 else "") + angka(tk, 2)) if item and abs(tk or 0) > 0.005 else ""]
+                    r_.get("sat") or "", vol(v0) if item and v0 is not None else ("-" if item else ""),
+                    rp(h0) if item and h0 is not None else ("-" if item else ""),
+                    vol(v1) if item else "", rp(h1) if item else "", rp(j1) if item else "",
+                    (("+" if tk > 0 else "") + rp(tk)) if item and abs(tk or 0) > 0.005 else ""]
             peta = EDIT_CCO_BARU if baru else EDIT_CCO
             for col, v in enumerate(vals):
                 bisa = col in peta and (item or col in (0, 1))

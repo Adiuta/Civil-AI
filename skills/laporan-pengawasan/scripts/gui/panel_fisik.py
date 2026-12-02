@@ -43,6 +43,74 @@ def angka(v, d=3, buang_nol=True):
     return s.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def vol(v):
+    """Volume: 2 desimal tetap (10,20)."""
+    return angka(v, 2, False)
+
+
+def rp(v):
+    """Uang: pemisah ribuan titik, 2 desimal (250.813,42)."""
+    return angka(v, 2, False)
+
+
+def bobot(v):
+    """Bobot / persen: 3 desimal tetap (0,654)."""
+    return angka(v, 3, False)
+
+
+def format_ketik_uang(teks):
+    """Teks uang sedang diketik -> '1.250.000,5' (titik ribuan otomatis, koma desimal, maks 2 desimal)."""
+    import re
+    t = str(teks or "")
+    neg = t.strip().startswith("-")
+    t = re.sub(r"[^\d,]", "", t.replace(".", ""))
+    if "," in t:
+        a, b = t.split(",", 1)
+        b = b.replace(",", "")[:2]
+    else:
+        a, b = t, None
+    a = a.lstrip("0") or ("0" if (a or b is not None) else "")
+    a_fmt = f"{int(a):,}".replace(",", ".") if a else ""
+    return ("-" if neg and a_fmt else "") + a_fmt + ("," + b if b is not None else "")
+
+
+def pasang_format_uang(le):
+    """QLineEdit uang: titik ribuan & koma desimal otomatis saat mengetik (kursor tetap di posisi angkanya)."""
+    def ubah(teks):
+        pos = le.cursorPosition()
+        n_sebelum = sum(1 for ch in teks[:pos] if ch.isdigit() or ch == ",")
+        baru = format_ketik_uang(teks)
+        if baru == teks:
+            return
+        le.blockSignals(True)
+        le.setText(baru)
+        le.blockSignals(False)
+        i, n = 0, 0
+        while i < len(baru) and n < n_sebelum:
+            if baru[i].isdigit() or baru[i] == ",":
+                n += 1
+            i += 1
+        le.setCursorPosition(i)
+    le.textEdited.connect(ubah)
+    le.setAlignment(Qt.AlignmentFlag.AlignRight)
+    return le
+
+
+class DelegasiUang(ui.DelegasiLatar):
+    """Editor sel tabel uang dengan format ketik otomatis (titik ribuan, koma desimal)."""
+
+    def createEditor(self, parent, option, index):
+        ed = super().createEditor(parent, option, index)
+        if hasattr(ed, "textEdited"):
+            pasang_format_uang(ed)
+        return ed
+
+    def setEditorData(self, editor, index):
+        super().setEditorData(editor, index)
+        if hasattr(editor, "setText"):
+            editor.setText(format_ketik_uang(editor.text()))
+
+
 def baca_angka(teks):
     """'1,5' / '1.5' / '1.250,5' / '85.000' (ribuan) -> float; kosong -> None; salah -> ValueError."""
     import re
@@ -198,8 +266,9 @@ class BarDataFisik(QWidget):
         d = self.kt.data
         if d is None:
             return
-        awal = d.get("output") or ""
-        p, _ = QFileDialog.getSaveFileName(self, "Bangun ulang file Excel laporan fisik dari data proyek", awal,
+        nama = " ".join(str((self.app.cfg_fisik() or {}).get("nama") or "Proyek").split()).replace("/", "-")
+        awal = d.get("output") or os.path.join(os.path.expanduser("~"), "Documents", f"Laporan Fisik {nama}.xlsx")
+        p, _ = QFileDialog.getSaveFileName(self, "Simpan file Excel laporan fisik (dibuat dari data proyek)", awal,
                                            "Excel (*.xlsx)")
         if not p:
             return
@@ -344,8 +413,8 @@ class PanelMingguan(QWidget):
             ur = ("    – " if b["jenis"] == "subitem" else "") + (b.get("uraian") or "")
             nilai = [b.get("no") if b["jenis"] != "subitem" else "", ur]
             if item:
-                nilai += [angka(b.get("vol")), b.get("sat") or "", angka(b.get("bobot"), 3, False),
-                          angka(b["sd_lalu"] or None), angka(b["ini"]), angka(b["sd_ini"] or None),
+                nilai += [vol(b.get("vol")), b.get("sat") or "", angka(b.get("bobot"), 3, False),
+                          vol(b["sd_lalu"] or None), vol(b["ini"]), vol(b["sd_ini"] or None),
                           angka(b["persen"], 2, False) if b["sd_ini"] else "",
                           angka(b["thd_bobot"], 3, False) if b["sd_ini"] else ""]
             else:

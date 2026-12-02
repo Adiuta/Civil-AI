@@ -7,6 +7,7 @@ Membuka akses terpadu ke palet tema dan komponen UI di paket `gui`.
 from gui.komponen import (  # noqa: F401
     IKON,
     DashboardProyek,
+    DelegasiLatar,
     Grup,
     GrupLipat,
     Kartu,

@@ -641,6 +641,11 @@ def data_database(path):
             sebelum = key
         if key and key not in data and v not in (None, ""):
             data[key] = v
+    tambahan = {lb: key for lb, key in ll.DB_TAMBAHAN}
+    for row in wb[nama].iter_rows(min_row=1, max_row=12, min_col=5, max_col=6, values_only=True):
+        key = tambahan.get(" ".join(str(row[0] or "").split()).upper())
+        if key and key not in data and row[1] not in (None, ""):
+            data[key] = row[1]
     return data
 
 
