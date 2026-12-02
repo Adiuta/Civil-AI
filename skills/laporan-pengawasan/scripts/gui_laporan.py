@@ -55,6 +55,7 @@ from gui.dialog_fisik import JendelaCCO, JendelaKurvaS, JendelaLengkap, JendelaM
 from gui.dialog_proyek import DialogPeriode, DialogProyek, DialogSetupPengawasan, JendelaFoto, JendelaUpdate  # noqa: E402
 from gui.proyek_fisik import GudangFisik, KUNCI_FISIK, URUTAN_TAHAP, deteksi_tahap_excel, ringkas_tahap  # noqa: E402
 from gui.panel_fisik import BarDataFisik, KonteksFisik, PanelKurva, PanelMingguan  # noqa: E402
+from gui.editor_fisik import PanelJadwal, PanelKontrak, PanelRAB, WizardProyekFisik  # noqa: E402
 
 
 def _versi():
@@ -852,16 +853,30 @@ class App(QMainWindow):
         lay.addWidget(nb)
         self.pn_mingguan = PanelMingguan(self.kt_fisik)
         self.pn_kurva = PanelKurva(self.kt_fisik)
-        self.pn_mingguan.berubah.connect(self._data_fisik_berubah)
+        self.pn_jadwal = PanelJadwal(self.kt_fisik)
+        self.pn_rab = PanelRAB(self.kt_fisik)
+        self.pn_kontrak = PanelKontrak(self.kt_fisik)
+        for pn in (self.pn_mingguan, self.pn_jadwal, self.pn_rab, self.pn_kontrak):
+            pn.berubah.connect(lambda p_=pn: self._data_fisik_berubah(p_))
+        t_lain = QWidget()
+        t_lain.setObjectName("transparan")
+        lain_lay = QVBoxLayout(t_lain)
+        lain_lay.setContentsMargins(0, 0, 0, 0)
+        lain_lay.setSpacing(18)
         t_lengkap, t_per = QWidget(), QWidget()
         t_lengkap.setObjectName("transparan")
         t_per.setObjectName("transparan")
+        lain_lay.addWidget(t_per)
+        lain_lay.addWidget(t_lengkap)
+        lain_lay.addStretch(1)
         nb.add(self.pn_mingguan, "Laporan Mingguan")
         nb.add(self.pn_kurva, "Kurva S")
-        nb.add(t_lengkap, "Buat dari RAB")
-        nb.add(t_per, "Per Laporan")
-        nb.select(min(max(int(self.cfg.get("tab_fisik2", 0) or 0), 0), 3))
-        nb.berubah.connect(lambda idx: self.cfg.__setitem__("tab_fisik2", idx))
+        nb.add(self.pn_jadwal, "Jadwal")
+        nb.add(self.pn_rab, "RAB / MC-0")
+        nb.add(self.pn_kontrak, "Data Kontrak")
+        nb.add(t_lain, "Laporan Lain")
+        nb.select(min(max(int(self.cfg.get("tab_fisik3", 0) or 0), 0), 5))
+        nb.berubah.connect(lambda idx: self.cfg.__setitem__("tab_fisik3", idx))
 
         # --- Tab 1: Laporan Lengkap
         ll_lay = QVBoxLayout(t_lengkap)
@@ -1655,12 +1670,15 @@ class App(QMainWindow):
             self.kt_fisik.data = None
             ui.galat(self, "Data proyek", f"Data proyek tidak terbaca:\n{e}")
         self.bar_data_fisik.segarkan()
-        self.pn_mingguan.muat()
-        self.pn_kurva.muat()
+        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_kontrak):
+            pn.muat()
 
-    def _data_fisik_berubah(self):
+    def _data_fisik_berubah(self, sumber=None):
+        """Satu panel mengubah data proyek: panel lain & bar status ikut disegarkan (panel sumber sudah)."""
         self.bar_data_fisik.segarkan()
-        self.pn_kurva.muat()
+        for pn in (self.pn_mingguan, self.pn_kurva, self.pn_jadwal, self.pn_rab, self.pn_kontrak):
+            if pn is not sumber:
+                pn.muat()
 
     def impor_data_fisik(self, path):
         """Ambil data dari file Excel laporan fisik ke data proyek aktif (proses latar)."""
@@ -1779,9 +1797,32 @@ class App(QMainWindow):
         self._perbarui_log_visibilitas()
 
     def _proyek_fisik_baru(self):
-        nama = self._tanya_nama("Proyek Laporan Fisik Baru")
-        if not nama:
+        """Proyek baru: wizard (scan RAB -> data kontrak -> output) langsung jadi data proyek; atau proyek kosong."""
+        if hasattr(self, "pn_mingguan"):
+            self.pn_mingguan.simpan_sekarang()
+        k_aktif = (self.kt_fisik.data or {}).get("kontrak") if hasattr(self, "kt_fisik") else None
+        from PySide6.QtWidgets import QDialog
+        wz = WizardProyekFisik(self, kontrak_awal=k_aktif)
+        if wz.exec() != QDialog.DialogCode.Accepted or not wz.hasil:
             return
+        h = wz.hasil
+        if not wz.kosong:
+            import data_fisik as dfm
+            pid = self.gudang_fisik.baru(h["nama"], {"file_kerja": h["output"]})
+            folder = os.path.join(self.gudang_fisik.dir_proyek, pid)
+            try:
+                data = dfm.proyek_dari_rab(h["rab"], h["kontrak"], folder, h["output"], h["langkah"])
+                dfm.simpan(folder, data)
+            except Exception as e:  # noqa: BLE001
+                ui.galat(self, "Proyek Baru", f"Gagal menyusun data proyek:\n{e}")
+                return
+            self._buka_ruang_fisik(pid)
+            self.nb_fisik.select(2)  # Jadwal: periksa time schedule hasil susun otomatis
+            if h.get("bangun"):
+                self.bar_data_fisik._jalankan(["bangun", "--output", h["output"]], "Buat Excel laporan fisik",
+                                              h["output"])
+            return
+        nama = h["nama"]
         isi = {}
         if self.fisik_data and ui.tanya_ya_tidak(
                 self, "Proyek Baru",

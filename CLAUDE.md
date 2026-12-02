@@ -90,7 +90,9 @@ PyInstaller di GitHub Actions). `VERSION` = `2-beta`. Data pengguna di `%APPDATA
   - `scripts/gui/panel_fisik.py`: `BarDataFisik` (Ambil dari Excel / Simpan ke Excel / Bangun Ulang),
     `PanelMingguan` (editor, simpan otomatis), `PanelKurva`. Simpan ke Excel lewat tombol; Excel satu arah +
     impor manual.
-- **Tugas berikutnya (tahap 3, bertahap)**: RAB / MC-0, Jadwal (Kurva S), Data Kontrak, CCO, Harian diedit di
-  aplikasi dari data proyek (proyek baru dari RAB langsung jadi data proyek, wizard setup seperti Pengawasan);
-  CCO & Mingguan Add belum bisa dibangun ulang dari data. Uji Harian pada bangun ulang belum dilakukan.
+  - `scripts/gui/editor_fisik.py` (tahap 3): `PanelKontrak`, `PanelRAB`, `PanelJadwal`, `WizardProyekFisik`
+    (+ Buat Proyek: scan RAB -> kontrak -> output -> `data_fisik.proyek_dari_rab`). Edit RAB/jadwal/kontrak ->
+    `status.struktur` -> perlu Bangun Ulang (`df.perlu_bangun`).
+- **Tugas berikutnya (tahap 4)**: CCO / addendum dari data proyek (RAB addendum, re-schedule TS Add, Mingguan Add,
+  ikut bangun ulang); uji Harian pada bangun ulang; sisip/hapus baris RAB di aplikasi.
 - Lalu: peninjauan alur Estimasi RAB bila diminta; build `build-exe.yml` hanya bila diminta.

@@ -21,6 +21,24 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik tahap 3: RAB, jadwal & data kontrak diedit di aplikasi; proyek baru dari RAB
+- **+ Buat Proyek = wizard 3 langkah**: (1) nama & scan RAB (pilih sheet, AHSP bawaan / file analisa), (2) data
+  kontrak (terisi dari kop RAB, muat dari file kontrak, salin dari proyek aktif), (3) folder hasil & tahap laporan →
+  langsung jadi data proyek (jadwal disusun otomatis) dan Excel dibuat. "Proyek Kosong" tetap ada.
+- Segmen ruang kerja: Laporan Mingguan · Kurva S · **Jadwal** · **RAB / MC-0** · **Data Kontrak** · Laporan Lain
+  (menu lama: per laporan + laporan lengkap dari RAB).
+- **Jadwal**: tabel bobot rencana per minggu tiap item (diketik), Σ per baris dicek terhadap bobot (merah bila
+  belum pas), baris rencana per minggu & kumulatif, **Susun Ulang Otomatis**.
+- **RAB / MC-0**: no, uraian, satuan, volume, harga satuan diketik di tabel; jumlah, real cost, total + PPN & bobot
+  dihitung ulang; bobot & porsi jadwal ikut (volume mingguan tetap); baris KUNING tetap ditandai.
+- **Data Kontrak**: semua isian kontrak, kop COVER (path gambar saja), tahap yang dibuat, masa pemeliharaan,
+  pengaturan Harian. Tanggal SPK / waktu berubah → minggu jadwal ikut, ditawari susun ulang jadwal.
+- Perubahan RAB / jadwal / kontrak / kop ditandai **"Perlu bangun ulang Excel"**; tombol Simpan ke Excel lalu
+  menawarkan Bangun Ulang ke file yang sama (file lama dicadangkan).
+- Diuji: proyek dari RAB (waktu diubah 21 → 35 hari, volume diubah) dibangun ke Excel lalu diimpor lagi = rencana,
+  bobot & porsi jadwal sama persis dengan aplikasi.
+- Perbaikan tabel: warna latar sel (penanda kuning RAB, kolom yang bisa diedit) kini tampil di semua tabel Qt.
+
 ### Laporan Fisik tahap 2: Laporan Mingguan dipratinjau & diedit di aplikasi
 - **Ruang kerja proyek fisik** kini berisi kartu **Data Proyek** (status: belum ada / Excel sesuai / belum disimpan
   ke Excel) dengan tombol **Ambil dari Excel…**, **Simpan ke Excel**, **Bangun Ulang Excel…**, dan segmen baru

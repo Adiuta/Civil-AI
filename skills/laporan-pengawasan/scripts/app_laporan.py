@@ -56,7 +56,7 @@ def cek():
     modul = ["openpyxl", "docx", "pptx", "PIL", "pymupdf", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
              "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor",
              "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "ui", "gui.tema", "gui.komponen",
-             "gui.dialog_proyek", "gui.dialog_fisik", "gui.proyek_fisik", "gui.panel_fisik", "gui_laporan", "sampul", "mingguan",
+             "gui.dialog_proyek", "gui.dialog_fisik", "gui.proyek_fisik", "gui.panel_fisik", "gui.editor_fisik", "gui_laporan", "sampul", "mingguan",
              "bulanan", "mc100", "cco", "laporan_berantai", "realisasi", "data_fisik", "analisa_sheet", "estimasi_db",
              "estimasi_hitung", "estimasi_excel", "gui_estimasi", "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):

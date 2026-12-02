@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
+    QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
     QTreeWidget,
@@ -367,8 +368,21 @@ class ScrollHalaman(QScrollArea):
         self.setWidget(wadah)
 
 
+class DelegasiLatar(QStyledItemDelegate):
+    """QSS 'QTableWidget::item' membuat Qt mengabaikan warna latar per sel (BackgroundRole): latar dilukis dulu
+    di sini (penanda kuning RAB, kolom yang bisa diedit, dll.), lalu isi sel digambar seperti biasa."""
+
+    def paint(self, painter, option, index):
+        bg = index.data(Qt.ItemDataRole.BackgroundRole)
+        if bg is not None:
+            painter.fillRect(option.rect, bg)
+        super().paint(painter, option, index)
+
+
 def atur_tabel(tv, kolom, stretch_kol=(), pilih="single", header_tinggi=32, baris_tinggi=32):
     """Konfigurasi QTableWidget dengan gaya tabel iOS yang bersih."""
+    if not isinstance(tv.itemDelegate(), DelegasiLatar):
+        tv.setItemDelegate(DelegasiLatar(tv))
     tv.setColumnCount(len(kolom))
     tv.setHorizontalHeaderLabels([k[1] for k in kolom])
     tv.verticalHeader().setVisible(False)

@@ -285,14 +285,231 @@ def _kini():
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def tandai_edit(data):
-    """Catat ada perubahan di aplikasi yang belum ditulis ke Excel."""
-    data.setdefault("status", {})["edit"] = _kini()
+def tandai_edit(data, struktur=False):
+    """Catat ada perubahan di aplikasi yang belum ditulis ke Excel. struktur=True: RAB / jadwal / data kontrak
+    berubah -> Excel harus dibangun ulang (Simpan ke Excel cepat hanya menulis volume Mingguan)."""
+    st = data.setdefault("status", {})
+    st["edit"] = _kini()
+    if struktur:
+        st["struktur"] = st["edit"]
 
 
 def perlu_simpan_excel(data):
     st = data.get("status") or {}
     return bool(st.get("edit")) and st.get("edit", "") > st.get("excel", "")
+
+
+def perlu_bangun(data):
+    """RAB / jadwal / kontrak diubah sesudah Excel terakhir dibuat -> perlu Bangun Ulang (bukan simpan cepat)."""
+    st = data.get("status") or {}
+    return bool(st.get("struktur")) and st.get("struktur", "") > st.get("excel", "")
+
+
+# ----------------------------------------------------------------- data kontrak
+KONTRAK = (
+    ("Data Kontrak", (("kegiatan", "Kegiatan"), ("subkegiatan", "Sub kegiatan"), ("pekerjaan", "Pekerjaan"),
+                      ("lokasi", "Lokasi"), ("nospk", "No. SPK"), ("tglspk", "Tanggal SPK"),
+                      ("nilaispk", "Nilai SPK (Rp)"), ("nospmk", "No. SPMK"), ("tglspmk", "Tanggal SPMK"),
+                      ("waktu", "Waktu pelaksanaan (hari)"), ("tahun", "Tahun anggaran"), ("pagu", "Pagu (Rp)"))),
+    ("Penyedia & Pengawas", (("kontraktor", "Kontraktor"), ("dirkontraktor", "Direktur kontraktor"),
+                             ("pelaksana", "Pelaksana"), ("k3", "Petugas K3"),
+                             ("konsultan", "Konsultan pengawas"), ("dirkonsultan", "Direktur konsultan"),
+                             ("teamleader", "Team leader"), ("inspector", "Inspector"))),
+    ("Pejabat & Kop OPD", (("ppk", "PPK"), ("nipppk", "NIP PPK"), ("pptk", "PPTK"), ("nippptk", "NIP PPTK"),
+                           ("opd1", "Jabatan OPD baris 1"), ("opd2", "Jabatan OPD baris 2"),
+                           ("opd3", "Jabatan OPD baris 3"), ("pemda", "Kop: pemerintah"),
+                           ("dinas1", "Kop: dinas baris 1"), ("dinas2", "Kop: dinas baris 2"),
+                           ("alamat", "Kop: alamat"))),
+)
+KUNCI_WAKTU = ("tglspk", "tglspmk", "waktu")
+
+
+def teks_kontrak(key, v):
+    """Isi kontrak -> teks form (tanggal dd/mm/yyyy, angka tanpa .0)."""
+    if v in (None, ""):
+        return ""
+    if key in ("tglspk", "tglspmk"):
+        t = _tgl(v)
+        if t:
+            return f"{t.day:02d}/{t.month:02d}/{t.year}"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def minggu_dari_kontrak(kontrak):
+    """[[no, 'YYYY-MM-DD', 'YYYY-MM-DD']] minggu kalender dari tanggal SPK (cadangan SPMK) & waktu pelaksanaan."""
+    import jadwal as jd
+    mulai = jd.ke_tanggal(kontrak.get("tglspk")) or jd.ke_tanggal(kontrak.get("tglspmk"))
+    try:
+        waktu = int(float(str(kontrak.get("waktu") or 0).split()[0]))
+    except (ValueError, IndexError):
+        waktu = 0
+    return [[n, a.isoformat(), b.isoformat()] for n, a, b in jd.minggu_kalender(mulai, waktu)] if mulai else []
+
+
+def set_kontrak(data, key, teks):
+    """Ubah satu isian kontrak. Tanggal 'dd/mm/yyyy' disimpan ISO. -> True bila minggu jadwal ikut berubah."""
+    import jadwal as jd
+    k = data.setdefault("kontrak", {})
+    teks = " ".join(str(teks or "").split())
+    if key in ("tglspk", "tglspmk") and teks:
+        t = jd.ke_tanggal(teks)
+        if not t:
+            raise ValueError(f"Tanggal '{teks}' tidak terbaca (pakai dd/mm/yyyy).")
+        nilai = t.isoformat()
+    elif key in ("nilaispk", "pagu", "waktu") and teks:
+        import laporan_lengkap as ll
+        nilai = ll._rupiah(teks) if key != "waktu" else teks
+        if nilai is None:
+            raise ValueError(f"'{teks}' bukan angka.")
+    else:
+        nilai = teks
+    if teks_kontrak(key, k.get(key)) == teks_kontrak(key, nilai):
+        return False
+    if nilai in (None, ""):
+        k.pop(key, None)
+    else:
+        k[key] = nilai
+    tandai_edit(data, struktur=True)
+    if key in KUNCI_WAKTU:
+        baru = minggu_dari_kontrak(k)
+        if baru and baru != (data.get("jadwal") or {}).get("minggu"):
+            data.setdefault("jadwal", {})["minggu"] = baru
+            return True
+    return False
+
+
+# ----------------------------------------------------------------- RAB & jadwal dari data proyek
+def baris_jadwal(data):
+    """Baris time schedule (jadwal.baris_dari_rab) dari RAB tersimpan (bobot dibagi tepat 100)."""
+    import jadwal as jd
+    rab = dict(data["rab"], path="")
+    return jd.baris_dari_rab(rab)
+
+
+def _pasangan(a, b):
+    """Pasangan indeks item a<->b: urutan sama bila jumlahnya sama, selain itu dicocokkan uraian."""
+    import jadwal as jd
+    if len(a) == len(b):
+        return list(zip(range(len(a)), range(len(b))))
+    return jd.cocokkan(a, b)
+
+
+def pekerjaan_dari_rab(data, susun=True, lama=None):
+    """Daftar pekerjaan (struktur, bobot, porsi rencana) dari RAB tersimpan. susun=True: jadwal disusun otomatis
+    (pola kurva S bawaan); False: porsi lama dipertahankan & diskalakan ke bobot baru. Volume mingguan lama
+    ('dalam') ikut dipindah ke item yang sama."""
+    import jadwal as jd
+    nomor = [int(m[0]) for m in (data.get("jadwal") or {}).get("minggu") or []]
+    N = len(nomor)
+    baris = baris_jadwal(data)
+    lama = lama if lama is not None else (data.get("pekerjaan") or [])
+    item_lama = [x for x in lama if x["jenis"] in ("item", "subitem")]
+    item_baru = [x for x in baris if x["jenis"] in ("item", "subitem")]
+    pas = dict(_pasangan(item_baru, item_lama))
+    if susun and N:
+        jenis = " ".join(str((data.get("kontrak") or {}).get(k) or "") for k in ("pekerjaan", "kegiatan"))
+        jd.susun(baris, N, jenis)
+    hasil = []
+    ib = 0
+    for x in baris:
+        y = {"jenis": x["jenis"], "no": str(x.get("no") or ""), "uraian": x.get("uraian") or ""}
+        if x["jenis"] in ("item", "subitem"):
+            bobot = float(x.get("bobot") or 0)
+            y.update(sat=x.get("sat") or "", vol=_angka(x.get("vol")), bobot=bobot, porsi={}, dalam={})
+            lm = item_lama[pas[ib]] if ib in pas else None
+            if susun and N and bobot and x.get("mulai"):
+                y["porsi"] = {str(nomor[w - 1]): v for w, v in jd.sebaran(x, N).items() if v and w <= N}
+            elif lm and lm.get("porsi") and bobot:
+                tot = sum(float(v) for v in lm["porsi"].values()) or 1
+                y["porsi"] = {w: round(float(v) / tot * bobot, 6) for w, v in lm["porsi"].items()}
+            if lm:
+                y["dalam"] = dict(lm.get("dalam") or {})
+            ib += 1
+        hasil.append(y)
+    return hasil
+
+
+def susun_ulang_jadwal(data):
+    data["pekerjaan"] = pekerjaan_dari_rab(data, susun=True)
+    tandai_edit(data, struktur=True)
+
+
+def set_porsi(data, i_pekerjaan, w, nilai):
+    x = data["pekerjaan"][i_pekerjaan]
+    if x["jenis"] not in ("item", "subitem"):
+        raise ValueError("Baris ini bukan item pekerjaan.")
+    p = x.setdefault("porsi", {})
+    if nilai in (None, "", 0):
+        p.pop(str(int(w)), None)
+    else:
+        p[str(int(w))] = float(nilai)
+    tandai_edit(data, struktur=True)
+
+
+def selisih_porsi(x):
+    """Jumlah porsi - bobot item (0 = pas)."""
+    return round(sum(float(v) for v in (x.get("porsi") or {}).values()) - float(x.get("bobot") or 0), 6)
+
+
+def ubah_rab(data, i_baris, nilai):
+    """Ubah baris RAB ke-i: nilai = {no, uraian, sat, vol, harga}; jumlah & bobot dihitung ulang, item jadwal ikut
+    (porsi diskalakan ke bobot baru, volume mingguan tetap)."""
+    b = data["rab"]["baris"][i_baris]
+    for k in ("no", "uraian", "sat", "vol", "harga"):
+        if k in nilai:
+            b[k] = nilai[k]
+    if "vol" in nilai:
+        b["vol_ref"] = None  # volume diketik di app: bukan rujukan BACKUP MC-0
+    if b["jenis"] in ("item", "subitem") and b.get("vol") is not None and b.get("harga") is not None:
+        b["jumlah"] = b["vol"] * b["harga"]
+        b.pop("jumlah_beda", None)
+    if data.get("pekerjaan"):
+        data["pekerjaan"] = pekerjaan_dari_rab(data, susun=False)
+    tandai_edit(data, struktur=True)
+
+
+def nilai_rab(data):
+    """(real cost, ppn, total) dari RAB tersimpan."""
+    rc = sum(float(b.get("jumlah") or 0) for b in data["rab"]["baris"] if b["jenis"] in ("item", "subitem"))
+    ppn = float(data["rab"].get("ppn") or 0.11)
+    return rc, ppn, rc * (1 + ppn)
+
+
+def proyek_dari_rab(rab, kontrak, folder, output, langkah=None, pemeliharaan=180, log=print):
+    """Data proyek baru dari hasil scan RAB (baca_rab.baca) + data kontrak: salinan file RAB ke folder/sumber,
+    minggu dari tanggal SPK & waktu, jadwal disusun otomatis. Tidak disimpan."""
+    d_sumber = os.path.join(folder, "sumber")
+    os.makedirs(d_sumber, exist_ok=True)
+    snap = ""
+    if rab.get("path") and os.path.isfile(rab["path"]):
+        snap = os.path.join(d_sumber, os.path.basename(rab["path"]))
+        if os.path.abspath(snap) != os.path.abspath(rab["path"]):
+            shutil.copy2(rab["path"], snap)
+    kontrak = {k: v for k, v in (kontrak or {}).items() if v not in (None, "")}
+    for k, v in (rab.get("info") or {}).items():
+        if v not in (None, "") and not kontrak.get(k):
+            kontrak[k] = v
+    data = {
+        "versi": VERSI,
+        "sumber": {"jenis": "rab", "file": rab.get("path") or "",
+                   "snapshot": os.path.relpath(snap, folder) if snap else "",
+                   "sheet_rab": rab.get("sheet", ""), "waktu": dt.datetime.now().strftime("%Y-%m-%d %H:%M")},
+        "output": os.path.abspath(output) if output else "",
+        "langkah": [k for k in URUTAN if k in set(langkah or ("mc0", "kurva", "mingguan"))],
+        "kontrak": aman_json(kontrak),
+        "kop": {},
+        "rab": aman_json({k: v for k, v in rab.items() if k not in ("path", "asli")}),
+        "jadwal": {"minggu": minggu_dari_kontrak(kontrak), "pemeliharaan": pemeliharaan},
+        "pekerjaan": [],
+        "harian": {"minggu": "semua", "libur": "", "ahsp": ""},
+        "status": {"edit": _kini(), "struktur": _kini()},
+    }
+    if not data["jadwal"]["minggu"]:
+        log("  ! Tanggal SPK / waktu pelaksanaan belum diisi: jadwal disusun setelah data kontrak lengkap.")
+    data["pekerjaan"] = pekerjaan_dari_rab(data, susun=bool(data["jadwal"]["minggu"]), lama=[])
+    return data
 
 
 BULAN3 = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")

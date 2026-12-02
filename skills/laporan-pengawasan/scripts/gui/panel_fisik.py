@@ -126,11 +126,13 @@ class BarDataFisik(ui.Kartu):
         st = d.get("status") or {}
         if not ada_x:
             self.pil.atur("Excel belum ada", "PERINGATAN_LEMBUT", "PERINGATAN")
+        elif df.perlu_bangun(d):
+            self.pil.atur("Perlu bangun ulang Excel", "PERINGATAN_LEMBUT", "PERINGATAN")
         elif df.perlu_simpan_excel(d):
             self.pil.atur("Belum disimpan ke Excel", "PERINGATAN_LEMBUT", "PERINGATAN")
         else:
             self.pil.atur("Excel sesuai", "SUKSES_LEMBUT", "SUKSES")
-        self.b_simpan.setEnabled(ada_x)
+        self.b_simpan.setEnabled(True)
         n_item = len(df.item_pekerjaan(d))
         n_mg = len(df.nomor_minggu(d))
         teks = (f"Excel: {os.path.basename(out) if out else '—'}{'' if ada_x or not out else ' (tidak ada)'}  ·  "
@@ -173,9 +175,19 @@ class BarDataFisik(ui.Kartu):
             return
         out = d.get("output") or ""
         if not os.path.exists(out):
-            if ui.tanya_ya_tidak(self, "Simpan ke Excel", f"File Excel tidak ada:\n{out}\n\nBangun ulang dari data "
+            if ui.tanya_ya_tidak(self, "Simpan ke Excel", f"File Excel belum ada:\n{out or '-'}\n\nBuat dari data "
                                                            "proyek sekarang?"):
-                self.bangun()
+                if out:
+                    self._jalankan(["bangun", "--output", out], "Buat Excel laporan fisik", out)
+                else:
+                    self.bangun()
+            return
+        if df.perlu_bangun(d):
+            if ui.tanya_ya_tidak(self, "Simpan ke Excel",
+                                 "RAB, jadwal, data kontrak atau kop diubah di aplikasi: file Excel perlu DIBANGUN "
+                                 f"ULANG dari data proyek.\n\n{out}\n\nFile lama dicadangkan dulu. Proses bisa "
+                                 "beberapa menit. Lanjutkan?"):
+                self._jalankan(["bangun", "--output", out], "Bangun ulang Excel", out)
             return
         self._jalankan(["excel"], "Simpan ke Excel", out)
 
