@@ -474,6 +474,21 @@ def _bersih(v):
     return v
 
 
+def terapkan_porsi(baris, simpan, n_minggu):
+    """Pasang porsi per minggu tersimpan ([{uraian, porsi}]) ke item jadwal (dicocokkan urutan & uraian)."""
+    item = [x for x in baris if x["jenis"] in ("item", "subitem")]
+    n = 0
+    for ib, il in jd.cocokkan(item, simpan):
+        porsi = {int(w): float(v) for w, v in (simpan[il].get("porsi") or {}).items()
+                 if v and 1 <= int(w) <= n_minggu}
+        if porsi:
+            x = item[ib]
+            x["porsi"] = {str(w): v for w, v in porsi.items()}
+            x["mulai"], x["durasi"] = min(porsi), max(porsi) - min(porsi) + 1
+            n += 1
+    return n
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Buat Kurva S (sheet TS) dari MC-0")
@@ -492,6 +507,8 @@ def main():
     ap.add_argument("--kop-pengawas", "--logo-konsultan", dest="logo_konsultan", default="",
                     help="gambar kop konsultan pengawas (cover)")
     ap.add_argument("--kop-kontraktor", default="")
+    ap.add_argument("--porsi", default="",
+                    help="JSON [{uraian, porsi: {minggu: bobot}}] dari data proyek: jadwal item mengikuti porsi ini")
     a = ap.parse_args()
     if a.jadwal:
         with open(a.jadwal, encoding="utf-8") as f:
@@ -525,6 +542,10 @@ def main():
             jdw["kontrak_add"] = kontrak_add
     else:
         raise SystemExit("Isi --jadwal atau --mc0.")
+    if a.porsi:
+        with open(a.porsi, encoding="utf-8") as f:
+            n = terapkan_porsi(jdw["baris"], json.load(f), len(jdw["minggu"]))
+        print(f"Jadwal dari data proyek: {n} item mengikuti porsi tersimpan")
     if a.nama_sheet:
         jdw["nama_sheet"] = a.nama_sheet
     if a.judul:

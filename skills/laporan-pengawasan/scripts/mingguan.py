@@ -153,7 +153,8 @@ def buat(ts, data, path_out, isi="draf", template=ll.TEMPLATE, mesin=None, log=p
             k.tulis_baris(SHEET, r, 2, kiri)
             kanan = [None] * (N * LEBAR)
             if j in ("item", "subitem"):
-                vol_mg = volume_draf(b, N) if isi == "draf" else [None] * N
+                vol_mg = (list(b.get("vol_data") or [None] * N) if isi == "data"
+                          else volume_draf(b, N) if isi == "draf" else [None] * N)
                 if isi == "draf" and link and not b.get("awal") and len(ts.get("kol_mg") or []) >= N:
                     # draf = RUMUS dari rencana TS (volume x bobot minggu itu / bobot item): bobot minggu yang digeser
                     # manual di sheet TS ikut menggeser draf Mingguan (lalu Bulanan & Realisasi Pelaksanaan)
@@ -304,15 +305,29 @@ def potong_addendum(path, ts, log=print):
             "path": ts.get("path")}
 
 
+def pasang_volume(ts, simpan):
+    """Volume 'dalam minggu ini' tersimpan ([{uraian, dalam: {minggu: vol}}]) -> b['vol_data'] tiap item TS
+    (dicocokkan urutan & uraian; minggu = nomor minggu TS)."""
+    nomor = [n for n, _, _ in ts["minggu"]]
+    item = [b for b in ts["baris"] if b["jenis"] in ("item", "subitem")]
+    n = 0
+    for ib, il in jd.cocokkan(item, simpan):
+        dalam = {int(w): v for w, v in (simpan[il].get("dalam") or {}).items() if v not in (None, "", 0)}
+        item[ib]["vol_data"] = [dalam.get(w) for w in nomor]
+        n += 1 if dalam else 0
+    return n
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Buat Laporan Mingguan dari sheet TS (Kurva S)")
     ap.add_argument("file", help="file Excel berisi sheet TS (dan Database bila ada)")
     ap.add_argument("--sheet-ts", default="")
     ap.add_argument("--output", required=True)
-    ap.add_argument("--isi", default="draf", choices=["draf", "kosong"],
+    ap.add_argument("--isi", default="draf", choices=["draf", "kosong", "data"],
                     help="draf = volume 'dalam minggu ini' dari rencana kurva S; kosong = diisi sendiri")
     ap.add_argument("--data", default="", help="JSON data kontrak tambahan (form app)")
+    ap.add_argument("--volume", default="", help="--isi data: JSON [{uraian, dalam: {minggu: volume}}] dari data proyek")
     ap.add_argument("--add", action="store_true",
                     help="Mingguan Add: dari TS Add (CCO), mulai minggu addendum; s/d lalu dari sheet Mingguan")
     ap.add_argument("--minggu", default="semua", help="minggu yang dibuat: 5, 3-5, 1,3,5, terakhir, semua")
@@ -334,6 +349,12 @@ def main():
             data.update({k: v for k, v in json.load(f).items() if v not in (None, "")})
     data.update({k: (v.isoformat() if hasattr(v, "isoformat") else v)
                  for k, v in jd.data_database(a.file).items() if v not in (None, "")})
+    if a.isi == "data":
+        if not (a.volume and os.path.exists(a.volume)):
+            raise SystemExit("--isi data butuh --volume JSON.")
+        with open(a.volume, encoding="utf-8") as f:
+            n = pasang_volume(ts, json.load(f))
+        print(f"Volume 'dalam minggu ini' dari data proyek: {n} item")
     n_item = sum(1 for b in ts["baris"] if b["jenis"] in ("item", "subitem"))
     print(f"TS '{ts['sheet']}': {len(ts['minggu'])} minggu, {n_item} item; isi 'dalam minggu ini': {a.isi}")
     pilih = set(bl.pilih_periode(a.minggu or "semua", [n for n, _, _ in ts["minggu"]]))

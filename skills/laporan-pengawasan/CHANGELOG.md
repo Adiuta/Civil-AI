@@ -21,6 +21,23 @@ git checkout -b perbaikan-v1 laporan-pengawasan-v1   # lanjut kerja dari v1
 
 ## v2-beta (dalam pengembangan)
 
+### Laporan Fisik tahap 1: data proyek jadi sumber utama, Excel hanya output
+- **`data_fisik.py` (baru)**: data laporan fisik disimpan di folder proyek (`data_laporan.json`): data kontrak,
+  RAB hasil scan (lengkap dengan status analisa), jadwal (porsi bobot per minggu tiap item), volume "dalam minggu
+  ini" tiap item per minggu, tahap laporan, file output. Tiap simpan versi lama dicadangkan ke `riwayat/`
+  (30 terakhir); salinan sumber RAB di `sumber/`.
+- **Impor dari Excel laporan fisik lama** (`data_fisik.py impor`): RAB, Database, TS, Mingguan dibaca menjadi data
+  proyek. Diuji: rencana & realisasi kumulatif sama persis dengan Excel.
+- **Bangun ulang Excel dari data proyek** (`data_fisik.py bangun`): MC-0 → Kurva S → Mingguan → Realisasi
+  Pelaksanaan → Bulanan → Harian → MC-100 lewat `laporan_berantai`, tanpa file RAB/Excel asli. File lama
+  dicadangkan ke `riwayat_excel/` (5 terakhir). Diuji: hasil bangun ulang diimpor lagi = identik (struktur,
+  porsi jadwal, volume mingguan, kontrak, RAB).
+- Opsi baru: `laporan_lengkap --rab-json`, `kurva_s --porsi`, `mingguan --isi data --volume`; `laporan_berantai`
+  menerima `rab_json` / `porsi` / `volume`. MC-0 tetap jadi walau sumber RAB tidak ada (format baris & BACKUP
+  MC-0 dilewati).
+- Hitungan untuk editor/pratinjau di aplikasi (tahap 2): `minggu()` (s/d lalu, ini, s/d ini, %, thd bobot,
+  rencana/realisasi/deviasi), `rencana()`, `realisasi_kumulatif()`, `set_volume()`.
+
 ### Laporan Pengawasan: sumber laporan fisik versi baru & output tanpa subfolder
 - **Uraian Progres Report tidak lagi kosong**: kelompok pekerjaan bernomor huruf (A, B, C, … — format laporan
   fisik hasil aplikasi) sekarang dikenali, selain Romawi (I, II, …). Berlaku untuk TS, Progres Report mingguan &

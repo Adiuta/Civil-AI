@@ -18,6 +18,8 @@ rencana.json:
      "pemeliharaan": 180, "isi_mingguan": "draf",
      "cco": {"addendum": "...", "sheet_add": "", "mulai": "2026-12-01", "ke": "I"},
      "harian": {"minggu": "terakhir", "libur": "", "ahsp": "", "pdf": false}}
+Bangun ulang dari data proyek (data_fisik.py): "rab_json" (pengganti "rab"), "porsi" (jadwal item tersimpan) dan
+"volume" (volume 'dalam minggu ini' tersimpan -> --isi data).
 """
 import importlib
 import json
@@ -60,7 +62,8 @@ def rencana_langkah(r):
     hasil = []
     for x in pilih:
         if x == "mc0":
-            a = ["--rab", r["rab"], "--output", out, "--data", r.get("data", ""),
+            sumber = ["--rab-json", r["rab_json"]] if r.get("rab_json") else ["--rab", r["rab"]]
+            a = sumber + ["--output", out, "--data", r.get("data", ""),
                  "--bagian", "database,cover,rab,mc0", "--sheet", r.get("sheet", "")] + kop
             if r.get("kelompok"):
                 a += ["--kelompok", r["kelompok"]]
@@ -73,12 +76,16 @@ def rencana_langkah(r):
             hasil.append((x, "laporan_lengkap", a))
         elif x == "kurva":
             sumber = ["--jadwal", r["jadwal"]] if r.get("jadwal") else ["--mc0", out, "--sheet", r.get("sheet_mc0", "MC O")]
+            if r.get("porsi"):
+                sumber += ["--porsi", r["porsi"]]
             hasil.append((x, "kurva_s", sumber + ["--pemeliharaan", r.get("pemeliharaan", 180),
                                                   "--output", _sementara(out, "ts"), "--gabung-ke", out] + kop))
         elif x == "mingguan":
-            hasil.append((x, "mingguan", [out, "--isi", r.get("isi_mingguan", "draf"),
-                                          "--minggu", r.get("minggu_mingguan") or "semua",
-                                          "--output", _sementara(out, "mingguan"), "--gabung-ke", out] + kop))
+            isi = (["--isi", "data", "--volume", r["volume"]] if r.get("volume")
+                   else ["--isi", r.get("isi_mingguan", "draf")])
+            hasil.append((x, "mingguan", [out] + isi + ["--minggu", r.get("minggu_mingguan") or "semua",
+                                                        "--output", _sementara(out, "mingguan"),
+                                                        "--gabung-ke", out] + kop))
         elif x == "cco":
             c = r.get("cco") or {}
             a = [out, "--mulai", c.get("mulai", ""), "--ke", c.get("ke") or "I", "--addendum", c.get("addendum", ""),

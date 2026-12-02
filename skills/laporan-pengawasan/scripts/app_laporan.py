@@ -32,6 +32,7 @@ import jadwal  # noqa: E402,F401
 import kurva_s  # noqa: E402,F401
 import laporan_berantai  # noqa: E402,F401
 import realisasi  # noqa: E402,F401
+import data_fisik  # noqa: E402,F401
 import analisa_sheet  # noqa: E402,F401
 import sampul  # noqa: E402,F401
 import mingguan  # noqa: E402,F401
@@ -56,7 +57,7 @@ def cek():
              "laporan_fisik", "generate_fisik", "ahsp", "aturan_harian", "ahsp_ck", "baca_rab", "kantor",
              "laporan_lengkap", "pembaru", "jadwal", "kurva_s", "ui", "gui.tema", "gui.komponen",
              "gui.dialog_proyek", "gui.dialog_fisik", "gui.proyek_fisik", "gui_laporan", "sampul", "mingguan",
-             "bulanan", "mc100", "cco", "laporan_berantai", "realisasi", "analisa_sheet", "estimasi_db",
+             "bulanan", "mc100", "cco", "laporan_berantai", "realisasi", "data_fisik", "analisa_sheet", "estimasi_db",
              "estimasi_hitung", "estimasi_excel", "gui_estimasi", "openpyxl.chart", "openpyxl.formula.translate"]
     if sys.platform.startswith("win"):
         modul += ["win32com.client", "pythoncom", "pywintypes", "win32timezone"]
@@ -173,7 +174,7 @@ def main():
         uji_mandiri()
     if len(sys.argv) > 2 and sys.argv[1] == "--jalankan":
         boleh = ("buat_laporan", "buat_ppt", "ai_lokal", "laporan_fisik", "laporan_lengkap", "kurva_s", "mingguan",
-                 "laporan_berantai", "realisasi",
+                 "laporan_berantai", "realisasi", "data_fisik",
                  "bulanan", "mc100", "cco", "baca_rab", "jadwal")
         modul = __import__(sys.argv[2]) if sys.argv[2] in boleh else None
         if modul is None:

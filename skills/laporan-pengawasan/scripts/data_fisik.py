@@ -1,0 +1,413 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Data proyek Laporan Fisik = sumber utama; file Excel hanya OUTPUT (bisa dibangun ulang kapan saja).
+
+Disimpan di folder proyek (<data_app>/proyek_fisik/<id>/):
+    data_laporan.json        data laporan (skema di bawah)
+    sumber/<file>.xlsx       salinan sumber RAB (format baris & sheet BACKUP MC-0 saat bangun ulang)
+    riwayat/                 cadangan data_laporan.json tiap simpan (30 terakhir)
+    riwayat_excel/           cadangan file Excel output sebelum dibangun ulang (5 terakhir)
+
+Skema data_laporan.json (versi 1):
+    versi, sumber {jenis, file, snapshot, waktu}, output (path Excel), langkah [mc0, kurva, mingguan, ...],
+    kontrak {kunci DATA_KOSONG laporan_lengkap}, kop {kop_dinas, kop_kontraktor, kop_pengawas: path},
+    rab {hasil baca_rab.baca tanpa path; baris item lengkap dengan status analisa},
+    jadwal {minggu [[no, "YYYY-MM-DD", "YYYY-MM-DD"]], pemeliharaan},
+    pekerjaan [{jenis, no, uraian, sat, vol, bobot, porsi {minggu: bobot rencana}, dalam {minggu: volume}}]
+        jenis grup / subgrup / induk / item / subitem; porsi & dalam hanya untuk item / subitem.
+
+CLI:
+    python data_fisik.py impor "LAPORAN FISIK.xlsx" --proyek <folder proyek>
+    python data_fisik.py bangun --proyek <folder proyek> [--output "Laporan Fisik X.xlsx"]
+    python data_fisik.py ringkas --proyek <folder proyek>
+"""
+import copy
+import datetime as dt
+import glob
+import json
+import os
+import re
+import shutil
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+VERSI = 1
+NAMA_FILE = "data_laporan.json"
+URUTAN = ("mc0", "kurva", "mingguan", "cco", "realpel", "bulanan", "harian", "mc100")
+# langkah yang bisa dibangun ulang dari data proyek (CCO menyusul: butuh data addendum)
+BISA_BANGUN = ("mc0", "kurva", "mingguan", "realpel", "bulanan", "harian", "mc100")
+KOP = (("kop_dinas", "--kop-dinas"), ("kop_kontraktor", "--kop-kontraktor"), ("kop_pengawas", "--kop-pengawas"))
+SIMPAN_RIWAYAT = 30
+SIMPAN_EXCEL = 5
+
+
+# ----------------------------------------------------------------- util
+def aman_json(v):
+    """Nilai -> bentuk JSON (tanggal -> ISO, tuple -> list, kunci dict -> str)."""
+    if isinstance(v, (dt.datetime, dt.date)):
+        return v.isoformat()
+    if isinstance(v, dict):
+        return {str(k): aman_json(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [aman_json(x) for x in v]
+    if isinstance(v, float) and v != v:  # NaN
+        return None
+    return v
+
+
+def _tgl(s):
+    if isinstance(s, dt.datetime):
+        return s.date()
+    if isinstance(s, dt.date):
+        return s
+    try:
+        return dt.date.fromisoformat(str(s)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def _angka(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def path_data(folder):
+    return os.path.join(folder, NAMA_FILE)
+
+
+def ada(folder):
+    return os.path.isfile(path_data(folder))
+
+
+def muat(folder):
+    with open(path_data(folder), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def simpan(folder, data):
+    """Tulis data (atomik); versi sebelumnya dicadangkan ke riwayat/ (SIMPAN_RIWAYAT terakhir)."""
+    os.makedirs(folder, exist_ok=True)
+    p = path_data(folder)
+    if os.path.isfile(p):
+        rw = os.path.join(folder, "riwayat")
+        os.makedirs(rw, exist_ok=True)
+        shutil.copy2(p, os.path.join(rw, f"data_laporan-{dt.datetime.now():%Y%m%d-%H%M%S}.json"))
+        for lama in sorted(glob.glob(os.path.join(rw, "data_laporan-*.json")))[:-SIMPAN_RIWAYAT]:
+            try:
+                os.remove(lama)
+            except OSError:
+                pass
+    data = dict(data, versi=VERSI, diubah=dt.datetime.now().strftime("%Y-%m-%d %H:%M"))
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(aman_json(data), f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+    return data
+
+
+def langkah_dari_sheet(names):
+    """Tahap laporan fisik yang ada di workbook (dari nama sheet)."""
+    up = [n.strip().upper() for n in names]
+    tahap = []
+    if any(u in ("MC O", "MC-0", "MC 0", "MC0", "MC.O") for u in up):
+        tahap.append("mc0")
+    if "TS" in up or "TIME SCHEDULE" in up:
+        tahap.append("kurva")
+    for k, cek in (("mingguan", lambda u: u.startswith("MINGGUAN")),
+                   ("cco", lambda u: u == "CCO"),
+                   ("realpel", lambda u: u.startswith("REAL")),
+                   ("bulanan", lambda u: u.startswith("BULANAN")),
+                   ("harian", lambda u: u.startswith("HARIAN")),
+                   ("mc100", lambda u: u in ("MC 100", "MC-100", "MC100"))):
+        if any(cek(u) for u in up):
+            tahap.append(k)
+    return [k for k in URUTAN if k in tahap]
+
+
+# ----------------------------------------------------------------- impor dari Excel laporan fisik
+def _sheet_rab(names):
+    for n in names:
+        if n.strip().upper() == "RAB":
+            return n
+    return next((n for n in names if n.strip().upper().startswith("RAB")), None)
+
+
+def _pekerjaan(ts, mg):
+    """Daftar pekerjaan dari TS (struktur, bobot, porsi rencana) + volume 'dalam minggu ini' dari Mingguan."""
+    import jadwal as jd
+    nomor_ts = [n for n, _, _ in ts["minggu"]]
+    hasil = []
+    for b in ts["baris"]:
+        x = {"jenis": b["jenis"], "no": str(b.get("no") or ""), "uraian": b.get("uraian") or ""}
+        if b["jenis"] in ("item", "subitem"):
+            x.update(sat=b.get("sat") or "", vol=_angka(b.get("vol")), bobot=_angka(b.get("bobot")) or 0.0,
+                     porsi={str(w): round(v, 6) for w, v in zip(nomor_ts, b.get("mg") or []) if v},
+                     dalam={})
+        hasil.append(x)
+    if mg:
+        nomor_mg = [m[0] for m in mg["minggu"]]
+        item = [x for x in hasil if x["jenis"] in ("item", "subitem")]
+        item_mg = [b for b in mg["baris"] if b["jenis"] in ("item", "subitem")]
+        for ia, ib in jd.cocokkan(item, item_mg):
+            item[ia]["dalam"] = {str(w): v for w, v in zip(nomor_mg, item_mg[ib].get("dalam") or [])
+                                 if isinstance(v, (int, float)) and v}
+    return hasil
+
+
+def impor_excel(path, folder, data_lama=None, log=print):
+    """Baca file Excel laporan fisik -> data proyek (tidak disimpan). Salinan file disimpan di folder/sumber/
+    sebagai sumber format RAB & BACKUP MC-0 untuk bangun ulang."""
+    import openpyxl
+    import baca_rab as br
+    import jadwal as jd
+    import laporan_lengkap as ll
+    path = os.path.abspath(path)
+    wb = openpyxl.load_workbook(path, read_only=True)
+    names = list(wb.sheetnames)
+    wb.close()
+    langkah = langkah_dari_sheet(names)
+    sh_rab = _sheet_rab(names)
+    if not sh_rab:
+        raise SystemExit(f"Sheet RAB tidak ditemukan di {os.path.basename(path)}.")
+    # salinan sumber (dipakai bangun ulang walau file asli terhapus)
+    d_sumber = os.path.join(folder, "sumber")
+    os.makedirs(d_sumber, exist_ok=True)
+    snap = os.path.join(d_sumber, os.path.basename(path))
+    if os.path.abspath(snap) != path:
+        shutil.copy2(path, snap)
+    log(f"Membaca RAB (sheet '{sh_rab}') ...")
+    rab = br.baca(snap, sheet=sh_rab, ikut_sembunyi=True)
+    rab = {k: v for k, v in rab.items() if k not in ("path", "asli")}
+    log("Membaca data kontrak (Database) ...")
+    kontrak = {}
+    try:
+        kontrak.update({k: v for k, v in ll.baca_data_kontrak(path).items() if v not in (None, "")})
+    except Exception:  # noqa: BLE001
+        pass
+    kontrak.update({k: v for k, v in jd.data_database(path).items() if v not in (None, "")})
+    ts = mg = None
+    jadwal = {"minggu": [], "pemeliharaan": 180}
+    if "kurva" in langkah:
+        log("Membaca jadwal (TS) ...")
+        ts = jd.baca_ts(path)
+        jadwal["minggu"] = [[n, a, b] for n, a, b in ts["minggu"]]
+    if "mingguan" in langkah:
+        log("Membaca Laporan Mingguan ...")
+        try:
+            mg = jd.baca_mingguan(path)
+        except SystemExit as e:
+            log(f"  ! Mingguan tidak terbaca: {e}")
+    pekerjaan = _pekerjaan(ts, mg) if ts else []
+    lama = data_lama or {}
+    data = {
+        "versi": VERSI,
+        "sumber": {"jenis": "excel", "file": path, "snapshot": os.path.relpath(snap, folder),
+                   "sheet_rab": sh_rab, "waktu": dt.datetime.now().strftime("%Y-%m-%d %H:%M")},
+        "output": lama.get("output") or path,
+        "langkah": langkah,
+        "kontrak": kontrak,
+        "kop": lama.get("kop") or {},
+        "rab": rab,
+        "jadwal": dict(jadwal, pemeliharaan=(lama.get("jadwal") or {}).get("pemeliharaan", 180)),
+        "pekerjaan": pekerjaan,
+        "harian": lama.get("harian") or {"minggu": "semua", "libur": "", "ahsp": ""},
+    }
+    n_item = sum(1 for x in pekerjaan if x["jenis"] in ("item", "subitem"))
+    n_isi = sum(len(x.get("dalam") or {}) for x in pekerjaan)
+    log(f"Impor selesai: {len(rab['baris'])} baris RAB, {len(jadwal['minggu'])} minggu, {n_item} item jadwal, "
+        f"{n_isi} isian volume mingguan; tahap: {', '.join(langkah) or '-'}")
+    return aman_json(data)
+
+
+# ----------------------------------------------------------------- hitungan (untuk pratinjau & editor)
+def item_pekerjaan(data):
+    return [x for x in data.get("pekerjaan") or [] if x["jenis"] in ("item", "subitem")]
+
+
+def nomor_minggu(data):
+    return [int(m[0]) for m in (data.get("jadwal") or {}).get("minggu") or []]
+
+
+def rencana(data):
+    """(per minggu, kumulatif) rencana % dari porsi item."""
+    nomor = nomor_minggu(data)
+    per = [round(sum(float((x.get("porsi") or {}).get(str(w)) or 0) for x in item_pekerjaan(data)), 3)
+           for w in nomor]
+    kum, s = [], 0.0
+    for v in per:
+        s += v
+        kum.append(round(s, 3))
+    return per, kum
+
+
+def minggu(data, w):
+    """Tabel Laporan Mingguan minggu ke-w seperti sheet Mingguan:
+    {'baris': [{..., sd_lalu, ini, sd_ini, persen, thd_bobot}], 'rencana', 'realisasi', 'deviasi'}."""
+    w = int(w)
+    baris = []
+    real = 0.0
+    for x in data.get("pekerjaan") or []:
+        b = dict(x)
+        if x["jenis"] in ("item", "subitem"):
+            dl = {int(k): float(v) for k, v in (x.get("dalam") or {}).items() if v not in (None, "")}
+            lalu = round(sum(v for k, v in dl.items() if k < w), 6)
+            ini = dl.get(w)
+            sd = round(lalu + (ini or 0), 6)
+            vol = x.get("vol") or 0
+            pct = round(sd / vol * 100, 3) if vol else 0.0
+            thd = round(pct * (x.get("bobot") or 0) / 100, 3)
+            real += thd
+            b.update(sd_lalu=lalu, ini=ini, sd_ini=sd, persen=pct, thd_bobot=thd)
+        baris.append(b)
+    nomor = nomor_minggu(data)
+    _, kum = rencana(data)
+    ren = kum[nomor.index(w)] if w in nomor else (kum[-1] if kum else 0.0)
+    real = round(real, 3)
+    return {"baris": baris, "rencana": ren, "realisasi": real, "deviasi": round(real - ren, 3)}
+
+
+def realisasi_kumulatif(data):
+    """Realisasi kumulatif % tiap minggu (sampai minggu terakhir yang ada isian)."""
+    nomor = nomor_minggu(data)
+    ada_isi = [int(k) for x in item_pekerjaan(data) for k, v in (x.get("dalam") or {}).items() if v]
+    akhir = max(ada_isi) if ada_isi else 0
+    return [minggu(data, w)["realisasi"] for w in nomor if w <= akhir]
+
+
+def set_volume(data, i_pekerjaan, w, nilai):
+    """Ubah volume 'dalam minggu ini' item ke-i (indeks di data['pekerjaan']) minggu w. nilai None/0 = kosong."""
+    x = data["pekerjaan"][i_pekerjaan]
+    if x["jenis"] not in ("item", "subitem"):
+        raise ValueError("Baris ini bukan item pekerjaan.")
+    dl = x.setdefault("dalam", {})
+    if nilai in (None, "", 0):
+        dl.pop(str(int(w)), None)
+    else:
+        dl[str(int(w))] = float(nilai)
+
+
+# ----------------------------------------------------------------- bangun ulang Excel dari data
+def _folder_kerja(folder):
+    d = os.path.join(folder, "_bangun")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _tulis_json(p, isi):
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(aman_json(isi), f, ensure_ascii=False, indent=1)
+    return p
+
+
+def rencana_bangun(data, folder, output=None, langkah=None):
+    """Rencana laporan_berantai dari data proyek (file JSON perantara di folder/_bangun)."""
+    out = os.path.abspath(output or data.get("output") or "")
+    if not out or not out.lower().endswith(".xlsx"):
+        raise SystemExit("File output Excel belum ditentukan.")
+    kerja = _folder_kerja(folder)
+    rab = copy.deepcopy(data["rab"])
+    snap = (data.get("sumber") or {}).get("snapshot")
+    rab["path"] = os.path.join(folder, snap) if snap else ""
+    pilih = [k for k in URUTAN if k in set(langkah or data.get("langkah") or BISA_BANGUN) and k in BISA_BANGUN]
+    if "mc0" not in pilih:
+        pilih.insert(0, "mc0")
+    item = item_pekerjaan(data)
+    if not item:
+        pilih = [k for k in pilih if k == "mc0"]
+    kop = []
+    for key, opsi in KOP:
+        p = (data.get("kop") or {}).get(key) or ""
+        if p and os.path.exists(p):
+            kop += [opsi, p]
+    r = {
+        "output": out, "langkah": pilih, "kop": kop, "sheet": rab.get("sheet", ""),
+        "rab_json": _tulis_json(os.path.join(kerja, "rab.json"), rab),
+        "data": _tulis_json(os.path.join(kerja, "kontrak.json"), data.get("kontrak") or {}),
+        "pemeliharaan": (data.get("jadwal") or {}).get("pemeliharaan", 180),
+        "minggu_mingguan": "semua", "bulan_bulanan": "semua",
+        "harian": dict({"minggu": "semua", "libur": "", "ahsp": "", "pdf": False}, **(data.get("harian") or {})),
+    }
+    if item:
+        r["porsi"] = _tulis_json(os.path.join(kerja, "porsi.json"),
+                                 [{"uraian": x["uraian"], "porsi": x.get("porsi") or {}} for x in item])
+        r["volume"] = _tulis_json(os.path.join(kerja, "volume.json"),
+                                  [{"uraian": x["uraian"], "dalam": x.get("dalam") or {}} for x in item])
+    return r
+
+
+def cadangkan_excel(folder, path):
+    """Salin file Excel output lama ke folder/riwayat_excel sebelum dibangun ulang."""
+    if not os.path.isfile(path):
+        return None
+    d = os.path.join(folder, "riwayat_excel")
+    os.makedirs(d, exist_ok=True)
+    dasar = os.path.splitext(os.path.basename(path))[0]
+    tujuan = os.path.join(d, f"{dasar} {dt.datetime.now():%Y%m%d-%H%M%S}.xlsx")
+    shutil.copy2(path, tujuan)
+    for lama in sorted(glob.glob(os.path.join(d, "*.xlsx")), key=os.path.getmtime)[:-SIMPAN_EXCEL]:
+        try:
+            os.remove(lama)
+        except OSError:
+            pass
+    return tujuan
+
+
+def bangun(folder, output=None, langkah=None):
+    """Bangun ulang file Excel laporan fisik dari data proyek (file lama dicadangkan dulu)."""
+    import laporan_berantai as lb
+    data = muat(folder)
+    r = rencana_bangun(data, folder, output, langkah)
+    cad = cadangkan_excel(folder, r["output"])
+    if cad:
+        print(f"File lama dicadangkan: {cad}")
+    try:
+        lb.jalankan(r)
+    finally:
+        shutil.rmtree(os.path.join(folder, "_bangun"), ignore_errors=True)
+    if output and os.path.abspath(output) != os.path.abspath(data.get("output") or ""):
+        data["output"] = os.path.abspath(output)
+        simpan(folder, data)
+    return r["output"]
+
+
+def ringkas(data):
+    item = item_pekerjaan(data)
+    nomor = nomor_minggu(data)
+    _, kum = rencana(data)
+    real = realisasi_kumulatif(data)
+    baris = [f"Output   : {data.get('output')}",
+             f"Tahap    : {', '.join(data.get('langkah') or [])}",
+             f"RAB      : {len(data['rab']['baris'])} baris; item jadwal {len(item)}; {len(nomor)} minggu",
+             "Rencana  : " + " ".join(f"{v:g}" for v in kum),
+             "Realisasi: " + " ".join(f"{v:g}" for v in real)]
+    return "\n".join(baris)
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description="Data proyek Laporan Fisik: impor dari Excel / bangun ulang Excel")
+    ap.add_argument("aksi", choices=["impor", "bangun", "ringkas"])
+    ap.add_argument("file", nargs="?", default="", help="impor: file Excel laporan fisik")
+    ap.add_argument("--proyek", required=True, help="folder proyek (tempat data_laporan.json)")
+    ap.add_argument("--output", default="", help="bangun: file Excel hasil (default: output tersimpan)")
+    ap.add_argument("--langkah", default="", help="bangun: kunci dipisah koma (default: tahap tersimpan)")
+    a = ap.parse_args()
+    if a.aksi == "impor":
+        if not os.path.isfile(a.file):
+            raise SystemExit(f"File tidak ada: {a.file}")
+        lama = muat(a.proyek) if ada(a.proyek) else None
+        data = impor_excel(a.file, a.proyek, lama)
+        simpan(a.proyek, data)
+        print(f"Tersimpan: {path_data(a.proyek)}")
+    elif a.aksi == "bangun":
+        if not ada(a.proyek):
+            raise SystemExit("Data proyek belum ada: impor dari Excel dulu.")
+        lk = [x.strip() for x in a.langkah.split(",") if x.strip()] or None
+        print(f"Selesai: {bangun(a.proyek, a.output or None, lk)}")
+    else:
+        print(ringkas(muat(a.proyek)))
+
+
+if __name__ == "__main__":
+    main()

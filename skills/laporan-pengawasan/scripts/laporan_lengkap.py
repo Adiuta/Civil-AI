@@ -231,8 +231,9 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
     try:
         sh_rab, sh_mc = "RAB ", "MC O"
         # 6. BACKUP MC-0
+        ada_sumber = os.path.isfile(rab.get("path") or "")  # bangun ulang dari data proyek: sumber bisa hilang
         if "backup0" in bagian:
-            if rab.get("backup"):
+            if rab.get("backup") and ada_sumber:
                 import tempfile
                 import bersihkan_xlsx
                 idx = k.sheets().index("BACKUP MC-0")
@@ -319,7 +320,7 @@ def buat(rab, data, path_out, bagian=None, template=TEMPLATE, logo_opd=None, log
         tahap("RAB & MC-0 ditulis")
         # format baris (tebal, rata/indent, tinggi baris, sembunyi) mengikuti RAB masukan
         kp = rab.get("kepala") or {}
-        if kp.get("no") and kp.get("uraian"):
+        if kp.get("no") and kp.get("uraian") and ada_sumber:
             ur = tuple(dict.fromkeys([kp["uraian"]] + list(range(kp["no"] + 1, (kp.get("sat") or kp["uraian"] + 3)))))
             kol = [(kp["no"], 2), (ur, 3), (ur, 4)] + \
                   [(kp[x], c) for x, c in (("sat", 7), ("vol", 8), ("harga", 9), ("jumlah", 10)) if kp.get(x)]
@@ -775,7 +776,8 @@ def main():
     import argparse
     import baca_rab as br
     ap = argparse.ArgumentParser(description="Laporan fisik lengkap dari template (tahap 1: dari RAB)")
-    ap.add_argument("--rab", required=True)
+    ap.add_argument("--rab", default="")
+    ap.add_argument("--rab-json", default="", help="RAB hasil scan tersimpan di data proyek (pengganti --rab)")
     ap.add_argument("--sheet", default="", help="nama sheet RAB (kosong = cari otomatis)")
     ap.add_argument("--kelompok", type=int, default=0,
                     help="kelompok harga ke-n bila sheet punya beberapa (HPS/penawaran/nego); 0 = paling kanan")
@@ -795,14 +797,24 @@ def main():
                                                "harga}}")
     a = ap.parse_args()
     data_ahsp = None
-    rab = br.baca(a.rab, sheet=a.sheet or None, kelompok=a.kelompok - 1 if a.kelompok else None, ikut_sembunyi=True)
-    if not rab["ada_sheet_analisa"]:
+    if a.rab_json:  # bangun ulang dari data proyek: RAB sudah lengkap (status analisa ikut tersimpan)
+        with open(a.rab_json, encoding="utf-8") as f:
+            rab = json.load(f)
+        for b in rab["baris"]:
+            if isinstance(b.get("vol_ref"), list):
+                b["vol_ref"] = tuple(b["vol_ref"])
+    elif not a.rab:
+        raise SystemExit("Isi --rab atau --rab-json.")
+    else:
+        rab = br.baca(a.rab, sheet=a.sheet or None, kelompok=a.kelompok - 1 if a.kelompok else None,
+                      ikut_sembunyi=True)
+    if not rab["ada_sheet_analisa"] and not a.rab_json:
         import ahsp_ck as ck
         data_ahsp = ck.muat(a.analisa) if a.analisa and os.path.exists(a.analisa) else \
             ck.muat(os.path.join(SKILL_DIR, "template", "ahsp_ck_2025.json"))
         rab = br.baca(a.rab, data_ahsp, sheet=a.sheet or None,
                       kelompok=a.kelompok - 1 if a.kelompok else None, ikut_sembunyi=True)
-    if a.analisa and os.path.exists(a.analisa):  # file analisa = RAB perencanaan: pasangkan item -> analisanya
+    if a.analisa and os.path.exists(a.analisa) and not a.rab_json:  # file analisa = RAB perencanaan: pasangkan item -> analisanya
         import analisa_sheet as an
         an.hubungkan_perencanaan(rab, a.analisa)
     if a.ubah and os.path.exists(a.ubah):  # isian yang diubah di tabel scan app (file RAB asli tidak diubah)
